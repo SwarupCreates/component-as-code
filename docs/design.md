@@ -1,0 +1,46 @@
+# Design guidelines
+
+Use [the Material 3 web guidance](../skills/material-3/SKILL.md) when designing or reviewing the interface. The project copy includes six design references and the upstream license. Two Claude-specific command metadata fields were removed for Codex compatibility. [Upstream revision](https://github.com/hamen/material-3-skill/tree/14385f2bf3804d8779f8b4db2604211f1e70b4c1/skills/material-3)
+
+## Typography
+
+Use Google Sans Flex for the application UI, including editor labels, menus, buttons, tooltips, and numeric inputs. Map Material 3 type roles to this family. In the editor, use a title role for the component name, label roles for actions, and body roles for property values.
+
+```css
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@1..144,1..1000&display=swap');
+
+:root {
+  font-family: "Google Sans Flex", sans-serif;
+  font-optical-sizing: auto;
+  font-style: normal;
+  font-variation-settings: "slnt" 0, "wdth" 100, "ROND" 0;
+}
+```
+
+Set weight per type role. Form controls inherit the application typography.
+
+## Button icons
+
+Use Google Material Symbols Outlined for application icons. Request the variable `FILL` range with [the Google Fonts stylesheet](https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL@0..1&display=block).
+
+- Start every enabled button icon at `"FILL" 0`. Hovering anywhere on the button animates its icon to `"FILL" 1`. Leaving returns it smoothly to outline. Keep weight, optical size, and the icon's box stable in both directions.
+- Apply the same fill on keyboard focus and keep a visible focus ring. On touch, use the pressed state for feedback. Disabled controls keep their resting appearance.
+- Use the Material short motion token for the transition on `font-variation-settings`. With reduced motion enabled, show the target state immediately. Give icon-only buttons an accessible name.
+
+## Applying Material 3 to the editor
+
+Use semantic Material 3 roles for color, type, shape, elevation, and motion so a later brand theme can replace their values centrally. Use surface-container roles to distinguish the Layers panel and inspector from the workspace. Use on-surface roles for text and a primary role for the selected state and main action. A component's own colors and the artboard backdrop are independent of the editor theme.
+
+Start visual reviews with one composed editor screen featuring Sam's card. Check whether the reader can identify the selected state, the selected layer, and its editable properties. Review the screen's typography, surfaces, and button states before moving into playground functionality.
+
+## First screen for review
+
+Compose a desktop frame with the **Hover** state active. Use the left panel for a component root with **Card** and **Icon** children, the center for the tilted card, and the right panel for its properties. Select the root so the inspector explains why both children rotate together. Place **Default**, **Hover**, and **Selected** thumbnails below the canvas so the three appearances can be compared at a glance.
+
+The first review should answer three questions.
+
+- Can a designer find where to rotate the whole component and where to recolor just the card?
+- Can they identify which properties were changed in Hover, including without relying on color alone?
+- Does the canvas artwork stay legible beside the editor controls in the proposed theme?
+
+Palette, panel proportions, and final theme variants are open for Swarup's review.

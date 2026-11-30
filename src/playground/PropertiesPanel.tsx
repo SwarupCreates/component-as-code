@@ -1,0 +1,599 @@
+import React, { useEffect, useState } from 'react';
+import { EditorGlyph } from './EditorIcons';
+import {
+  clamp,
+  isLayerOverridden,
+  isRootOverridden,
+  normalizeHex,
+  resolveLayerProps,
+  resolveRootProps,
+  type ComponentState,
+  type LayerBase,
+  type LayerProps,
+  type RootProps,
+  type Selection,
+} from './types';
+
+type PropertiesPanelProps = {
+  preview: boolean;
+  states: ComponentState[];
+  stateIndex: number;
+  layers: LayerBase[];
+  selection: Selection;
+  liveStateName: string;
+  onUpdateRoot: <K extends keyof RootProps>(prop: K, value: RootProps[K]) => void;
+  onResetRoot: <K extends keyof RootProps>(prop: K) => void;
+  onUpdateLayer: <K extends keyof LayerProps>(
+    layerId: string,
+    prop: K,
+    value: LayerProps[K],
+  ) => void;
+  onResetLayer: <K extends keyof LayerProps>(layerId: string, prop: K) => void;
+  onMoveOrder: (layerId: string, direction: -1 | 1) => void;
+  onOpenIconsForLayer: (layerId: string) => void;
+};
+
+function OverrideTag({
+  overridden,
+  label,
+  onReset,
+}: {
+  overridden: boolean;
+  label: string;
+  onReset: () => void;
+}) {
+  if (!overridden) return null;
+  return (
+    <button
+      type="button"
+      className="override-reset"
+      title={`Reset ${label} to Default`}
+      aria-label={`Reset ${label} to Default`}
+      onClick={onReset}
+    >
+      <span className="override-dot" aria-hidden="true" />
+      <span>Edited</span>
+      <EditorGlyph name="reset" size={12} />
+    </button>
+  );
+}
+
+function NumberInput({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  unit,
+  overridden = false,
+  onReset,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  overridden?: boolean;
+  onReset?: () => void;
+  onChange: (value: number) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    if (!focused) setDraft(String(value));
+  }, [value, focused]);
+
+  return (
+    <label className={'prop-num-field' + (overridden ? ' is-overridden' : '')}>
+      <span className="prop-num-label">
+        <span>{label}</span>
+        {overridden && onReset && (
+          <button
+            type="button"
+            className="prop-mini-reset"
+            title={`Reset ${label} to Default`}
+            aria-label={`Reset ${label} to Default`}
+            onClick={e => {
+              e.preventDefault();
+              onReset();
+            }}
+          >
+            <EditorGlyph name="reset" size={11} />
+          </button>
+        )}
+      </span>
+      <span className="prop-num-wrap">
+        <input
+          type="number"
+          aria-label={label}
+          value={focused ? draft : Number.isFinite(value) ? value : 0}
+          min={min}
+          max={max}
+          step={step}
+          onFocus={e => {
+            setFocused(true);
+            setDraft(String(value));
+            e.currentTarget.select();
+          }}
+          onChange={e => {
+            const raw = e.target.value;
+            setDraft(raw);
+            if (raw.trim() === '' || raw === '-') return;
+            const next = Number(raw);
+            if (!Number.isFinite(next)) return;
+            const bounded =
+              min !== undefined && max !== undefined ? clamp(next, min, max) : next;
+            onChange(bounded);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            const next = Number(draft);
+            if (draft.trim() !== '' && Number.isFinite(next)) {
+              const bounded =
+                min !== undefined && max !== undefined ? clamp(next, min, max) : next;
+              onChange(bounded);
+              setDraft(String(bounded));
+            } else {
+              setDraft(String(value));
+            }
+          }}
+        />
+        {unit && <span className="prop-unit">{unit}</span>}
+      </span>
+    </label>
+  );
+}
+
+function SliderField({
+  label,
+  value,
+  display,
+  min,
+  max,
+  step,
+  overridden = false,
+  onReset,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  display: string;
+  min: number;
+  max: number;
+  step: number;
+  overridden?: boolean;
+  onReset?: () => void;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="prop-slider-field">
+      <div className="prop-slider-head">
+        <span>{label}</span>
+        <div className="prop-slider-meta">
+          {onReset && (
+            <OverrideTag overridden={overridden} label={label} onReset={onReset} />
+          )}
+          <output>{display}</output>
+        </div>
+      </div>
+      <input
+        type="range"
+        aria-label={label}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={e => onChange(Number(e.target.value))}
+      />
+    </div>
+  );
+}
+
+function ColorOpacityField({
+  title,
+  color,
+  opacity,
+  colorOverridden,
+  opacityOverridden,
+  onColorChange,
+  onOpacityChange,
+  onResetColor,
+  onResetOpacity,
+}: {
+  title: string;
+  color: string;
+  opacity: number;
+  colorOverridden: boolean;
+  opacityOverridden: boolean;
+  onColorChange: (hex: string) => void;
+  onOpacityChange: (alpha: number) => void;
+  onResetColor: () => void;
+  onResetOpacity: () => void;
+}) {
+  const [hexDraft, setHexDraft] = useState(color);
+  useEffect(() => {
+    setHexDraft(color);
+  }, [color]);
+
+  const pct = Math.round(opacity * 100);
+
+  return (
+    <div className="prop-group">
+      <div className="prop-group-head">
+        <h5>{title}</h5>
+        <OverrideTag
+          overridden={colorOverridden}
+          label={`${title} color`}
+          onReset={onResetColor}
+        />
+      </div>
+
+      <div className="color-hex-row">
+        <label className="swatch-picker" title={`${title} color`}>
+          <input
+            type="color"
+            aria-label={`${title} color`}
+            value={normalizeHex(color)}
+            onChange={e => onColorChange(e.target.value)}
+          />
+        </label>
+        <input
+          type="text"
+          className="hex-input"
+          aria-label={`${title} hex value`}
+          value={hexDraft}
+          maxLength={7}
+          onChange={e => {
+            const v = e.target.value;
+            setHexDraft(v);
+            if (/^#?[0-9a-fA-F]{6}$/.test(v.trim())) {
+              const formatted = v.trim().startsWith('#') ? v.trim() : '#' + v.trim();
+              onColorChange(formatted.toLowerCase());
+            }
+          }}
+          onBlur={() => setHexDraft(color)}
+        />
+        <span className="opacity-pill">{pct}%</span>
+      </div>
+
+      <SliderField
+        label={`${title} opacity`}
+        value={pct}
+        display={`${pct}%`}
+        min={0}
+        max={100}
+        step={1}
+        overridden={opacityOverridden}
+        onReset={onResetOpacity}
+        onChange={nextPct => onOpacityChange(clamp(nextPct / 100, 0, 1))}
+      />
+    </div>
+  );
+}
+
+export function PropertiesPanel({
+  preview,
+  states,
+  stateIndex,
+  layers,
+  selection,
+  liveStateName,
+  onUpdateRoot,
+  onResetRoot,
+  onUpdateLayer,
+  onResetLayer,
+  onMoveOrder,
+  onOpenIconsForLayer,
+}: PropertiesPanelProps) {
+  const currentState = states[stateIndex] ?? states[0];
+
+  if (preview) {
+    return (
+      <aside className="inspector" aria-label="Properties">
+        <div className="panel-head">
+          <h3>Interaction</h3>
+        </div>
+        <div className="inspector-body">
+          <h4>{liveStateName}</h4>
+          <p className="inspector-note">
+            Hover or focus the component to preview the Hover state. Click or tap to toggle Selected.
+          </p>
+          <p className="inspector-note">
+            Switch back to <strong>Design</strong> mode to move layers in Cartesian space, edit strokes, corner radii, opacities, or pick Google Material Symbols.
+          </p>
+        </div>
+      </aside>
+    );
+  }
+
+  if (selection.type === 'root') {
+    const root = resolveRootProps(states, stateIndex);
+    return (
+      <aside className="inspector" aria-label="Properties">
+        <div className="panel-head">
+          <h3>Properties</h3>
+          <span className="state-pill">
+            {currentState.isBase ? 'Base · Default' : currentState.name}
+          </span>
+        </div>
+
+        <div className="inspector-body">
+          <div className="inspector-title-row">
+            <h4>Component Root</h4>
+            {(root.x !== 0 || root.y !== 0) && (
+              <button
+                type="button"
+                className="tool-chip"
+                onClick={() => {
+                  onUpdateRoot('x', 0);
+                  onUpdateRoot('y', 0);
+                }}
+              >
+                <EditorGlyph name="center" size={13} />
+                Center
+              </button>
+            )}
+          </div>
+
+          <div className="prop-group">
+            <h5>Cartesian Position</h5>
+            <div className="prop-grid-2">
+              <NumberInput
+                label="X"
+                value={root.x}
+                unit="px"
+                overridden={isRootOverridden(currentState, 'x')}
+                onReset={() => onResetRoot('x')}
+                onChange={v => onUpdateRoot('x', v)}
+              />
+              <NumberInput
+                label="Y"
+                value={root.y}
+                unit="px"
+                overridden={isRootOverridden(currentState, 'y')}
+                onReset={() => onResetRoot('y')}
+                onChange={v => onUpdateRoot('y', v)}
+              />
+            </div>
+            <p className="coord-hint">Origin (0, 0) is canvas center; +Y moves up.</p>
+          </div>
+
+          <div className="prop-group">
+            <h5>Transform</h5>
+            <SliderField
+              label="Rotation"
+              value={root.rotation}
+              display={`${root.rotation}°`}
+              min={-180}
+              max={180}
+              step={1}
+              overridden={isRootOverridden(currentState, 'rotation')}
+              onReset={() => onResetRoot('rotation')}
+              onChange={v => onUpdateRoot('rotation', v)}
+            />
+            <SliderField
+              label="Scale"
+              value={root.scale}
+              display={`${root.scale.toFixed(2)}×`}
+              min={0.25}
+              max={2.5}
+              step={0.01}
+              overridden={isRootOverridden(currentState, 'scale')}
+              onReset={() => onResetRoot('scale')}
+              onChange={v => onUpdateRoot('scale', v)}
+            />
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  const layer = layers.find(l => l.id === selection.id);
+  if (!layer) {
+    return (
+      <aside className="inspector" aria-label="Properties">
+        <div className="panel-head">
+          <h3>Properties</h3>
+        </div>
+        <p className="inspector-note">Select a layer or Component root to inspect properties.</p>
+      </aside>
+    );
+  }
+
+  const props = resolveLayerProps(states, stateIndex, layer.id);
+  const layerIdx = layers.findIndex(l => l.id === layer.id);
+  const maxCornerRadius = Math.max(40, Math.round(Math.min(props.width, props.height) / 2));
+
+  return (
+    <aside className="inspector" aria-label="Properties">
+      <div className="panel-head">
+        <h3>Properties</h3>
+        <span className="state-pill">
+          {currentState.isBase ? 'Base · Default' : currentState.name}
+        </span>
+      </div>
+
+      <div className="inspector-body">
+        <div className="inspector-title-row">
+          <div>
+            <h4>{layer.name}</h4>
+            <span className="layer-type-caption">
+              {layer.kind === 'shape' ? 'Vector shape' : `Symbol · ${layer.graphic?.name ?? 'icon'}`}
+            </span>
+          </div>
+          <div className="order-actions">
+            <button
+              type="button"
+              className="layer-mini-btn"
+              disabled={layerIdx <= 0}
+              title="Send backward"
+              aria-label="Send layer backward"
+              onClick={() => onMoveOrder(layer.id, -1)}
+            >
+              <EditorGlyph name="arrowDown" size={14} />
+            </button>
+            <button
+              type="button"
+              className="layer-mini-btn"
+              disabled={layerIdx >= layers.length - 1}
+              title="Bring forward"
+              aria-label="Bring layer forward"
+              onClick={() => onMoveOrder(layer.id, 1)}
+            >
+              <EditorGlyph name="arrowUp" size={14} />
+            </button>
+          </div>
+        </div>
+
+        {layer.kind === 'icon' && (
+          <div className="prop-group">
+            <button
+              type="button"
+              className="browse-icons-btn"
+              onClick={() => onOpenIconsForLayer(layer.id)}
+            >
+              <EditorGlyph name="interests" size={16} />
+              <span>Change Material Symbol</span>
+            </button>
+          </div>
+        )}
+
+        <div className="prop-group">
+          <div className="prop-group-head">
+            <h5>Cartesian Position &amp; Size</h5>
+            {(props.x !== 0 || props.y !== 0) && (
+              <button
+                type="button"
+                className="text-mini-btn"
+                onClick={() => {
+                  onUpdateLayer(layer.id, 'x', 0);
+                  onUpdateLayer(layer.id, 'y', 0);
+                }}
+              >
+                Center (0, 0)
+              </button>
+            )}
+          </div>
+          <div className="prop-grid-2">
+            <NumberInput
+              label="X"
+              value={props.x}
+              unit="px"
+              overridden={isLayerOverridden(currentState, layer.id, 'x')}
+              onReset={() => onResetLayer(layer.id, 'x')}
+              onChange={v => onUpdateLayer(layer.id, 'x', v)}
+            />
+            <NumberInput
+              label="Y"
+              value={props.y}
+              unit="px"
+              overridden={isLayerOverridden(currentState, layer.id, 'y')}
+              onReset={() => onResetLayer(layer.id, 'y')}
+              onChange={v => onUpdateLayer(layer.id, 'y', v)}
+            />
+            <NumberInput
+              label="W"
+              value={props.width}
+              min={16}
+              max={640}
+              unit="px"
+              overridden={isLayerOverridden(currentState, layer.id, 'width')}
+              onReset={() => onResetLayer(layer.id, 'width')}
+              onChange={v => onUpdateLayer(layer.id, 'width', v)}
+            />
+            <NumberInput
+              label="H"
+              value={props.height}
+              min={16}
+              max={640}
+              unit="px"
+              overridden={isLayerOverridden(currentState, layer.id, 'height')}
+              onReset={() => onResetLayer(layer.id, 'height')}
+              onChange={v => onUpdateLayer(layer.id, 'height', v)}
+            />
+          </div>
+        </div>
+
+        <div className="prop-group">
+          <h5>Transform</h5>
+          <SliderField
+            label="Rotation"
+            value={props.rotation}
+            display={`${props.rotation}°`}
+            min={-180}
+            max={180}
+            step={1}
+            overridden={isLayerOverridden(currentState, layer.id, 'rotation')}
+            onReset={() => onResetLayer(layer.id, 'rotation')}
+            onChange={v => onUpdateLayer(layer.id, 'rotation', v)}
+          />
+          <SliderField
+            label="Scale"
+            value={props.scale}
+            display={`${props.scale.toFixed(2)}×`}
+            min={0.25}
+            max={2.5}
+            step={0.01}
+            overridden={isLayerOverridden(currentState, layer.id, 'scale')}
+            onReset={() => onResetLayer(layer.id, 'scale')}
+            onChange={v => onUpdateLayer(layer.id, 'scale', v)}
+          />
+          {layer.kind === 'shape' && (
+            <SliderField
+              label="Corner radius"
+              value={props.cornerRadius}
+              display={`${props.cornerRadius}px`}
+              min={0}
+              max={maxCornerRadius}
+              step={1}
+              overridden={isLayerOverridden(currentState, layer.id, 'cornerRadius')}
+              onReset={() => onResetLayer(layer.id, 'cornerRadius')}
+              onChange={v => onUpdateLayer(layer.id, 'cornerRadius', v)}
+            />
+          )}
+        </div>
+
+        <ColorOpacityField
+          title="Fill"
+          color={props.fill}
+          opacity={props.fillOpacity}
+          colorOverridden={isLayerOverridden(currentState, layer.id, 'fill')}
+          opacityOverridden={isLayerOverridden(currentState, layer.id, 'fillOpacity')}
+          onColorChange={v => onUpdateLayer(layer.id, 'fill', v)}
+          onOpacityChange={v => onUpdateLayer(layer.id, 'fillOpacity', v)}
+          onResetColor={() => onResetLayer(layer.id, 'fill')}
+          onResetOpacity={() => onResetLayer(layer.id, 'fillOpacity')}
+        />
+
+        <ColorOpacityField
+          title="Stroke"
+          color={props.stroke}
+          opacity={props.strokeOpacity}
+          colorOverridden={isLayerOverridden(currentState, layer.id, 'stroke')}
+          opacityOverridden={isLayerOverridden(currentState, layer.id, 'strokeOpacity')}
+          onColorChange={v => onUpdateLayer(layer.id, 'stroke', v)}
+          onOpacityChange={v => onUpdateLayer(layer.id, 'strokeOpacity', v)}
+          onResetColor={() => onResetLayer(layer.id, 'stroke')}
+          onResetOpacity={() => onResetLayer(layer.id, 'strokeOpacity')}
+        />
+
+        <div className="prop-group stroke-thickness-group">
+          <SliderField
+            label="Stroke thickness"
+            value={props.strokeWidth}
+            display={`${props.strokeWidth}px`}
+            min={0}
+            max={24}
+            step={0.5}
+            overridden={isLayerOverridden(currentState, layer.id, 'strokeWidth')}
+            onReset={() => onResetLayer(layer.id, 'strokeWidth')}
+            onChange={v => onUpdateLayer(layer.id, 'strokeWidth', v)}
+          />
+        </div>
+      </div>
+    </aside>
+  );
+}

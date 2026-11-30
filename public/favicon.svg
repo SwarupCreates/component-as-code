@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -58 318 318" fill="none">
+  <style>
+    .brand-strokes {
+      stroke: #000000;
+    }
+    @media (prefers-color-scheme: dark) {
+      .brand-strokes {
+        stroke: #ffffff;
+      }
+    }
+  </style>
+  <g class="brand-strokes" stroke-width="20" stroke-linejoin="bevel">
+    <path d="M145.259 7.95498L81.7842 193.13L192.195 159.792M180.998 126.455L203.391 193.13" />
+    <path d="M102.563 38.8463L98.2776 7.95498L8.29195 17.542C5.43526 54.4696 22.4537 155.955 102.563 125.455" />
+    <path d="M285.563 38.8463L281.278 7.95498L191.292 17.542C188.435 54.4696 205.454 155.955 285.563 125.455" />
+    <path d="M71.9984 50.955V86.8029" />
+    <path d="M261.998 50.8246V86.6725" />
+  </g>
+</svg>
