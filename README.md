@@ -17,6 +17,10 @@ npm run dev
 
 Open [Component as Code on localhost](http://127.0.0.1:4317/). Use `npm run build` for strict type checking and a production build. The support page accepts an optional HTTPS donation address through `VITE_SUPPORT_URL` in `.env.local`. Restart Vite after changing it.
 
+## Deploy to GitHub Pages
+
+The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Push to `main` or `feature/firstcommit-v1.0` to deploy; the workflow can also be started manually from the Actions tab.
+
 ## Check exports
 
 Run `npm run check:exports` for the generator, SVG IDs and ZIP contents. For the browser acceptance checks, install WebKit once with `npx playwright-core install webkit`, then run `npm run build` and `npm run check:browser`. The browser check serves the built site on a temporary loopback port.

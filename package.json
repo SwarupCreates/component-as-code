@@ -8,6 +8,7 @@
     "check:browser": "node scripts/check-browser.mjs",
     "dev": "vite --host 127.0.0.1 --port 4317 --strictPort",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --base=/component-as-code/",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
