@@ -22,9 +22,27 @@ Baseline: user-reported successful independent React ZIP test with Default, Hove
 - [x] Custom theme creator with name, primary + optional secondary/tertiary seeds (hex + interactive 2D saturation/brightness + rainbow hue slider spectrum picker), lazy-loaded `@material/material-color-utilities` (`0.4.0`, Apache-2.0) tonal generation, live draft preview, Apply/Cancel, and local save/edit/delete.
 - [x] Smooth centralized CSS application-wide color transitions respecting reduced motion and pointer drags while keeping user component colors, shapes, SVGs, projects, exports, and `#eeede7` artboard paper strictly isolated.
 
-## Phase 2 — Interaction model and shape tools
-- [ ] Replace separate entry/exit delays with one delay per interaction alongside trigger, action, destination, animation and easing. Define units and semantics (wait before transition begins). Inspect legacy semantics and migrate safely; do not silently discard distinct old delays. Verify preview, persistence and every supported exporter. Test zero delay, interrupted transitions and multiple triggers.
-- [ ] Shape picker and editable shape type: rectangle, square, rounded rectangle, circle, ellipse, diamond, rhombus, straight line and curved line. Clarify sphere as a 2D shaded representation unless true 3D is explicitly approved. Use existing shape model where possible; preserve properties and state overrides when changing type. Verify bounds, selection, resize, fill/stroke and export parity.
+## Phase 2 — Playground expansion, interaction model and functional library
+
+### Batch 1 — Shape Selection Modal and Expanded Shape Collection
+- [x] Replace direct rectangle insertion on toolbar **Add Shape** with a searchable, filterable **Add Shape** modal (`ShapeModal`) aligned with `IconsModal` tokens, responsive grid, keyboard/focus handling, and geometric SVG previews (no redundant toolbar button).
+- [x] Centralized typed shape registry (`src/playground/shapes.ts`) covering Basic (Rectangle, Rounded rectangle, Square, Rounded square, Circle, Ellipse, Triangle, Right triangle, Diamond, Rhombus, Parallelogram, Trapezoid), Polygons (Pentagon, Hexagon, Octagon, Five-point star, Six-point star), Lines & curves (Horizontal line, Vertical line, Diagonal line, Curved line, Arc, Arrow), and Additional geometric shapes (Pill / Capsule, Semicircle, Ring / Donut, Cross / Plus). *Dependency note:* Sphere with an editable gradient is withheld until gradient fills/stops and cross-engine gradient animations are supported in `LayerProps`, `PropertiesPanel`, and exporters.
+- [x] Context-aware geometry editing in `PropertiesPanel` (rectangle/square corner radius only where geometric corners apply; polygon sides, star points & inner radius, ring/arm thickness, skew, arc angles, line endpoints, quadratic curve control point) plus reusable `ColorSpectrumPicker` integration, while preserving backward compatibility for existing `rectangle` projects, `shapeEnterSpring` insertion entrance, Preview (`Framer Motion`, `Anime.js`, `CSS`), persistence, and TSX/JSX/ZIP exports.
+
+### Batch 2 — Simplified Prototype Interaction Controls
+- [ ] Replace separate entry/exit delays with one unified `Delay` property per interaction/transition alongside trigger, action, destination, engine, animation, easing, and duration, preserving independent forward/reverse delays and safely migrating distinct legacy state delays without silent loss.
+
+### Batch 3 — Functional Component Library
+- [ ] Introduce a typed, static local component registry supporting live interactive preview, Copy TSX, Download TSX, Download ZIP, Preview in new tab (GitHub Pages base-path safe), and Edit in Playground where native schema representation is supported (reusing `codegen`, `starterZip`, `preview`, and `TechStackLogo` with dropdown export controls).
+
+### Batch 4 — New Component: Cloud Stack
+- [ ] Integrate `cloud-stack` (`CloudStack.tsx` reference) into the functional Component Library with original Google Cloud / AWS / Azure SVGs, linear gradients, spring `stiffness: 400`, `damping: 35`, staggers (`0 / 0.05 / 0.10`), outline-to-color crossfade, unique gradient IDs (`useId()`), keyboard/touch/reduced-motion accessibility, third-party attribution review, and verified Copy/TSX/ZIP/Preview exports (code-backed first until nested group editing is approved).
+
+### Batch 5 — Edit in Playground and Native Component Templates
+- [ ] Enable Edit in Playground with unsaved-work protection, independent cloned instances, schema validation, and incremental native template migration for existing library studies. *Architectural dependency note:* Full native editable conversion of `Cloud Stack` requires capabilities scheduled in Phase 3 (nested layer groups with parent-relative transforms, per-layer stagger/opacity keyframes, and editable SVG gradients); propose minimal group foundation for approval before migrating `Cloud Stack` natively.
+
+### Batch 6 — Verification and Regression Testing
+- [ ] Verify end-to-end shape modal/editing/export parity, prototype delay migration/execution, Library/Cloud Stack interactions & runnable exports, native template cloning & isolation, and Phase 1 Personalize regression isolation (`build`, `check:personalize`, `check:exports`, `check:browser`, and focused Batch 1 shape tests).
 
 ## Phase 3 — Nested groups (architectural milestone)
 - [ ] Retain root component; allow multiple sibling and nested groups containing shapes, icons, SVGs and other groups. Multi-select group/ungroup and drag/drop reparenting in Layers; prevent cycles. Provide accessible alternatives to drag/drop.

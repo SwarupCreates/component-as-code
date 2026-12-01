@@ -9,6 +9,14 @@ import {
   transitionToCssTiming,
 } from './motionMath';
 import { renderGraphicNodes } from './renderGraphicNodes';
+import {
+  buildShapeSvgPath,
+  isBoxShape,
+  resolveEffectiveCornerRadius,
+  resolveShapeLayerProps,
+  resolveShapeType,
+  samePathTopology,
+} from './shapes';
 import type { ActiveTransition } from './useStateMachine';
 import {
   colorWithOpacity,
@@ -188,7 +196,8 @@ function FramerAnimatedComposition({
       transition={isSmart ? tx : { duration: 0 }}
     >
       {visibleLayers.map(layer => {
-        const props = resolveLayerProps(states, stateIndex, layer.id);
+        const props = resolveShapeLayerProps(states, stateIndex, layer);
+        const shapeType = resolveShapeType(layer);
         const fillColor = colorWithOpacity(props.fill, props.fillOpacity);
         const strokeColor = colorWithOpacity(props.stroke, props.strokeOpacity);
         const svgStrokeWidth =
@@ -215,18 +224,47 @@ function FramerAnimatedComposition({
             transition={isSmart ? tx : { duration: 0 }}
           >
             {layer.kind === 'shape' ? (
-              <m.div
-                className="shape-surface"
-                initial={false}
-                animate={{
-                  backgroundColor: fillColor,
-                  borderColor: strokeColor,
-                  borderWidth: props.strokeWidth,
-                  borderRadius: props.cornerRadius,
-                }}
-                style={{ borderStyle: 'solid' }}
-                transition={isSmart ? tx : { duration: 0 }}
-              />
+              isBoxShape(shapeType) ? (
+                <m.div
+                  className="shape-surface"
+                  initial={false}
+                  animate={{
+                    backgroundColor: fillColor,
+                    borderColor: strokeColor,
+                    borderWidth: props.strokeWidth,
+                    borderRadius: resolveEffectiveCornerRadius(shapeType, props),
+                  }}
+                  style={{ borderStyle: 'solid' }}
+                  transition={isSmart ? tx : { duration: 0 }}
+                />
+              ) : (() => {
+                const geom = buildShapeSvgPath(shapeType, props);
+                return (
+                  <svg
+                    className={
+                      'shape-surface shape-vector-surface' +
+                      (geom.isOpen ? ' is-open-path' : '')
+                    }
+                    viewBox={geom.viewBox}
+                    style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
+                    aria-hidden="true"
+                  >
+                    <m.path
+                      initial={false}
+                      animate={{
+                        d: geom.d,
+                        fill: geom.isOpen ? 'none' : fillColor,
+                        stroke: geom.isOpen || props.strokeWidth > 0 ? strokeColor : 'none',
+                        strokeWidth: geom.isOpen ? Math.max(1, props.strokeWidth) : props.strokeWidth,
+                      }}
+                      fillRule={geom.fillRule}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      transition={isSmart ? tx : { duration: 0 }}
+                    />
+                  </svg>
+                );
+              })()
             ) : (
               <StaticLayerArtwork
                 layer={layer}
@@ -301,6 +339,8 @@ function AnimeAnimatedComposition({
   const rootRef = useRef<HTMLDivElement>(null);
   const layerRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const shapeRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const vectorSvgRefs = useRef<Record<string, SVGSVGElement | null>>({});
+  const vectorPathRefs = useRef<Record<string, SVGPathElement | null>>({});
   const mountedRef = useRef(false);
 
   useLayoutEffect(() => {
@@ -315,7 +355,8 @@ function AnimeAnimatedComposition({
         rootRef.current.style.transform = transformStyle(root);
       }
       for (const layer of visibleLayers) {
-        const p = resolveLayerProps(states, stateIndex, layer.id);
+        const p = resolveShapeLayerProps(states, stateIndex, layer);
+        const shapeType = resolveShapeType(layer);
         const lEl = layerRefs.current[layer.id];
         if (lEl) {
           lEl.style.transform = transformStyle(p);
@@ -329,7 +370,23 @@ function AnimeAnimatedComposition({
           sEl.style.backgroundColor = colorWithOpacity(p.fill, p.fillOpacity);
           sEl.style.borderColor = colorWithOpacity(p.stroke, p.strokeOpacity);
           sEl.style.borderWidth = `${p.strokeWidth}px`;
-          sEl.style.borderRadius = `${p.cornerRadius}px`;
+          sEl.style.borderRadius = `${resolveEffectiveCornerRadius(shapeType, p)}px`;
+        }
+        const svgEl = vectorSvgRefs.current[layer.id];
+        const pathEl = vectorPathRefs.current[layer.id];
+        if (layer.kind === 'shape' && !isBoxShape(shapeType) && svgEl && pathEl) {
+          const geom = buildShapeSvgPath(shapeType, p);
+          svgEl.setAttribute('viewBox', geom.viewBox);
+          pathEl.setAttribute('d', geom.d);
+          pathEl.setAttribute('fill', geom.isOpen ? 'none' : colorWithOpacity(p.fill, p.fillOpacity));
+          pathEl.setAttribute(
+            'stroke',
+            geom.isOpen || p.strokeWidth > 0 ? colorWithOpacity(p.stroke, p.strokeOpacity) : 'none',
+          );
+          pathEl.setAttribute(
+            'stroke-width',
+            String(geom.isOpen ? Math.max(1, p.strokeWidth) : p.strokeWidth),
+          );
         }
       }
       return;
@@ -371,7 +428,8 @@ function AnimeAnimatedComposition({
     }
 
     for (const layer of visibleLayers) {
-      const p = resolveLayerProps(states, stateIndex, layer.id);
+      const p = resolveShapeLayerProps(states, stateIndex, layer);
+      const shapeType = resolveShapeType(layer);
       const lEl = layerRefs.current[layer.id];
       if (lEl) {
         anims.push(
@@ -397,7 +455,30 @@ function AnimeAnimatedComposition({
             backgroundColor: colorWithOpacity(p.fill, p.fillOpacity),
             borderColor: colorWithOpacity(p.stroke, p.strokeOpacity),
             borderWidth: p.strokeWidth,
-            borderRadius: p.cornerRadius,
+            borderRadius: resolveEffectiveCornerRadius(shapeType, p),
+            ease,
+            ...(duration !== undefined ? { duration } : {}),
+            delay,
+          }),
+        );
+      }
+      const svgEl = vectorSvgRefs.current[layer.id];
+      const pathEl = vectorPathRefs.current[layer.id];
+      if (layer.kind === 'shape' && !isBoxShape(shapeType) && svgEl && pathEl) {
+        const geom = buildShapeSvgPath(shapeType, p);
+        svgEl.setAttribute('viewBox', geom.viewBox);
+        const prevD = pathEl.getAttribute('d') ?? '';
+        const canMorph = samePathTopology(prevD, geom.d);
+        if (!canMorph) {
+          pathEl.setAttribute('d', geom.d);
+        }
+        anims.push(
+          animate(pathEl, {
+            fill: geom.isOpen ? 'none' : colorWithOpacity(p.fill, p.fillOpacity),
+            stroke:
+              geom.isOpen || p.strokeWidth > 0 ? colorWithOpacity(p.stroke, p.strokeOpacity) : 'none',
+            strokeWidth: geom.isOpen ? Math.max(1, p.strokeWidth) : p.strokeWidth,
+            ...(canMorph ? { d: geom.d } : {}),
             ease,
             ...(duration !== undefined ? { duration } : {}),
             delay,
@@ -415,7 +496,8 @@ function AnimeAnimatedComposition({
     <div ref={sceneRef} className="composition-scene-frame">
       <div ref={rootRef} className="composition-root">
         {visibleLayers.map(layer => {
-          const props = resolveLayerProps(states, stateIndex, layer.id);
+          const props = resolveShapeLayerProps(states, stateIndex, layer);
+          const shapeType = resolveShapeType(layer);
           const fillColor = colorWithOpacity(props.fill, props.fillOpacity);
           const strokeColor = colorWithOpacity(props.stroke, props.strokeOpacity);
           const svgStrokeWidth =
@@ -432,13 +514,41 @@ function AnimeAnimatedComposition({
               className={'canvas-layer' + (layer.kind === 'shape' ? ' is-shape' : ' is-icon')}
             >
               {layer.kind === 'shape' ? (
-                <div
-                  ref={el => {
-                    shapeRefs.current[layer.id] = el;
-                  }}
-                  className="shape-surface"
-                  style={{ borderStyle: 'solid' }}
-                />
+                isBoxShape(shapeType) ? (
+                  <div
+                    ref={el => {
+                      shapeRefs.current[layer.id] = el;
+                    }}
+                    className="shape-surface"
+                    style={{ borderStyle: 'solid' }}
+                  />
+                ) : (() => {
+                  const geom = buildShapeSvgPath(shapeType, props);
+                  return (
+                    <svg
+                      ref={el => {
+                        vectorSvgRefs.current[layer.id] = el;
+                      }}
+                      className={
+                        'shape-surface shape-vector-surface' +
+                        (geom.isOpen ? ' is-open-path' : '')
+                      }
+                      viewBox={geom.viewBox}
+                      style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
+                      aria-hidden="true"
+                    >
+                      <path
+                        ref={el => {
+                          vectorPathRefs.current[layer.id] = el;
+                        }}
+                        d={geom.d}
+                        fillRule={geom.fillRule}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  );
+                })()
               ) : (
                 <StaticLayerArtwork
                   layer={layer}
@@ -488,6 +598,10 @@ function CssAnimatedComposition({
     duration === 0
       ? 'none'
       : `background-color ${duration}ms ${timingFn} ${delay}ms, border-color ${duration}ms ${timingFn} ${delay}ms, border-width ${duration}ms ${timingFn} ${delay}ms, border-radius ${duration}ms ${timingFn} ${delay}ms`;
+  const vectorPathTransition =
+    duration === 0
+      ? 'none'
+      : `fill ${duration}ms ${timingFn} ${delay}ms, stroke ${duration}ms ${timingFn} ${delay}ms, stroke-width ${duration}ms ${timingFn} ${delay}ms`;
 
   return (
     <div
@@ -498,7 +612,8 @@ function CssAnimatedComposition({
       }}
     >
       {visibleLayers.map(layer => {
-        const props = resolveLayerProps(states, stateIndex, layer.id);
+        const props = resolveShapeLayerProps(states, stateIndex, layer);
+        const shapeType = resolveShapeType(layer);
         const fillColor = colorWithOpacity(props.fill, props.fillOpacity);
         const strokeColor = colorWithOpacity(props.stroke, props.strokeOpacity);
         const svgStrokeWidth =
@@ -520,18 +635,44 @@ function CssAnimatedComposition({
             }}
           >
             {layer.kind === 'shape' ? (
-              <div
-                className="shape-surface"
-                style={{
-                  backgroundColor: fillColor,
-                  borderRadius: `${props.cornerRadius}px`,
-                  border:
-                    props.strokeWidth > 0
-                      ? `${props.strokeWidth}px solid ${strokeColor}`
-                      : 'none',
-                  transition: shapeTransition,
-                }}
-              />
+              isBoxShape(shapeType) ? (
+                <div
+                  className="shape-surface"
+                  style={{
+                    backgroundColor: fillColor,
+                    borderRadius: `${resolveEffectiveCornerRadius(shapeType, props)}px`,
+                    border:
+                      props.strokeWidth > 0
+                        ? `${props.strokeWidth}px solid ${strokeColor}`
+                        : 'none',
+                    transition: shapeTransition,
+                  }}
+                />
+              ) : (() => {
+                const geom = buildShapeSvgPath(shapeType, props);
+                return (
+                  <svg
+                    className={
+                      'shape-surface shape-vector-surface' +
+                      (geom.isOpen ? ' is-open-path' : '')
+                    }
+                    viewBox={geom.viewBox}
+                    style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
+                    aria-hidden="true"
+                  >
+                    <path
+                      d={geom.d}
+                      fill={geom.isOpen ? 'none' : fillColor}
+                      stroke={geom.isOpen || props.strokeWidth > 0 ? strokeColor : 'none'}
+                      strokeWidth={geom.isOpen ? Math.max(1, props.strokeWidth) : props.strokeWidth}
+                      fillRule={geom.fillRule}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{ transition: vectorPathTransition }}
+                    />
+                  </svg>
+                );
+              })()
             ) : (
               <StaticLayerArtwork
                 layer={layer}

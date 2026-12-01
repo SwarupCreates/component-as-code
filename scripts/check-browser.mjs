@@ -85,6 +85,7 @@ try {
   assert.ok(centerDelta <= 2, `Expected centered toolbar actions, got delta ${centerDelta}`);
 
   await button('Add shape').click();
+  await page.getByRole('button', { name: 'Select shape Rounded square' }).click();
   // Verify Batch 2 editor-only shape entrance spring animates scale without mutating exported layer props.
   const shapeEntrance = await page.evaluate(async () => {
     const samples = [];
@@ -604,6 +605,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   await button('New component').click();
   await button('Add shape').click();
+  await page.getByRole('button', { name: 'Select shape Rectangle' }).click();
   const reducedShapeTransform = await page.evaluate(() => getComputedStyle(document.querySelector('.shape-insert-wrap')).transform);
   assert.ok(reducedShapeTransform === 'none' || reducedShapeTransform === 'matrix(1, 0, 0, 1, 0, 0)', `Expected no entrance scale under reduced motion, got ${reducedShapeTransform}`);
   console.log('Passed: Prototype triggers/delays, Curve/Spring editors, Anime.js & CSS exports, standalone parity, header & mobile nav.');
@@ -669,6 +671,7 @@ try {
   // Create artwork shape & capture its surface color + exported code before theming.
   await pButton('New component').click();
   await pButton('Add shape').click();
+  await pPage.getByRole('button', { name: 'Select shape Rectangle' }).click();
   await pPage.locator('.shape-surface').first().waitFor();
   const baselineShapeFill = await pPage.evaluate(() => getComputedStyle(document.querySelector('.shape-surface')).backgroundColor);
   const baselineArtboardBg = await pPage.evaluate(() => getComputedStyle(document.querySelector('.artboard')).backgroundColor);
@@ -814,6 +817,93 @@ try {
   await restrictedCtx.close();
   await pCtx.close();
   console.log('Passed: Batch 5 CAC Personalize E2E (lazy chunk, preinit, seasons, spectrum, CRUD, mobile, storage isolation).');
+
+  // Verify Phase 2 Batch 1: Shape Selection Modal, expanded geometric shapes, Inspector, Preview, persistence & exports.
+  const sCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await sCtx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  const sPage = await sCtx.newPage();
+  const sButton = name => sPage.getByRole('button', { name, exact: true });
+  await sPage.goto(origin + '/#playground');
+  await sPage.locator('.artboard').waitFor();
+
+  // Clicking Add shape opens the ShapeModal (instead of directly inserting a rectangle).
+  await sButton('Add shape').click();
+  const shapeDialog = sPage.getByRole('dialog', { name: 'Add Shape' });
+  await shapeDialog.waitFor();
+  assert.equal(await shapeDialog.locator('.shape-modal-tile').count(), 27);
+  await shapeDialog.getByRole('button', { name: 'Polygons' }).click();
+  assert.equal(await shapeDialog.locator('.shape-modal-tile').count(), 5);
+  await shapeDialog.getByLabel('Search shapes').fill('star');
+  assert.equal(await shapeDialog.locator('.shape-modal-tile').count(), 2);
+  // Cancel closes cleanly without inserting a layer.
+  await shapeDialog.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(await sPage.locator('.layer-item').count(), 0);
+
+  // Re-open, switch to All, insert Five-point star.
+  await sButton('Add shape').click();
+  await shapeDialog.waitFor();
+  await shapeDialog.getByRole('button', { name: 'All' }).click();
+  await shapeDialog.getByRole('button', { name: 'Select shape Five-point star' }).click();
+  await sPage.locator('.artboard svg.shape-vector-surface path').waitFor();
+  assert.equal(await sPage.locator('.layer-item').count(), 1);
+  // Circle/Star hides Corner radius and surfaces Star points + Inner radius.
+  assert.equal(await sPage.getByLabel('Corner radius', { exact: true }).count(), 0);
+  await sPage.getByLabel('Star points', { exact: true }).waitFor();
+  await sPage.getByLabel('Inner radius', { exact: true }).waitFor();
+  // Inspector ColorSpectrumPicker toggles via Fill swatch button without duplicating Fill hex value input.
+  await sButton('Fill color').click();
+  await sPage.locator('.prop-spectrum-popover .spectrum-sv').waitFor();
+  await sButton('Fill color').click();
+
+  // Switch Five-point star to Hexagon via Shape type select and adjust Sides.
+  await sPage.getByLabel('Shape type').selectOption('hexagon');
+  await sPage.getByLabel('Sides', { exact: true }).waitFor();
+
+  // Insert Curved line: hides Fill group, exposes Y1/X1/Curve X/Curve Y.
+  await sButton('Add shape').click();
+  await shapeDialog.waitFor();
+  await shapeDialog.getByRole('button', { name: 'Lines & curves' }).click();
+  assert.equal(await shapeDialog.locator('.shape-modal-tile').count(), 6);
+  await shapeDialog.getByRole('button', { name: 'Select shape Curved line' }).click();
+  assert.equal(await sPage.locator('.layer-item').count(), 2);
+  assert.equal(await sPage.getByLabel('Fill hex value').count(), 0);
+  await sPage.getByLabel('Curve X', { exact: true }).waitFor();
+
+  // Reload persistence check preserves vector shapes & custom types cleanly.
+  await sPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await sPage.reload();
+  await sPage.locator('.artboard svg.shape-vector-surface path').first().waitFor();
+  assert.equal(await sPage.locator('.layer-item').count(), 2);
+
+  // Add second state, animate preview across Framer Motion & export TSX code cleanly.
+  await sPage.locator('.state-add-btn').click();
+  await sButton('Preview').click();
+  await sPage.locator('.preview-hit svg.shape-vector-surface path').first().waitFor();
+  await sButton('Design').click();
+  await sButton('Export code').click();
+  const vectorExportCode = await sPage.getByRole('dialog').locator('.export-code-box code').textContent();
+  assert.ok(vectorExportCode.includes('motion.path'), 'Expected motion.path SVG shape export');
+  await sPage.keyboard.press('Escape');
+
+  // Mobile 375x667 ShapeModal layout & zero horizontal overflow.
+  await sPage.setViewportSize({ width: 375, height: 667 });
+  await sButton('Add shape').click();
+  await shapeDialog.waitFor();
+  const mobileShapeModal = await sPage.evaluate(() => {
+    const dlg = document.querySelector('.shape-modal').getBoundingClientRect();
+    return {
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      left: dlg.left,
+      right: dlg.right,
+      vw: window.innerWidth,
+    };
+  });
+  assert.ok(mobileShapeModal.overflow <= 0, `Mobile ShapeModal overflow: ${mobileShapeModal.overflow}`);
+  assert.ok(mobileShapeModal.left >= 0 && mobileShapeModal.right <= mobileShapeModal.vw);
+  await sPage.keyboard.press('Escape');
+
+  await sCtx.close();
+  console.log('Passed: Phase 2 Batch 1 Shape Selection Modal, expanded shapes, Inspector, Preview, reload & TSX export.');
 } finally {
   await browser?.close();
   await site.close();

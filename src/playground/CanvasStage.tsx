@@ -5,6 +5,13 @@ import { componentTransitions, computeStageBounds, graphicStroke, transformStyle
 import { EditorGlyph } from './EditorIcons';
 import { LiveAnimatedComposition } from './LiveAnimatedComposition';
 import { renderGraphicNodes } from './renderGraphicNodes';
+import {
+  buildShapeSvgPath,
+  isBoxShape,
+  resolveEffectiveCornerRadius,
+  resolveShapeLayerProps,
+  resolveShapeType,
+} from './shapes';
 import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
 import {
   colorWithOpacity,
@@ -157,7 +164,8 @@ export function ComponentComposition({
       )}
 
       {visibleLayers.map(layer => {
-        const props = resolveLayerProps(states, stateIndex, layer.id);
+        const props = resolveShapeLayerProps(states, stateIndex, layer);
+        const shapeType = resolveShapeType(layer);
         const isSelected = interactive && selectedLayerId === layer.id;
         const fillColor = colorWithOpacity(props.fill, props.fillOpacity);
         const strokeColor = colorWithOpacity(props.stroke, props.strokeOpacity);
@@ -189,19 +197,42 @@ export function ComponentComposition({
             }
           >
             {layer.kind === 'shape' ? (() => {
-              const shapeSurface = (
+              const shapeSurface = isBoxShape(shapeType) ? (
                 <div
                   className="shape-surface"
                   style={{
                     backgroundColor: fillColor,
-                    borderRadius: `${props.cornerRadius}px`,
+                    borderRadius: `${resolveEffectiveCornerRadius(shapeType, props)}px`,
                     border:
                       props.strokeWidth > 0
                         ? `${props.strokeWidth}px solid ${strokeColor}`
                         : 'none',
                   }}
                 />
-              );
+              ) : (() => {
+                const geom = buildShapeSvgPath(shapeType, props);
+                return (
+                  <svg
+                    className={
+                      'shape-surface shape-vector-surface' +
+                      (geom.isOpen ? ' is-open-path' : '')
+                    }
+                    viewBox={geom.viewBox}
+                    style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
+                    aria-hidden="true"
+                  >
+                    <path
+                      d={geom.d}
+                      fill={geom.isOpen ? 'none' : fillColor}
+                      stroke={geom.isOpen || props.strokeWidth > 0 ? strokeColor : 'none'}
+                      strokeWidth={geom.isOpen ? Math.max(1, props.strokeWidth) : props.strokeWidth}
+                      fillRule={geom.fillRule}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                );
+              })();
               if (!interactive || !allowMotion) {
                 return <div className="shape-insert-wrap">{shapeSurface}</div>;
               }

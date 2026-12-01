@@ -1,4 +1,5 @@
 import { createInitialProject } from './defaults';
+import { isShapeType } from './shapes';
 import type { ComponentProject } from './types';
 
 const SAVED_COMPONENTS_KEY = 'cac.saved-components.v1';
@@ -34,6 +35,16 @@ function normalizeProject(raw: unknown): ComponentProject | null {
     root: st.root && typeof st.root === 'object' ? st.root : {},
     layers: st.layers && typeof st.layers === 'object' ? st.layers : {},
   }));
+  const layers = candidate.layers
+    .filter(layer => layer && typeof layer === 'object' && typeof layer.id === 'string')
+    .map(layer =>
+      layer.kind === 'shape'
+        ? {
+            ...layer,
+            shapeType: isShapeType(layer.shapeType) ? layer.shapeType : ('rectangle' as const),
+          }
+        : layer,
+    );
   return {
     fileName: typeof candidate.fileName === 'string' && candidate.fileName.trim() ? candidate.fileName : 'Untitled',
     motionEngine:
@@ -42,7 +53,7 @@ function normalizeProject(raw: unknown): ComponentProject | null {
       candidate.motionEngine === 'css'
         ? candidate.motionEngine
         : 'framer-motion',
-    layers: candidate.layers,
+    layers,
     states,
   };
 }

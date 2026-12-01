@@ -1,14 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import { ColorSpectrumPicker } from '../components/ColorSpectrumPicker';
 import { EditorGlyph } from './EditorIcons';
 import { transitionSummary } from './motionMath';
 import { PrototypePanel } from './PrototypePanel';
+import {
+  SHAPE_CATEGORIES,
+  SHAPE_DEFINITIONS,
+  getShapeDefinition,
+  resolveShapeLayerProps,
+  resolveShapeType,
+} from './shapes';
 import { resolveStateInteractions } from './useStateMachine';
 import {
   clamp,
   isLayerOverridden,
   isRootOverridden,
   normalizeHex,
-  resolveLayerProps,
   resolveRootProps,
   type ComponentState,
   type LayerBase,
@@ -16,6 +23,7 @@ import {
   type MotionEngine,
   type RootProps,
   type Selection,
+  type ShapeType,
   type StateInteraction,
 } from './types';
 
@@ -42,6 +50,7 @@ type PropertiesPanelProps = {
   ) => void;
   onResetLayer: <K extends keyof LayerProps>(layerId: string, prop: K) => void;
   onMoveOrder: (layerId: string, direction: -1 | 1) => void;
+  onChangeShapeType: (layerId: string, shapeType: ShapeType) => void;
   onOpenIconsForLayer: (layerId: string) => void;
   onTogglePreserveSvgColors: (layerId: string) => void;
   onRenameState: (stateId: string, name: string) => void;
@@ -230,11 +239,13 @@ function ColorOpacityField({
   onResetOpacity: () => void;
 }) {
   const [hexDraft, setHexDraft] = useState(color);
+  const [spectrumOpen, setSpectrumOpen] = useState(false);
   useEffect(() => {
     setHexDraft(color);
   }, [color]);
 
   const pct = Math.round(opacity * 100);
+  const safeHex = normalizeHex(color);
 
   return (
     <div className="prop-group">
@@ -248,14 +259,15 @@ function ColorOpacityField({
       </div>
 
       <div className="color-hex-row">
-        <label className="swatch-picker" title={`${title} color`}>
-          <input
-            type="color"
-            aria-label={`${title} color`}
-            value={normalizeHex(color)}
-            onChange={e => onColorChange(e.target.value)}
-          />
-        </label>
+        <button
+          type="button"
+          className={'swatch-picker swatch-picker-btn' + (spectrumOpen ? ' is-open' : '')}
+          title={`Open ${title.toLowerCase()} color spectrum`}
+          aria-label={`${title} color`}
+          aria-expanded={spectrumOpen}
+          style={{ backgroundColor: safeHex }}
+          onClick={() => setSpectrumOpen(open => !open)}
+        />
         <input
           type="text"
           className="hex-input"
@@ -274,6 +286,17 @@ function ColorOpacityField({
         />
         <span className="opacity-pill">{pct}%</span>
       </div>
+
+      {spectrumOpen && (
+        <div className="prop-spectrum-popover">
+          <ColorSpectrumPicker
+            label={title}
+            value={safeHex}
+            showHexInput={false}
+            onChange={nextHex => onColorChange(nextHex)}
+          />
+        </div>
+      )}
 
       <SliderField
         label={`${title} opacity`}
@@ -307,6 +330,7 @@ export function PropertiesPanel({
   onUpdateLayer,
   onResetLayer,
   onMoveOrder,
+  onChangeShapeType,
   onOpenIconsForLayer,
   onTogglePreserveSvgColors,
   onRenameState,
@@ -500,7 +524,8 @@ export function PropertiesPanel({
     );
   }
 
-  const props = resolveLayerProps(states, stateIndex, layer.id);
+  const shapeDef = getShapeDefinition(resolveShapeType(layer));
+  const props = resolveShapeLayerProps(states, stateIndex, layer);
   const rootProps = resolveRootProps(states, stateIndex);
   const layerIdx = layers.findIndex(l => l.id === layer.id);
   const maxCornerRadius = Math.max(40, Math.round(Math.min(props.width, props.height) / 2));
@@ -514,7 +539,9 @@ export function PropertiesPanel({
           <div>
             <h4>{layer.name}</h4>
             <span className="layer-type-caption">
-              {layer.kind === 'shape' ? 'Vector shape' : `Symbol · ${layer.graphic?.name ?? 'icon'}`}
+              {layer.kind === 'shape'
+                ? `Vector shape · ${shapeDef.name}`
+                : `Symbol · ${layer.graphic?.name ?? 'icon'}`}
             </span>
           </div>
           <div className="order-actions">
@@ -540,6 +567,30 @@ export function PropertiesPanel({
             </button>
           </div>
         </div>
+
+        {layer.kind === 'shape' && (
+          <div className="prop-group">
+            <label className="shape-type-field">
+              <span className="shape-type-label">Shape</span>
+              <select
+                className="shape-type-select"
+                aria-label="Shape type"
+                value={shapeDef.type}
+                onChange={e => onChangeShapeType(layer.id, e.target.value as ShapeType)}
+              >
+                {SHAPE_CATEGORIES.filter(cat => cat.id !== 'all').map(cat => (
+                  <optgroup key={cat.id} label={cat.label}>
+                    {SHAPE_DEFINITIONS.filter(d => d.category === cat.id).map(d => (
+                      <option key={d.type} value={d.type}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
 
         {layer.kind === 'icon' && (
           <div className="prop-group">
@@ -661,7 +712,7 @@ export function PropertiesPanel({
             onReset={() => onResetLayer(layer.id, 'scale')}
             onChange={v => onUpdateLayer(layer.id, 'scale', v)}
           />
-          {layer.kind === 'shape' && (
+          {layer.kind === 'shape' && shapeDef.editable.cornerRadius && (
             <SliderField
               label="Corner radius"
               value={props.cornerRadius}
@@ -676,17 +727,192 @@ export function PropertiesPanel({
           )}
         </div>
 
-        <ColorOpacityField
-          title="Fill"
-          color={props.fill}
-          opacity={props.fillOpacity}
-          colorOverridden={isLayerOverridden(currentState, layer.id, 'fill')}
-          opacityOverridden={isLayerOverridden(currentState, layer.id, 'fillOpacity')}
-          onColorChange={v => onUpdateLayer(layer.id, 'fill', v)}
-          onOpacityChange={v => onUpdateLayer(layer.id, 'fillOpacity', v)}
-          onResetColor={() => onResetLayer(layer.id, 'fill')}
-          onResetOpacity={() => onResetLayer(layer.id, 'fillOpacity')}
-        />
+        {layer.kind === 'shape' &&
+          (shapeDef.editable.polygonSides ||
+            shapeDef.editable.starPoints ||
+            shapeDef.editable.innerRadius ||
+            shapeDef.editable.ringThickness ||
+            shapeDef.editable.skew ||
+            shapeDef.editable.arcAngles ||
+            shapeDef.editable.endpoints ||
+            shapeDef.editable.curveControl) && (
+            <div className="prop-group">
+              <h5>Geometry</h5>
+              {shapeDef.editable.polygonSides && (
+                <SliderField
+                  label="Sides"
+                  value={props.sides ?? shapeDef.defaultProps.sides ?? 5}
+                  display={`${Math.round(props.sides ?? shapeDef.defaultProps.sides ?? 5)}`}
+                  min={3}
+                  max={12}
+                  step={1}
+                  overridden={isLayerOverridden(currentState, layer.id, 'sides')}
+                  onReset={() => onResetLayer(layer.id, 'sides')}
+                  onChange={v => onUpdateLayer(layer.id, 'sides', v)}
+                />
+              )}
+              {shapeDef.editable.starPoints && (
+                <SliderField
+                  label="Star points"
+                  value={props.points ?? shapeDef.defaultProps.points ?? 5}
+                  display={`${Math.round(props.points ?? shapeDef.defaultProps.points ?? 5)}`}
+                  min={3}
+                  max={12}
+                  step={1}
+                  overridden={isLayerOverridden(currentState, layer.id, 'points')}
+                  onReset={() => onResetLayer(layer.id, 'points')}
+                  onChange={v => onUpdateLayer(layer.id, 'points', v)}
+                />
+              )}
+              {shapeDef.editable.innerRadius && (
+                <SliderField
+                  label="Inner radius"
+                  value={props.innerRadius ?? shapeDef.defaultProps.innerRadius ?? 42}
+                  display={`${Math.round(props.innerRadius ?? shapeDef.defaultProps.innerRadius ?? 42)}%`}
+                  min={15}
+                  max={85}
+                  step={1}
+                  overridden={isLayerOverridden(currentState, layer.id, 'innerRadius')}
+                  onReset={() => onResetLayer(layer.id, 'innerRadius')}
+                  onChange={v => onUpdateLayer(layer.id, 'innerRadius', v)}
+                />
+              )}
+              {shapeDef.editable.ringThickness && (
+                <SliderField
+                  label={shapeDef.type === 'cross' ? 'Arm thickness' : 'Ring thickness'}
+                  value={props.ringThickness ?? shapeDef.defaultProps.ringThickness ?? 34}
+                  display={`${Math.round(props.ringThickness ?? shapeDef.defaultProps.ringThickness ?? 34)}%`}
+                  min={16}
+                  max={shapeDef.type === 'cross' ? 65 : 82}
+                  step={1}
+                  overridden={isLayerOverridden(currentState, layer.id, 'ringThickness')}
+                  onReset={() => onResetLayer(layer.id, 'ringThickness')}
+                  onChange={v => onUpdateLayer(layer.id, 'ringThickness', v)}
+                />
+              )}
+              {shapeDef.editable.skew && (
+                <SliderField
+                  label={shapeDef.type === 'trapezoid' ? 'Top inset' : 'Slant'}
+                  value={props.skew ?? shapeDef.defaultProps.skew ?? 22}
+                  display={`${Math.round(props.skew ?? shapeDef.defaultProps.skew ?? 22)}%`}
+                  min={0}
+                  max={42}
+                  step={1}
+                  overridden={isLayerOverridden(currentState, layer.id, 'skew')}
+                  onReset={() => onResetLayer(layer.id, 'skew')}
+                  onChange={v => onUpdateLayer(layer.id, 'skew', v)}
+                />
+              )}
+              {shapeDef.editable.arcAngles && (
+                <>
+                  <SliderField
+                    label="Arc start"
+                    value={props.arcStart ?? shapeDef.defaultProps.arcStart ?? -140}
+                    display={`${Math.round(props.arcStart ?? shapeDef.defaultProps.arcStart ?? -140)}°`}
+                    min={-180}
+                    max={180}
+                    step={5}
+                    overridden={isLayerOverridden(currentState, layer.id, 'arcStart')}
+                    onReset={() => onResetLayer(layer.id, 'arcStart')}
+                    onChange={v => onUpdateLayer(layer.id, 'arcStart', v)}
+                  />
+                  <SliderField
+                    label="Arc angle"
+                    value={props.arcSweep ?? shapeDef.defaultProps.arcSweep ?? 220}
+                    display={`${Math.round(props.arcSweep ?? shapeDef.defaultProps.arcSweep ?? 220)}°`}
+                    min={15}
+                    max={350}
+                    step={5}
+                    overridden={isLayerOverridden(currentState, layer.id, 'arcSweep')}
+                    onReset={() => onResetLayer(layer.id, 'arcSweep')}
+                    onChange={v => onUpdateLayer(layer.id, 'arcSweep', v)}
+                  />
+                </>
+              )}
+              {shapeDef.editable.endpoints && (
+                <div className="prop-grid-2">
+                  <NumberInput
+                    label="X1"
+                    value={props.lineX1 ?? shapeDef.defaultProps.lineX1 ?? 5}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    overridden={isLayerOverridden(currentState, layer.id, 'lineX1')}
+                    onReset={() => onResetLayer(layer.id, 'lineX1')}
+                    onChange={v => onUpdateLayer(layer.id, 'lineX1', clamp(v, 0, 100))}
+                  />
+                  <NumberInput
+                    label="Y1"
+                    value={props.lineY1 ?? shapeDef.defaultProps.lineY1 ?? 50}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    overridden={isLayerOverridden(currentState, layer.id, 'lineY1')}
+                    onReset={() => onResetLayer(layer.id, 'lineY1')}
+                    onChange={v => onUpdateLayer(layer.id, 'lineY1', clamp(v, 0, 100))}
+                  />
+                  <NumberInput
+                    label="X2"
+                    value={props.lineX2 ?? shapeDef.defaultProps.lineX2 ?? 95}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    overridden={isLayerOverridden(currentState, layer.id, 'lineX2')}
+                    onReset={() => onResetLayer(layer.id, 'lineX2')}
+                    onChange={v => onUpdateLayer(layer.id, 'lineX2', clamp(v, 0, 100))}
+                  />
+                  <NumberInput
+                    label="Y2"
+                    value={props.lineY2 ?? shapeDef.defaultProps.lineY2 ?? 50}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    overridden={isLayerOverridden(currentState, layer.id, 'lineY2')}
+                    onReset={() => onResetLayer(layer.id, 'lineY2')}
+                    onChange={v => onUpdateLayer(layer.id, 'lineY2', clamp(v, 0, 100))}
+                  />
+                </div>
+              )}
+              {shapeDef.editable.curveControl && (
+                <div className="prop-grid-2">
+                  <NumberInput
+                    label="Curve X"
+                    value={props.curveCx ?? shapeDef.defaultProps.curveCx ?? 50}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    overridden={isLayerOverridden(currentState, layer.id, 'curveCx')}
+                    onReset={() => onResetLayer(layer.id, 'curveCx')}
+                    onChange={v => onUpdateLayer(layer.id, 'curveCx', clamp(v, 0, 100))}
+                  />
+                  <NumberInput
+                    label="Curve Y"
+                    value={props.curveCy ?? shapeDef.defaultProps.curveCy ?? 10}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    overridden={isLayerOverridden(currentState, layer.id, 'curveCy')}
+                    onReset={() => onResetLayer(layer.id, 'curveCy')}
+                    onChange={v => onUpdateLayer(layer.id, 'curveCy', clamp(v, 0, 100))}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+        {(layer.kind !== 'shape' || shapeDef.editable.fill) && (
+          <ColorOpacityField
+            title="Fill"
+            color={props.fill}
+            opacity={props.fillOpacity}
+            colorOverridden={isLayerOverridden(currentState, layer.id, 'fill')}
+            opacityOverridden={isLayerOverridden(currentState, layer.id, 'fillOpacity')}
+            onColorChange={v => onUpdateLayer(layer.id, 'fill', v)}
+            onOpacityChange={v => onUpdateLayer(layer.id, 'fillOpacity', v)}
+            onResetColor={() => onResetLayer(layer.id, 'fill')}
+            onResetOpacity={() => onResetLayer(layer.id, 'fillOpacity')}
+          />
+        )}
 
         <ColorOpacityField
           title="Stroke"
@@ -705,7 +931,7 @@ export function PropertiesPanel({
             label="Stroke thickness"
             value={props.strokeWidth}
             display={`${props.strokeWidth}px`}
-            min={0}
+            min={layer.kind === 'shape' && shapeDef.isOpenPath ? 1 : 0}
             max={24}
             step={0.5}
             overridden={isLayerOverridden(currentState, layer.id, 'strokeWidth')}

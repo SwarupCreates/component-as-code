@@ -7,6 +7,8 @@ import { IconsModal } from './playground/IconsModal';
 import { LayerPanel } from './playground/LayerPanel';
 import { PropertiesPanel, type InspectorTab } from './playground/PropertiesPanel';
 import { SavedComponentsModal } from './playground/SavedComponentsModal';
+import { ShapeModal } from './playground/ShapeModal';
+import { getShapeDefinition, resolveShapeType } from './playground/shapes';
 import {
   createComponentId,
   deleteSavedComponentEntry,
@@ -27,6 +29,7 @@ import {
   type MotionEngine,
   type RootProps,
   type Selection,
+  type ShapeType,
   type StateInteraction,
   type SvgGraphic,
 } from './playground/types';
@@ -54,6 +57,8 @@ export default function Playground() {
   const [iconsModal, setIconsModal] = useState<
     { open: false } | { open: true; mode: 'add' } | { open: true; mode: 'replace'; layerId: string }
   >({ open: false });
+  const [shapeModalOpen, setShapeModalOpen] = useState(false);
+  const [lastShapeType, setLastShapeType] = useState<ShapeType>('rectangle');
   const [svgModalOpen, setSvgModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
@@ -223,28 +228,29 @@ export default function Playground() {
     });
   }
 
-  function handleAddShape() {
+  function handleAddShape(shapeType: ShapeType) {
     const id = nextId('shape');
-    const shapeCount = project.layers.filter(l => l.kind === 'shape').length + 1;
+    const def = getShapeDefinition(shapeType);
+    const sameTypeCount =
+      project.layers.filter(l => l.kind === 'shape' && resolveShapeType(l) === shapeType).length + 1;
+    const baseState = project.states.find(s => s.isBase) ?? project.states[0];
+    const hasLayerAtOrigin = project.layers.some(l => {
+      const lp = baseState?.layers[l.id];
+      return lp && Math.abs(lp.x ?? 0) < 4 && Math.abs(lp.y ?? 0) < 4;
+    });
+    const cascade = hasLayerAtOrigin ? ((project.layers.length % 4) + 1) * 18 : 0;
+
     const newLayer: LayerBase = {
       id,
-      name: `Rectangle ${shapeCount}`,
+      name: `${def.layerBaseName} ${sameTypeCount}`,
       kind: 'shape',
+      shapeType,
       visible: true,
     };
     const defaults: LayerProps = {
-      x: 0,
-      y: 0,
-      width: 112,
-      height: 112,
-      rotation: 0,
-      scale: 1,
-      fill: '#f4e3d4',
-      fillOpacity: 1,
-      stroke: '#963d22',
-      strokeOpacity: 1,
-      strokeWidth: 2,
-      cornerRadius: 20,
+      ...def.defaultProps,
+      x: cascade,
+      y: -cascade,
     };
 
     setProject(prev => ({
@@ -256,10 +262,39 @@ export default function Playground() {
           : s,
       ),
     }));
+    setLastShapeType(shapeType);
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setEnteringLayerIds(prev => [...prev, id]);
     }
     setSelection({ type: 'layer', id });
+  }
+
+  function handleChangeShapeType(layerId: string, nextType: ShapeType) {
+    const def = getShapeDefinition(nextType);
+    setProject(prev => ({
+      ...prev,
+      layers: prev.layers.map(l =>
+        l.id === layerId ? { ...l, shapeType: nextType } : l,
+      ),
+      states: prev.states.map(s => {
+        if (!s.isBase) return s;
+        const currentLayer = s.layers[layerId] ?? {};
+        const nextBaseLayer: Partial<LayerProps> = {
+          ...def.defaultProps,
+          ...currentLayer,
+          strokeWidth: def.isOpenPath
+            ? Math.max(1, currentLayer.strokeWidth ?? def.defaultProps.strokeWidth)
+            : currentLayer.strokeWidth ?? def.defaultProps.strokeWidth,
+        };
+        return {
+          ...s,
+          layers: {
+            ...s.layers,
+            [layerId]: nextBaseLayer,
+          },
+        };
+      }),
+    }));
   }
 
   function handleSelectSymbol(graphic: SvgGraphic) {
@@ -669,7 +704,7 @@ export default function Playground() {
                   type="button"
                   className="workbar-tool-btn"
                   aria-label="Add shape"
-                  onClick={handleAddShape}
+                  onClick={() => setShapeModalOpen(true)}
                 >
                   <EditorGlyph name="square" size={15} />
                   <span>Add shape</span>
@@ -785,6 +820,7 @@ export default function Playground() {
             onUpdateLayer={updateLayerProp}
             onResetLayer={resetLayerProp}
             onMoveOrder={handleMoveOrder}
+            onChangeShapeType={handleChangeShapeType}
             onOpenIconsForLayer={layerId =>
               setIconsModal({ open: true, mode: 'replace', layerId })
             }
@@ -795,6 +831,13 @@ export default function Playground() {
           />
         </div>
       </section>
+
+      <ShapeModal
+        open={shapeModalOpen}
+        lastSelectedType={lastShapeType}
+        onSelect={handleAddShape}
+        onClose={() => setShapeModalOpen(false)}
+      />
 
       <IconsModal
         open={iconsModal.open}

@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
 import { EditorGlyph } from './EditorIcons';
+import {
+  buildShapePreviewSvg,
+  getShapeDefinition,
+  resolveShapeType,
+} from './shapes';
 import type { LayerBase, Selection } from './types';
 
 type LayerPanelProps = {
@@ -75,10 +80,33 @@ export function LayerPanel({
                   setDraftName(layer.name);
                 }}
               >
-                <EditorGlyph
-                  name={layer.kind === 'shape' ? 'square' : 'interests'}
-                  size={15}
-                />
+                {layer.kind === 'shape' ? (() => {
+                  const preview = buildShapePreviewSvg(
+                    getShapeDefinition(resolveShapeType(layer)),
+                  );
+                  return (
+                    <svg
+                      className="editor-svg-glyph layer-shape-thumb"
+                      width={15}
+                      height={15}
+                      viewBox={preview.viewBox}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d={preview.d}
+                        fill={preview.isOpen ? 'none' : 'currentColor'}
+                        fillOpacity={preview.isOpen ? undefined : 0.18}
+                        stroke="currentColor"
+                        strokeWidth={preview.isOpen ? 4 : 3}
+                        fillRule={preview.fillRule}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  );
+                })() : (
+                  <EditorGlyph name="interests" size={15} />
+                )}
                 {isEditing ? (
                   <input
                     className="layer-rename-input"

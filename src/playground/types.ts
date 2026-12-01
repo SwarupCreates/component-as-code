@@ -1,5 +1,34 @@
 export type LayerKind = 'shape' | 'icon';
 
+export type ShapeType =
+  | 'rectangle'
+  | 'rounded-rectangle'
+  | 'square'
+  | 'rounded-square'
+  | 'circle'
+  | 'ellipse'
+  | 'triangle'
+  | 'right-triangle'
+  | 'diamond'
+  | 'rhombus'
+  | 'parallelogram'
+  | 'trapezoid'
+  | 'pentagon'
+  | 'hexagon'
+  | 'octagon'
+  | 'star-5'
+  | 'star-6'
+  | 'line-horizontal'
+  | 'line-vertical'
+  | 'line-diagonal'
+  | 'curved-line'
+  | 'arc'
+  | 'arrow'
+  | 'pill'
+  | 'semicircle'
+  | 'ring'
+  | 'cross';
+
 export type SymbolStyle = 'outlined' | 'rounded' | 'sharp';
 
 export type SvgNode = {
@@ -35,6 +64,19 @@ export type LayerProps = {
   strokeOpacity: number;
   strokeWidth: number;
   cornerRadius: number;
+  sides?: number;
+  points?: number;
+  innerRadius?: number;
+  ringThickness?: number;
+  arcStart?: number;
+  arcSweep?: number;
+  skew?: number;
+  lineX1?: number;
+  lineY1?: number;
+  lineX2?: number;
+  lineY2?: number;
+  curveCx?: number;
+  curveCy?: number;
 };
 
 export type RootProps = {
@@ -48,6 +90,7 @@ export type LayerBase = {
   id: string;
   name: string;
   kind: LayerKind;
+  shapeType?: ShapeType;
   visible: boolean;
   graphic?: SvgGraphic;
 };

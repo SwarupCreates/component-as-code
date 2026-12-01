@@ -24,7 +24,7 @@ async function buildPreview() {
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Component preview</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#f4f4f2;color:#242522;font:1rem/1.5 system-ui,sans-serif}
-main{display:grid;place-items:center;min-height:100dvh;padding:1rem}pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}</style>
+main{display:grid;place-items:center;grid-template-columns:minmax(0,1fr);min-height:100dvh;padding:1rem;overflow-x:clip}pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}</style>
 </head><body><main id="preview">Preparing component…</main><script>${script}</script></body></html>`;
 }
 

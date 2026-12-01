@@ -15,7 +15,7 @@ Apply alongside AGENTS.md, design.md, product.md and handoff.md. Existing approv
 - Support reduced motion; ensure animations do not block interaction, cause layout jumps or leave stale state. Test interruption and reversal.
 
 ## Architecture and data integrity
-- Keep a shared canonical component configuration for editor, preview and export. Preserve stable IDs and backward compatibility; explicitly plan migrations for schema changes.
+- Keep a shared canonical component configuration for editor, preview and export. Preserve stable IDs and backward compatibility; explicitly plan migrations for schema changes. Define new predefined shapes centrally in [shapes.ts](../src/playground/shapes.ts) with capability flags so every advertised shape renders, animates, persists, and exports cleanly across supported engines (withdrawing unsupported styling such as editable gradients until cross-engine support exists).
 - Reuse existing utilities; avoid parallel implementations and unrelated refactors. Keep generated components independent of CAC internals. Verify multiple instances and supported export engines.
 - Keep application personalization (`cac.personalize.v1`, built-in seasonal palettes, custom dynamic seeds, and smooth chrome transitions) isolated from component artwork, saved projects, and exported code; keep dynamic color-generation dependencies lazy-loaded.
 - Treat nested groups, transition delay migration and vector editing as architectural changes requiring a concise proposal and approval before implementation. Never silently lose existing project data.

@@ -6,6 +6,7 @@ export type ColorSpectrumPickerProps = {
   label: string;
   value: string;
   isAuto?: boolean;
+  showHexInput?: boolean;
   onResetToAuto?: () => void;
   onChange: (nextHex: string, meta: { isDragging: boolean }) => void;
 };
@@ -14,6 +15,7 @@ export function ColorSpectrumPicker({
   label,
   value,
   isAuto = false,
+  showHexInput = true,
   onResetToAuto,
   onChange,
 }: ColorSpectrumPickerProps) {
@@ -224,49 +226,51 @@ export function ColorSpectrumPicker({
         />
       </div>
 
-      <div className="spectrum-hex-row">
-        <span
-          className="spectrum-swatch"
-          aria-hidden="true"
-          style={{ backgroundColor: safeValue }}
-        />
-        <label className="spectrum-hex-field">
-          <span className="sr-only">{label} hex color</span>
-          <input
-            type="text"
-            className={'spectrum-hex-input' + (hexInvalid ? ' is-invalid' : '')}
-            value={hexDraft}
-            spellCheck={false}
-            autoComplete="off"
-            aria-invalid={hexInvalid || undefined}
-            aria-label={`${label} hex value`}
-            onFocus={() => setIsEditingHex(true)}
-            onChange={handleHexChange}
-            onBlur={commitHexDraft}
-            onKeyDown={e => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commitHexDraft();
-              } else if (e.key === 'Escape') {
-                e.stopPropagation();
-                setIsEditingHex(false);
-                setHexDraft(safeValue);
-                setHexInvalid(false);
-              }
-            }}
+      {showHexInput && (
+        <div className="spectrum-hex-row">
+          <span
+            className="spectrum-swatch"
+            aria-hidden="true"
+            style={{ backgroundColor: safeValue }}
           />
-        </label>
-        {onResetToAuto && (
-          <button
-            type="button"
-            className={'spectrum-auto-btn' + (isAuto ? ' is-active' : '')}
-            disabled={isAuto}
-            onClick={onResetToAuto}
-          >
-            {isAuto ? 'Auto' : 'Reset Auto'}
-          </button>
-        )}
-      </div>
+          <label className="spectrum-hex-field">
+            <span className="sr-only">{label} hex color</span>
+            <input
+              type="text"
+              className={'spectrum-hex-input' + (hexInvalid ? ' is-invalid' : '')}
+              value={hexDraft}
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={hexInvalid || undefined}
+              aria-label={`${label} hex value`}
+              onFocus={() => setIsEditingHex(true)}
+              onChange={handleHexChange}
+              onBlur={commitHexDraft}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitHexDraft();
+                } else if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setIsEditingHex(false);
+                  setHexDraft(safeValue);
+                  setHexInvalid(false);
+                }
+              }}
+            />
+          </label>
+          {onResetToAuto && (
+            <button
+              type="button"
+              className={'spectrum-auto-btn' + (isAuto ? ' is-active' : '')}
+              disabled={isAuto}
+              onClick={onResetToAuto}
+            >
+              {isAuto ? 'Auto' : 'Reset Auto'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
