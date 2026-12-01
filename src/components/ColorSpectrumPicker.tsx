@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { clamp, normalizeHex } from '../playground/types';
 import { hexToHsv, hsvToHex, parseHexInput, type HsvColor } from '../personalization/colorMath';
+import { EyedropperButton } from './EyedropperButton';
 
 export type ColorSpectrumPickerProps = {
   label: string;
   value: string;
   isAuto?: boolean;
   showHexInput?: boolean;
+  showEyedropper?: boolean;
   onResetToAuto?: () => void;
   onChange: (nextHex: string, meta: { isDragging: boolean }) => void;
 };
@@ -16,6 +18,7 @@ export function ColorSpectrumPicker({
   value,
   isAuto = false,
   showHexInput = true,
+  showEyedropper = true,
   onResetToAuto,
   onChange,
 }: ColorSpectrumPickerProps) {
@@ -48,6 +51,15 @@ export function ColorSpectrumPicker({
     setHexDraft(nextHex);
     setHexInvalid(false);
     onChange(nextHex, { isDragging });
+  };
+
+  const applySampledHex = (pickedHex: string) => {
+    const normalized = normalizeHex(pickedHex, safeValue);
+    setIsEditingHex(false);
+    setHexInvalid(false);
+    setHsv(hexToHsv(normalized));
+    setHexDraft(normalized);
+    onChange(normalized, { isDragging: false });
   };
 
   const updateSvFromClient = (clientX: number, clientY: number, isDragging: boolean) => {
@@ -259,6 +271,9 @@ export function ColorSpectrumPicker({
               }}
             />
           </label>
+          {showEyedropper && (
+            <EyedropperButton label={label} onPick={applySampledHex} />
+          )}
           {onResetToAuto && (
             <button
               type="button"
@@ -269,6 +284,11 @@ export function ColorSpectrumPicker({
               {isAuto ? 'Auto' : 'Reset Auto'}
             </button>
           )}
+        </div>
+      )}
+      {!showHexInput && showEyedropper && (
+        <div className="spectrum-tools-row">
+          <EyedropperButton label={label} compact onPick={applySampledHex} />
         </div>
       )}
     </div>

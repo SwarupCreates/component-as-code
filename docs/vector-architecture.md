@@ -1,6 +1,6 @@
 # CAC Native Vector, Grouping & Animation Architecture (Proposed)
 
-**Status:** Approved for planning only (Phase 2 Batch 5 UI refinement next; Phase 3 Batches 1–6 pending implementation approval). Do not implement runtime schema changes until each batch is explicitly authorized.
+- **Status:** Approved for planning only (Phase 2 Batch 5.1 UI refinements complete; Phase 3 Batches 1–6 pending implementation approval). Do not implement runtime schema changes until each batch is explicitly authorized. Nested hierarchical grouping (`GroupLayer`) remains strictly scoped to **Phase 3 Batch 2** with no Batch 5.1 workaround.
 
 ## 1. Root-Cause Findings from Current SVG Pipeline
 
@@ -65,5 +65,11 @@ Add optional `layerTransitions?: Record<string, Partial<Pick<TransitionConfig, '
 | Path geometry morphing (`d`) | Live preview | Interpolated `d` when command topology matches; snap otherwise | Topologically matched `animate({ d })`; `setAttribute` fallback | Not natively interpolatable across arbitrary strings | Inspector + Export note states instant snap on mismatched topology or CSS target |
 | Linear / radial gradient stops & transitions | Live preview + Inspector stops | `useId()` `<linearGradient>`; interpolated stops if stop counts match | `useId()` defs; Anime stop attribute animation | `useId()` defs; discrete swap on gradient states | Documented badge in Export when CSS swaps gradient stops discretely |
 
-## 5. Security & Isolation Guarantees Retained
+## 5. Selection Colors, Paint Mode Discipline & State-Specific SVG Styling (Batch 1 Extension)
+
+- **Figma-inspired Selection Colors panel (Phase 3 Batch 1):** When an imported SVG (`SvgAssetLayer`) in `'preserve'` mode—or any vector selection—contains distinct discovered fill/stroke paints, Inspector surfaces a compact **Selection Colors** list showing each detected swatch alongside its color/opacity editor and per-swatch / **"Reset all colors"** restore actions. Users can recolor individual discovered colors across multi-color SVGs without destroying internal contrast or losing the original artwork mapping.
+- **Explicit `'preserve'` vs `'override'` separation & `strokeWidth: 0` fix:** Uniform global **Fill / Stroke** inputs are disabled or clearly gated while `'preserve'` mode is active so edits never appear interactive yet silent. Switching to `'override'` explicitly seeds Inspector values from the SVG (`logo.svg` seeds `fill: none`, `stroke: #000000`, `strokeWidth: 16`, `strokeLinejoin: bevel`), allows zero `strokeWidth: 0` to truly suppress inherited strokes, and distinguishes **path-stroke editing** (styling vector strokes directly) from **silhouette outline effects** (outer contour wrapping the combined graphic).
+- **State-specific SVG paint overrides & crossfades:** Each state can independently override Selection Color mappings or uniform override paints and animate paint/opacity transitions cleanly across **Framer Motion**, **Anime.js**, and **CSS**, enabling authentic state contrasts (for example `CloudStack`'s Collapsed `#131317` / `#5A5D7B` dark outline motif vs Expanded multi-color gradient brand icons) without duplicating layers manually (paired with full hierarchical groups in **Phase 3 Batch 2** and per-layer staggers in **Batch 4–5**).
+
+## 6. Security & Isolation Guarantees Retained
 - Strict SVG tag/attribute allowlist, `on*` removal, CSS `@import`/`expression()`/`javascript:` sanitization, `<image>` `data:image/*` restriction, zero external network fetches (`check:browser` + `check:exports`), unique `useId()` ID scoping per component instance, CSP opaque-origin isolation in `export-preview.html`, and strict separation from CAC Personalize chrome themes.

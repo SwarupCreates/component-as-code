@@ -707,14 +707,6 @@
   background: var(--paper);
 }
 
-.state-dock-feedback {
-  width: 100%;
-  text-align: center;
-  font-size: 0.72rem;
-  font-weight: 560;
-  color: var(--md-sys-color-error);
-}
-
 .state-pill-wrap {
   position: relative;
   display: inline-flex;
@@ -734,8 +726,7 @@
   transition: border-color var(--motion), background-color var(--motion);
 }
 
-.state-option[aria-pressed="true"],
-.state-option.is-editing {
+.state-option[aria-pressed="true"] {
   background: var(--tint);
   color: var(--primary);
   border-color: var(--primary);
@@ -750,131 +741,64 @@
   text-align: center;
 }
 
-.state-rename-input {
-  width: 4.9rem;
-  max-width: 6.5rem;
+.state-inline-name-row {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+}
+
+.state-inline-name-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   min-width: 0;
-  height: 1.12rem;
-  line-height: 1.12rem;
-  padding: 0 0.28rem;
-  border: 1px solid var(--primary);
-  border-radius: 0.3rem;
-  background: var(--surface);
+  max-width: 100%;
+  padding: 0.28rem 0.5rem;
+  margin-left: -0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 600;
   color: var(--ink);
-  font-size: 0.72rem;
-  font-weight: 560;
-  text-align: center;
-  outline: none;
+  transition: background-color var(--motion);
 }
 
-.state-rename-input[aria-invalid="true"] {
-  border-color: var(--md-sys-color-error);
-}
-
-.state-rename-error {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 0.42rem);
-  transform: translateX(-50%);
-  z-index: 45;
-  padding: 0.26rem 0.55rem;
-  border-radius: 0.45rem;
-  background: var(--md-sys-color-error-container);
-  color: var(--md-sys-color-on-error-container);
-  border: 1px solid var(--md-sys-color-error);
-  font-size: 0.68rem;
-  font-weight: 580;
+.state-inline-name-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  box-shadow: var(--dialog-shadow);
 }
 
-.state-rename-btn {
-  position: absolute;
-  top: -6px;
-  left: -6px;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  line-height: 0;
-  border-radius: 50%;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  display: inline-grid;
-  place-items: center;
-  opacity: 0;
-  transition: opacity var(--motion), background-color var(--motion), border-color var(--motion), color var(--motion);
+.state-inline-name-btn:hover,
+.state-inline-name-btn:focus-visible {
+  background: var(--container);
 }
 
-.state-rename-btn::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-}
-
-.state-pill-wrap:hover .state-rename-btn,
-.state-pill-wrap:focus-within .state-rename-btn,
-.state-pill-wrap.is-selected .state-rename-btn {
+.state-inline-name-btn:hover .file-edit-hint,
+.state-inline-name-btn:focus-visible .file-edit-hint {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .state-rename-btn {
-    opacity: 1;
+  .state-inline-name-btn .file-edit-hint {
+    opacity: 0.72;
   }
 }
 
-.state-rename-btn:hover,
-.state-rename-btn:focus-visible {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--md-sys-color-on-primary);
-}
-
-.state-context-menu {
-  position: absolute;
-  bottom: calc(100% + 0.4rem);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 50;
-  min-width: 7.5rem;
-  padding: 0.28rem;
-  border-radius: 0.65rem;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  box-shadow: var(--dialog-shadow);
-  display: grid;
-  gap: 0.14rem;
-}
-
-.state-context-menu button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
+.state-inline-name-input {
   width: 100%;
-  padding: 0.34rem 0.52rem;
-  border-radius: 0.42rem;
-  font-size: 0.74rem;
-  font-weight: 560;
+  min-width: 0;
+  padding: 0.24rem 0.5rem;
+  border-radius: 0.5rem;
+  border: 1.5px solid var(--primary);
+  background: var(--surface);
   color: var(--ink);
-  text-align: left;
+  font-size: 0.92rem;
+  font-weight: 600;
+  outline: none;
 }
 
-.state-context-menu button kbd {
-  font-family: inherit;
-  font-size: 0.64rem;
-  color: var(--muted);
-}
-
-.state-context-menu button:hover,
-.state-context-menu button:focus-visible {
-  background: var(--hover-overlay);
-}
-
-.state-context-menu button.is-danger {
-  color: var(--md-sys-color-error);
+.state-inline-name-input[aria-invalid="true"] {
+  border-color: var(--md-sys-color-error);
 }
 
 .proto-field-error {
@@ -1186,7 +1110,7 @@
 .color-hex-row {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.35rem;
 }
 
 .swatch-picker {

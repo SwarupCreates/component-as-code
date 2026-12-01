@@ -61,8 +61,16 @@ function PaletteSwatch({
 
 export function PersonalizeLauncher({
   personalization,
+  open: controlledOpen,
+  onOpenChange,
+  mobileSheet = false,
+  returnFocusRef,
 }: {
   personalization: PersonalizationController;
+  open?: boolean;
+  onOpenChange?: (next: boolean) => void;
+  mobileSheet?: boolean;
+  returnFocusRef?: React.RefObject<HTMLElement | null>;
 }) {
   const {
     preferences,
@@ -82,7 +90,13 @@ export function PersonalizeLauncher({
   const fabRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
 
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = typeof controlledOpen === 'boolean';
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (!isControlled) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const [view, setView] = useState<PanelView>('browse');
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [draftName, setDraftName] = useState('Custom Theme');
@@ -95,6 +109,7 @@ export function PersonalizeLauncher({
 
   const genSeqRef = useRef(0);
   const isDraggingRef = useRef(false);
+  const prevOpenRef = useRef(false);
 
   const closePanel = (restoreFocus = false) => {
     setDraftPreview(null);
@@ -102,15 +117,31 @@ export function PersonalizeLauncher({
     setEditingId(undefined);
     setOpen(false);
     if (restoreFocus) {
-      requestAnimationFrame(() => fabRef.current?.focus());
+      requestAnimationFrame(() => {
+        if (mobileSheet) {
+          returnFocusRef?.current?.focus();
+        } else {
+          fabRef.current?.focus();
+        }
+      });
     }
   };
+
+  useEffect(() => {
+    if (open && mobileSheet && !prevOpenRef.current) {
+      requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }));
+    }
+    prevOpenRef.current = open;
+  }, [open, mobileSheet]);
 
   // Close on Escape or outside pointer click while discarding unapplied drafts
   useEffect(() => {
     if (!open) return;
 
     const handlePointerDown = (e: PointerEvent) => {
+      if (document.documentElement.dataset.cacEyedropperActive === 'true') {
+        return;
+      }
       const target = e.target as Node | null;
       if (!target) return;
       if (panelRef.current?.contains(target) || fabRef.current?.contains(target)) {
@@ -119,17 +150,28 @@ export function PersonalizeLauncher({
       setDraftPreview(null);
       setView('browse');
       setEditingId(undefined);
-      setOpen(false);
+      if (!isControlled) setInternalOpen(false);
+      onOpenChange?.(false);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.documentElement.dataset.cacEyedropperActive === 'true') {
+          return;
+        }
         e.preventDefault();
         setDraftPreview(null);
         setView('browse');
         setEditingId(undefined);
-        setOpen(false);
-        requestAnimationFrame(() => fabRef.current?.focus());
+        if (!isControlled) setInternalOpen(false);
+        onOpenChange?.(false);
+        requestAnimationFrame(() => {
+          if (mobileSheet) {
+            returnFocusRef?.current?.focus();
+          } else {
+            fabRef.current?.focus();
+          }
+        });
       }
     };
 
@@ -139,7 +181,7 @@ export function PersonalizeLauncher({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, setDraftPreview]);
+  }, [open, setDraftPreview, isControlled, onOpenChange, mobileSheet, returnFocusRef]);
 
   // Lazy-generate full MD3 custom tokens & apply transient draft preview whenever in custom editor
   useEffect(() => {
@@ -254,50 +296,76 @@ export function PersonalizeLauncher({
     : null;
 
   return (
-    <div className="personalize-root">
-      <button
-        ref={fabRef}
-        type="button"
-        className={'personalize-fab' + (open ? ' is-open' : '')}
-        aria-label="Personalize theme"
-        title={`Personalize theme (${resolved.paletteLabel})`}
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => {
-          if (open) {
-            closePanel(false);
-          } else {
-            setOpen(true);
-          }
-        }}
-      >
-        <Icon name="palette" />
-      </button>
+    <div className={'personalize-root' + (mobileSheet ? ' is-mobile-sheet' : '')}>
+      {!mobileSheet && (
+        <button
+          ref={fabRef}
+          type="button"
+          className={'personalize-fab' + (open ? ' is-open' : '')}
+          aria-label="Personalize theme"
+          title={`Personalize theme (${resolved.paletteLabel})`}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => {
+            if (open) {
+              closePanel(false);
+            } else {
+              setOpen(true);
+            }
+          }}
+        >
+          <Icon name="palette" />
+        </button>
+      )}
 
       <AnimatePresence>
+        {open && mobileSheet && (
+          <m.div
+            key="personalize-scrim"
+            className="personalize-sheet-scrim"
+            aria-hidden="true"
+            initial={animateMotion ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={animateMotion ? { duration: 0.18 } : { duration: 0.01 }}
+            onClick={() => closePanel(true)}
+          />
+        )}
         {open && (
           <m.section
+            key={mobileSheet ? 'personalize-sheet' : 'personalize-popover'}
             ref={panelRef}
             id={panelId}
-            className="personalize-panel"
+            tabIndex={-1}
+            className={'personalize-panel' + (mobileSheet ? ' is-sheet' : '')}
             role="dialog"
+            aria-modal={mobileSheet || undefined}
             aria-label="Personalize Component as Code"
             initial={
               animateMotion
-                ? { opacity: 0, scale: 0.9, y: 12 }
+                ? mobileSheet
+                  ? { y: '100%', opacity: 0.65 }
+                  : { opacity: 0, scale: 0.9, y: 12 }
                 : { opacity: 0 }
             }
             animate={
-              animateMotion ? { opacity: 1, scale: 1, y: 0 } : { opacity: 1 }
+              animateMotion
+                ? mobileSheet
+                  ? { y: 0, opacity: 1 }
+                  : { opacity: 1, scale: 1, y: 0 }
+                : { opacity: 1 }
             }
             exit={
               animateMotion
-                ? { opacity: 0, scale: 0.92, y: 8 }
+                ? mobileSheet
+                  ? { y: '100%', opacity: 0 }
+                  : { opacity: 0, scale: 0.92, y: 8 }
                 : { opacity: 0 }
             }
             transition={animateMotion ? layoutSpring : { duration: 0.01 }}
-            style={{ transformOrigin: 'bottom left' }}
+            style={{ transformOrigin: mobileSheet ? 'bottom center' : 'bottom left' }}
           >
+            {mobileSheet && <div className="personalize-sheet-handle" aria-hidden="true" />}
             <AnimatePresence mode="wait" initial={false}>
               {view === 'browse' ? (
                 <m.div

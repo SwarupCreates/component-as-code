@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { ColorSpectrumPicker } from '../components/ColorSpectrumPicker';
+import { EyedropperButton } from '../components/EyedropperButton';
 import { EditorGlyph } from './EditorIcons';
 import { transitionSummary } from './motionMath';
 import { PrototypePanel } from './PrototypePanel';
@@ -285,6 +286,11 @@ function ColorOpacityField({
           }}
           onBlur={() => setHexDraft(color)}
         />
+        <EyedropperButton
+          label={title}
+          compact
+          onPick={nextHex => onColorChange(nextHex)}
+        />
         <span className="opacity-pill">{pct}%</span>
       </div>
 
@@ -294,6 +300,7 @@ function ColorOpacityField({
             label={title}
             value={safeHex}
             showHexInput={false}
+            showEyedropper={false}
             onChange={nextHex => onColorChange(nextHex)}
           />
         </div>

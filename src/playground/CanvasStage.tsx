@@ -23,7 +23,6 @@ import {
   type MotionEngine,
   type RootProps,
   type Selection,
-  type StateNameValidation,
 } from './types';
 
 type HandleCorner = 'nw' | 'ne' | 'se' | 'sw';
@@ -77,7 +76,6 @@ type CanvasStageProps = {
   onSelectState: (index: number) => void;
   onEditStatePrototype: (index: number) => void;
   onAddState: () => void;
-  onRenameState: (stateId: string, name: string) => StateNameValidation;
   onDeleteState: (stateId: string) => void;
   onMoveRoot: (patch: Partial<RootProps>) => void;
   onTransformLayer: (layerId: string, patch: Partial<LayerProps>) => void;
@@ -364,7 +362,6 @@ export function CanvasStage({
   onSelectState,
   onEditStatePrototype,
   onAddState,
-  onRenameState,
   onDeleteState,
   onMoveRoot,
   onTransformLayer,
@@ -372,108 +369,10 @@ export function CanvasStage({
   const artboardRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragSession | null>(null);
   const endDragRafRef = useRef<number | null>(null);
-  const stateButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const renameInputRef = useRef<HTMLInputElement | null>(null);
-  const contextMenuRef = useRef<HTMLDivElement | null>(null);
-  const [editingStateId, setEditingStateId] = useState<string | null>(null);
-  const [draftStateName, setDraftStateName] = useState('');
-  const [renameError, setRenameError] = useState<string | null>(null);
-  const [dockFeedback, setDockFeedback] = useState<string | null>(null);
-  const [contextMenuStateId, setContextMenuStateId] = useState<string | null>(null);
   const [snapGuides, setSnapGuides] = useState<{ x: number | null; y: number | null }>({
     x: null,
     y: null,
   });
-
-  useEffect(() => {
-    if (preview) {
-      setEditingStateId(null);
-      setRenameError(null);
-      setContextMenuStateId(null);
-      setDockFeedback(null);
-    }
-  }, [preview]);
-
-  useEffect(() => {
-    if (editingStateId && !states.some(s => s.id === editingStateId)) {
-      setEditingStateId(null);
-      setRenameError(null);
-    }
-  }, [editingStateId, states]);
-
-  useEffect(() => {
-    if (!editingStateId) return;
-    const raf = requestAnimationFrame(() => {
-      renameInputRef.current?.focus();
-      renameInputRef.current?.select();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [editingStateId]);
-
-  useEffect(() => {
-    if (!dockFeedback) return;
-    const timer = window.setTimeout(() => setDockFeedback(null), 3500);
-    return () => window.clearTimeout(timer);
-  }, [dockFeedback]);
-
-  useEffect(() => {
-    if (!contextMenuStateId) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (target && contextMenuRef.current && !contextMenuRef.current.contains(target)) {
-        setContextMenuStateId(null);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setContextMenuStateId(null);
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [contextMenuStateId]);
-
-  function beginRenameState(item: ComponentState) {
-    if (preview) return;
-    setContextMenuStateId(null);
-    setDockFeedback(null);
-    setRenameError(null);
-    setEditingStateId(item.id);
-    setDraftStateName(item.name);
-  }
-
-  function cancelStateRename(stateId: string) {
-    setEditingStateId(null);
-    setRenameError(null);
-    requestAnimationFrame(() => stateButtonRefs.current[stateId]?.focus());
-  }
-
-  function commitStateRename(item: ComponentState, source: 'enter' | 'blur') {
-    const check = onRenameState(item.id, draftStateName);
-    if (check.ok) {
-      setEditingStateId(null);
-      setRenameError(null);
-      if (source === 'enter') {
-        requestAnimationFrame(() => stateButtonRefs.current[item.id]?.focus());
-      }
-      return;
-    }
-    if (source === 'enter') {
-      setRenameError(check.message);
-      requestAnimationFrame(() => renameInputRef.current?.focus());
-      return;
-    }
-    setEditingStateId(null);
-    setRenameError(null);
-    if (check.error === 'duplicate') {
-      setDockFeedback(`${check.message} Restored "${item.name}".`);
-    }
-  }
   const [dragging, setDragging] = useState(false);
 
   const cancelPendingEndDrag = () => {
@@ -800,128 +699,35 @@ export function CanvasStage({
       </div>
 
       <div className="state-strip" role="group" aria-label="Component states">
-        {dockFeedback && (
-          <div className="state-dock-feedback" role="status">
-            {dockFeedback}
-          </div>
-        )}
         {states.map((item, i) => {
           const triggerCount = resolveStateInteractions(item, states).filter(r => r.trigger !== 'none').length;
           const isActive = preview ? i === previewStateIndex : i === stateIndex;
-          const isEditing = !preview && editingStateId === item.id;
           return (
             <div
               key={item.id}
-              className={
-                'state-pill-wrap' +
-                (isActive ? ' is-selected' : '') +
-                (isEditing ? ' is-editing' : '')
-              }
-              onContextMenu={e => {
-                if (preview) return;
-                e.preventDefault();
-                setContextMenuStateId(prev => (prev === item.id ? null : item.id));
-              }}
+              className={'state-pill-wrap' + (isActive ? ' is-selected' : '')}
             >
-              {isEditing ? (
-                <div
-                  className="state-option is-editing"
-                  role="group"
-                  aria-label={`Editing ${item.name} state name`}
-                >
-                  <span className="state-mini" aria-hidden="true">
-                    <span className="state-mini-scale">
-                      <ComponentComposition
-                        layers={layers}
-                        states={states}
-                        stateIndex={i}
-                      />
-                    </span>
+              <button
+                type="button"
+                className="state-option"
+                aria-pressed={isActive}
+                title={item.isBase ? `${item.name} · Base state` : item.name}
+                disabled={preview}
+                onClick={() => onSelectState(i)}
+              >
+                <span className="state-mini" aria-hidden="true">
+                  <span className="state-mini-scale">
+                    <ComponentComposition
+                      layers={layers}
+                      states={states}
+                      stateIndex={i}
+                    />
                   </span>
-                  <input
-                    ref={renameInputRef}
-                    type="text"
-                    className="state-rename-input"
-                    aria-label="Rename state"
-                    aria-invalid={Boolean(renameError)}
-                    value={draftStateName}
-                    onChange={e => {
-                      setDraftStateName(e.target.value);
-                      if (renameError) setRenameError(null);
-                    }}
-                    onBlur={() => commitStateRename(item, 'blur')}
-                    onKeyDown={e => {
-                      e.stopPropagation();
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        commitStateRename(item, 'enter');
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        cancelStateRename(item.id);
-                      }
-                    }}
-                  />
-                </div>
-              ) : (
-                <button
-                  ref={el => {
-                    stateButtonRefs.current[item.id] = el;
-                  }}
-                  type="button"
-                  className="state-option"
-                  aria-pressed={isActive}
-                  title={
-                    item.isBase
-                      ? `${item.name} · Base state (double-click or press F2 to rename)`
-                      : `${item.name} (double-click or press F2 to rename)`
-                  }
-                  disabled={preview}
-                  onClick={() => onSelectState(i)}
-                  onDoubleClick={e => {
-                    if (preview) return;
-                    e.preventDefault();
-                    beginRenameState(item);
-                  }}
-                  onKeyDown={e => {
-                    if (preview) return;
-                    if (e.key === 'F2') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      beginRenameState(item);
-                    }
-                  }}
-                >
-                  <span className="state-mini" aria-hidden="true">
-                    <span className="state-mini-scale">
-                      <ComponentComposition
-                        layers={layers}
-                        states={states}
-                        stateIndex={i}
-                      />
-                    </span>
-                  </span>
-                  <span className="state-option-label">{item.name}</span>
-                </button>
-              )}
+                </span>
+                <span className="state-option-label">{item.name}</span>
+              </button>
 
-              {isEditing && renameError && (
-                <div className="state-rename-error" role="alert">
-                  {renameError}
-                </div>
-              )}
-
-              {!preview && !isEditing && (
-                <button
-                  type="button"
-                  className="state-rename-btn"
-                  aria-label={`Rename ${item.name} state`}
-                  title={`Rename ${item.name} (F2 or double-click)`}
-                  onClick={() => beginRenameState(item)}
-                >
-                  <EditorGlyph name="edit" size={10} />
-                </button>
-              )}
-              {!preview && !isEditing && (
+              {!preview && (
                 <button
                   type="button"
                   className="state-trigger-badge"
@@ -932,7 +738,7 @@ export function CanvasStage({
                   {triggerCount > 0 ? `${triggerCount}×` : '+'}
                 </button>
               )}
-              {!item.isBase && states.length > 1 && !preview && !isEditing && (
+              {!item.isBase && states.length > 1 && !preview && (
                 <button
                   type="button"
                   className="state-delete-btn"
@@ -942,36 +748,6 @@ export function CanvasStage({
                 >
                   <EditorGlyph name="close" size={11} />
                 </button>
-              )}
-              {!preview && contextMenuStateId === item.id && (
-                <div
-                  ref={contextMenuRef}
-                  className="state-context-menu"
-                  role="menu"
-                  aria-label={`${item.name} state actions`}
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => beginRenameState(item)}
-                  >
-                    <span>Rename</span>
-                    <kbd>F2</kbd>
-                  </button>
-                  {!item.isBase && states.length > 1 && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="is-danger"
-                      onClick={() => {
-                        setContextMenuStateId(null);
-                        onDeleteState(item.id);
-                      }}
-                    >
-                      <span>Delete</span>
-                    </button>
-                  )}
-                </div>
               )}
             </div>
           );

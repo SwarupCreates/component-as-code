@@ -159,13 +159,46 @@ export function PrototypePanel({
   const currentState = states[stateIndex] ?? states[0];
   const interactions = currentState.interactions ?? [];
   const [openId, setOpenId] = useState<string | null>(() => interactions[0]?.id ?? null);
+  const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(currentState.name);
   const [nameError, setNameError] = useState<string | null>(null);
+  const stateNameBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setNameDraft(currentState.name);
     setNameError(null);
   }, [currentState.id, currentState.name]);
+
+  useEffect(() => {
+    setEditingName(false);
+  }, [currentState.id]);
+
+  function commitStateName(source: 'enter' | 'blur') {
+    const res = onRenameState(currentState.id, nameDraft);
+    if (res.ok) {
+      setNameDraft(res.name);
+      setNameError(null);
+      setEditingName(false);
+      if (source === 'enter') {
+        requestAnimationFrame(() => stateNameBtnRef.current?.focus());
+      }
+      return;
+    }
+    if (source === 'enter') {
+      setNameError(res.message);
+      return;
+    }
+    setNameDraft(currentState.name);
+    setEditingName(false);
+    setNameError(res.error === 'duplicate' ? `${res.message} Restored "${currentState.name}".` : null);
+  }
+
+  function cancelStateName() {
+    setNameDraft(currentState.name);
+    setNameError(null);
+    setEditingName(false);
+    requestAnimationFrame(() => stateNameBtnRef.current?.focus());
+  }
 
   useEffect(() => {
     const list = currentState.interactions ?? [];
@@ -239,49 +272,49 @@ export function PrototypePanel({
           </span>
         </div>
 
-        <label className="proto-row">
-          <span className="proto-row-label">Name</span>
-          <input
-            type="text"
-            aria-label="State name"
-            aria-invalid={Boolean(nameError)}
-            className="proto-text-input"
-            value={nameDraft}
-            onChange={e => {
-              const next = e.target.value;
-              setNameDraft(next);
-              const res = onRenameState(currentState.id, next);
-              setNameError(res.ok ? null : res.message);
-            }}
-            onBlur={() => {
-              const res = onRenameState(currentState.id, nameDraft);
-              if (res.ok) {
-                setNameDraft(res.name);
-              } else {
-                setNameDraft(currentState.name);
-              }
-              setNameError(null);
-            }}
-            onKeyDown={e => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                const res = onRenameState(currentState.id, nameDraft);
-                if (res.ok) {
-                  setNameDraft(res.name);
-                  setNameError(null);
-                  (e.target as HTMLInputElement).blur();
-                } else {
-                  setNameError(res.message);
+        <div className="state-inline-name-row">
+          {editingName ? (
+            <input
+              type="text"
+              aria-label="State name"
+              aria-invalid={Boolean(nameError)}
+              className="state-inline-name-input"
+              value={nameDraft}
+              autoFocus
+              onFocus={e => e.currentTarget.select()}
+              onChange={e => {
+                setNameDraft(e.target.value);
+                if (nameError) setNameError(null);
+              }}
+              onBlur={() => commitStateName('blur')}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitStateName('enter');
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  cancelStateName();
                 }
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
+              }}
+            />
+          ) : (
+            <button
+              ref={stateNameBtnRef}
+              type="button"
+              className="state-inline-name-btn"
+              title="Click to rename state"
+              aria-label={`State name: ${currentState.name}. Click to rename`}
+              onClick={() => {
                 setNameDraft(currentState.name);
                 setNameError(null);
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-          />
-        </label>
+                setEditingName(true);
+              }}
+            >
+              <span>{currentState.name}</span>
+              <EditorGlyph name="edit" size={14} className="file-edit-hint" />
+            </button>
+          )}
+        </div>
         {nameError && (
           <p className="proto-field-error" role="alert">
             {nameError}

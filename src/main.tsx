@@ -1,10 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LayoutGroup, LazyMotion, MotionConfig, domMax, m } from 'motion/react';
+import { AnimatePresence, LayoutGroup, LazyMotion, MotionConfig, domMax, m } from 'motion/react';
 import { layoutSpring, selectionSpring, useLayoutMotion } from './motion';
 import { Brand, HamburgerIcon, Icon } from './ui';
 import { usePersonalization } from './theme';
 import { PersonalizeLauncher } from './components/PersonalizeLauncher';
+import { EditorGlyph } from './playground/EditorIcons';
 import { localLibraryRegistry } from './library/registry';
 import type { LibraryComponentEntry } from './library/types';
 import { createComponentId, openProjectFromTemplate } from './playground/storage';
@@ -29,6 +30,7 @@ function currentRoute(): Route {
 function App() {
   const [route, setRoute] = useState(currentRoute);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [personalizeOpen, setPersonalizeOpen] = useState(false);
   const [pendingHandoff, setPendingHandoff] = useState<PlaygroundHandoff | null>(null);
   const [fallbackDraft, setFallbackDraft] = useState<{
     id: string;
@@ -37,6 +39,7 @@ function App() {
   } | null>(null);
   const [confirmTemplateEntry, setConfirmTemplateEntry] = useState<LibraryComponentEntry | null>(null);
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
+  const topbarRef = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const personalization = usePersonalization();
   const animateLayout = useLayoutMotion();
@@ -48,11 +51,25 @@ function App() {
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(min-width: 821px)');
-    const sync = () => setDesktopNav(mq.matches);
+    const sync = () => {
+      setDesktopNav(mq.matches);
+      if (mq.matches) setMenuOpen(false);
+    };
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
   }, []);
+
+  useEffect(() => {
+    if (!menuOpen || desktopNav) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target || topbarRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [menuOpen, desktopNav]);
 
   useEffect(() => {
     const dialog = confirmDialogRef.current;
@@ -68,6 +85,7 @@ function App() {
     const change = () => {
       setRoute(currentRoute());
       setMenuOpen(false);
+      setPersonalizeOpen(false);
       window.scrollTo(0, 0);
       requestAnimationFrame(() => document.querySelector('main')?.focus({ preventScroll: true }));
     };
@@ -116,7 +134,8 @@ function App() {
         Skip to content
       </a>
       <m.header
-        className="topbar"
+        ref={topbarRef}
+        className={'topbar' + (menuOpen && !desktopNav ? ' is-menu-open' : '')}
         layout={animateLayout}
         layoutDependency={isPlayground}
         onKeyDown={e => {
@@ -131,48 +150,100 @@ function App() {
             <Brand />
           </m.div>
           <m.div className="nav-right" layout={animateLayout && 'position'} layoutDependency={isPlayground}>
-            <LayoutGroup id={navLayoutGroupId}>
-              <nav id="navigation" aria-label="Main" className={menuOpen ? 'open' : ''}>
-                {Object.entries(pages).map(([key, { title, icon }]) => {
-                  const isActive = route === key;
-                  return (
-                    <a
-                      key={key}
-                      className={'nav-link nav-' + key}
-                      href={'#' + key}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      {isActive && desktopNav && (
-                        <m.span
-                          className="nav-active-pill"
-                          layoutId="nav-active-pill"
-                          aria-hidden="true"
-                          initial={false}
-                          transition={animateLayout ? selectionSpring : { duration: 0 }}
-                        />
-                      )}
-                      <span className="nav-link-content">
-                        <Icon name={icon} />
-                        <span>{title}</span>
-                      </span>
-                    </a>
-                  );
-                })}
-              </nav>
-            </LayoutGroup>
+            {desktopNav && (
+              <LayoutGroup id={navLayoutGroupId}>
+                <nav id="navigation" aria-label="Main">
+                  {Object.entries(pages).map(([key, { title, icon }]) => {
+                    const isActive = route === key;
+                    return (
+                      <a
+                        key={key}
+                        className={'nav-link nav-' + key}
+                        href={'#' + key}
+                        aria-current={isActive ? 'page' : undefined}
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        {isActive && (
+                          <m.span
+                            className="nav-active-pill"
+                            layoutId="nav-active-pill"
+                            aria-hidden="true"
+                            initial={false}
+                            transition={animateLayout ? selectionSpring : { duration: 0 }}
+                          />
+                        )}
+                        <span className="nav-link-content">
+                          <Icon name={icon} />
+                          <span>{title}</span>
+                        </span>
+                      </a>
+                    );
+                  })}
+                </nav>
+              </LayoutGroup>
+            )}
             <button
               ref={menuButton}
               className="mobile-menu icon-button"
               aria-expanded={menuOpen}
               aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
-              aria-controls="navigation"
-              onClick={() => setMenuOpen(!menuOpen)}
+              aria-controls={desktopNav ? 'navigation' : 'mobile-navigation'}
+              onClick={() => setMenuOpen(prev => !prev)}
             >
               <HamburgerIcon open={menuOpen} />
             </button>
           </m.div>
         </m.div>
+        {!desktopNav && (
+          <AnimatePresence initial={false}>
+            {menuOpen && (
+              <m.div
+                key="mobile-nav-drawer"
+                id="mobile-navigation"
+                className="mobile-nav-drawer"
+                initial={animateLayout ? { height: 0, opacity: 0 } : false}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={animateLayout ? layoutSpring : { duration: 0 }}
+                style={{ overflow: 'hidden' }}
+              >
+                <nav id="navigation" aria-label="Main" className="open mobile-nav">
+                  {Object.entries(pages).map(([key, { title, icon }]) => {
+                    const isActive = route === key;
+                    return (
+                      <a
+                        key={key}
+                        className={'nav-link nav-' + key}
+                        href={'#' + key}
+                        aria-current={isActive ? 'page' : undefined}
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        <span className="nav-link-content">
+                          <Icon name={icon} />
+                          <span>{title}</span>
+                        </span>
+                      </a>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    className={'nav-link nav-personalize' + (personalizeOpen ? ' is-active' : '')}
+                    aria-expanded={personalizeOpen}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setPersonalizeOpen(true);
+                    }}
+                  >
+                    <span className="nav-link-content">
+                      <EditorGlyph name="palette" size={18} />
+                      <span>Personalize</span>
+                    </span>
+                  </button>
+                </nav>
+              </m.div>
+            )}
+          </AnimatePresence>
+        )}
       </m.header>
 
       {route === 'library' && <Library onInspectComponent={entry => openEntryInPlayground(entry)} />}
@@ -235,7 +306,13 @@ function App() {
         )}
       </dialog>
 
-      <PersonalizeLauncher personalization={personalization} />
+      <PersonalizeLauncher
+        personalization={personalization}
+        open={personalizeOpen}
+        onOpenChange={setPersonalizeOpen}
+        mobileSheet={!desktopNav}
+        returnFocusRef={menuButton}
+      />
     </div>
   );
 }

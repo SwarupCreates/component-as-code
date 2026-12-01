@@ -855,7 +855,6 @@ export default function Playground({
               setInspectorTab('prototype');
             }}
             onAddState={handleAddState}
-            onRenameState={handleRenameState}
             onDeleteState={handleDeleteState}
             onMoveRoot={moveRoot}
             onTransformLayer={transformLayer}

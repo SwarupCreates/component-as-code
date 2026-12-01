@@ -164,7 +164,9 @@ try {
   await page.locator('.layer-panel .root-row').click();
   await page.getByLabel('Rotation', { exact: true }).fill('30');
   await page.getByRole('tab', { name: 'Prototype' }).click();
+  await page.locator('.state-inline-name-btn').click();
   await page.getByLabel('State name', { exact: true }).fill('Hover');
+  await page.getByLabel('State name', { exact: true }).press('Enter');
   await page.getByRole('button', { name: /Edit Default interactions/ }).click();
   await button('Add interaction').click();
   await page.getByLabel('Interaction trigger').last().selectOption('while-hovering');
@@ -173,7 +175,9 @@ try {
   await button('Hover').click();
   await button('Add state').click();
   await page.getByRole('tab', { name: 'Prototype' }).click();
+  await page.locator('.state-inline-name-btn').click();
   await page.getByLabel('State name', { exact: true }).fill('Selected');
+  await page.getByLabel('State name', { exact: true }).press('Enter');
   await page.getByRole('tab', { name: 'Design' }).click();
   await page.locator('.layer-panel .root-row').click();
   await page.getByLabel('Rotation', { exact: true }).fill('0');
@@ -567,8 +571,9 @@ try {
   await page.keyboard.press('Escape');
   assert.match(await protoTrigger.textContent(), /^CSS/);
 
-  // Verify Batch 3: continuous hamburger X animation, rapid toggle, mobile nav harmony, sticky header & reduced motion.
+  // Verify Batch 3 + Batch 5.1: seamless translucent capsule mobile nav inside topbar, natural-height spring & rapid reversal, sticky header & reduced motion.
   await page.setViewportSize({ width: 375, height: 667 });
+  const collapsedTopbarHeight = await page.locator('.topbar').evaluate(el => el.getBoundingClientRect().height);
   const hamburgerFrames = await page.evaluate(async () => {
     const btn = document.querySelector('.mobile-menu');
     btn.click();
@@ -577,9 +582,11 @@ try {
     while (performance.now() - started < 550) {
       const top = document.querySelector('.hamburger-line-top');
       const mid = document.querySelector('.hamburger-line-mid');
+      const bar = document.querySelector('.topbar');
       samples.push({
         topTransform: getComputedStyle(top).transform,
         midOpacity: Number(getComputedStyle(mid).opacity),
+        topbarHeight: Math.round(bar.getBoundingClientRect().height),
       });
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
@@ -588,17 +595,31 @@ try {
   assert.ok(hamburgerFrames.some(f => f.midOpacity > 0.05 && f.midOpacity < 0.95), 'Expected continuous hamburger spring opacity transition');
   assert.ok(hamburgerFrames.at(-1).midOpacity < 0.05, 'Expected middle hamburger bar hidden when open');
   assert.ok(hamburgerFrames.at(-1).topTransform !== 'none', 'Expected rotated top bar when open');
+  assert.ok(
+    hamburgerFrames.at(-1).topbarHeight > collapsedTopbarHeight + 80,
+    `Expected topbar to expand naturally around mobile nav drawer, got ${JSON.stringify(hamburgerFrames.map(f => f.topbarHeight))}`,
+  );
 
   const mobileNavMetrics = await page.evaluate(() => {
-    const links = [...document.querySelectorAll('nav a')];
+    const topbar = document.querySelector('.topbar');
+    const drawer = document.querySelector('.mobile-nav-drawer');
+    const links = [...document.querySelectorAll('nav.mobile-nav .nav-link')];
+    const topbarStyle = getComputedStyle(topbar);
+    const drawerStyle = getComputedStyle(drawer);
     return {
       overflow: document.documentElement.scrollWidth - window.innerWidth,
+      insideTopbar: topbar.contains(drawer),
+      topbarBackdrop: topbarStyle.backdropFilter || topbarStyle.webkitBackdropFilter || '',
+      drawerBg: drawerStyle.backgroundColor,
+      drawerBorderTop: drawerStyle.borderTopWidth,
+      mobileFabCount: document.querySelectorAll('.personalize-fab').length,
       styles: links.map(a => {
         const s = getComputedStyle(a);
         const r = a.getBoundingClientRect();
         return {
           text: a.textContent.trim(),
           borderTop: s.borderTopWidth,
+          radius: parseFloat(s.borderTopLeftRadius),
           height: Math.round(r.height),
           current: a.getAttribute('aria-current'),
         };
@@ -606,14 +627,25 @@ try {
     };
   });
   assert.ok(mobileNavMetrics.overflow <= 0, `Expected zero mobile overflow with nav open, got ${mobileNavMetrics.overflow}px`);
-  assert.ok(mobileNavMetrics.styles.every(s => s.borderTop === '1px'), `Expected consistent 1px link cards on mobile: ${JSON.stringify(mobileNavMetrics.styles)}`);
+  assert.equal(mobileNavMetrics.insideTopbar, true, 'Expected mobile nav drawer inside .topbar shell with no separate surface');
+  assert.ok(mobileNavMetrics.topbarBackdrop.includes('blur'), `Expected translucent blur on expanded mobile .topbar, got ${mobileNavMetrics.topbarBackdrop}`);
+  assert.equal(mobileNavMetrics.drawerBorderTop, '0px');
+  assert.equal(mobileNavMetrics.mobileFabCount, 0, 'Expected floating bottom-left Personalize FAB removed on mobile');
+  assert.ok(mobileNavMetrics.styles.some(s => s.text === 'Personalize'), 'Expected Personalize capsule inside mobile nav');
+  assert.ok(
+    mobileNavMetrics.styles.every(s => s.borderTop === '1px' && s.radius >= s.height / 2 - 2),
+    `Expected full capsule pills on mobile nav: ${JSON.stringify(mobileNavMetrics.styles)}`,
+  );
   assert.equal(mobileNavMetrics.styles.find(s => s.current === 'page')?.text.includes('Playground'), true);
 
-  // Rapid repeated toggle closes cleanly back to resting state.
+  // Rapid reversal mid-close re-opens smoothly without snapping; closing returns to resting height.
   await button('Close navigation').click();
+  await page.waitForTimeout(45);
   await button('Open navigation').click();
+  await page.locator('.mobile-nav-drawer').waitFor();
   await button('Close navigation').click();
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.hamburger-line-mid')).opacity) > 0.98);
+  await page.locator('.mobile-nav-drawer').waitFor({ state: 'detached' });
 
   // Open nav cleanly, navigate to Library, check sticky header blur & zero mobile overflow.
   await button('Open navigation').click();
@@ -837,23 +869,58 @@ try {
   assert.equal(panelUiAudit.fabSymWidthOk, true, `Expected single square ligature for palette FAB: ${JSON.stringify(panelUiAudit)}`);
   assert.ok(panelUiAudit.footWidthDiff <= 2, `Expected full-width personalize-foot: ${JSON.stringify(panelUiAudit)}`);
 
-  // Mobile viewport check (375x667): panel fits viewport cleanly with zero horizontal overflow.
+  // Mobile viewport check (375x667): attached translucent bottom sheet from mobile menu Personalize capsule + hidden mobile FAB.
+  await pButton('Close personalization panel').click();
+  await pPage.locator('.personalize-panel').waitFor({ state: 'detached' });
   await pPage.setViewportSize({ width: 375, height: 667 });
+  await pPage.locator('.personalize-fab').waitFor({ state: 'detached' });
+  await pPage.locator('.mobile-menu').click();
+  await pPage.locator('nav.mobile-nav .nav-personalize').click();
+  await pPage.locator('.personalize-panel.is-sheet').waitFor();
+  await pPage.locator('.mobile-nav-drawer').waitFor({ state: 'detached' });
   const mobilePersonalize = await pPage.evaluate(() => {
-    const panel = document.querySelector('.personalize-panel').getBoundingClientRect();
+    const panelEl = document.querySelector('.personalize-panel.is-sheet');
+    const panel = panelEl.getBoundingClientRect();
+    const handle = document.querySelector('.personalize-sheet-handle');
+    const s = getComputedStyle(panelEl);
+    const backdrop = s.backdropFilter || s.webkitBackdropFilter || '';
     return {
       overflow: document.documentElement.scrollWidth - window.innerWidth,
-      left: panel.left,
-      right: panel.right,
-      top: panel.top,
-      bottom: panel.bottom,
+      left: Math.round(panel.left),
+      right: Math.round(panel.right),
+      top: Math.round(panel.top),
+      bottom: Math.round(panel.bottom),
+      width: Math.round(panel.width),
       vw: window.innerWidth,
       vh: window.innerHeight,
+      hasHandle: Boolean(handle),
+      backdrop,
+      fabCount: document.querySelectorAll('.personalize-fab').length,
     };
   });
-  assert.ok(mobilePersonalize.overflow <= 0, `Mobile overflow with Personalize open: ${mobilePersonalize.overflow}`);
-  assert.ok(mobilePersonalize.left >= 0 && mobilePersonalize.right <= mobilePersonalize.vw);
-  assert.ok(mobilePersonalize.top >= 0 && mobilePersonalize.bottom <= mobilePersonalize.vh);
+  assert.ok(mobilePersonalize.overflow <= 0, `Mobile overflow with Personalize sheet open: ${mobilePersonalize.overflow}`);
+  assert.equal(mobilePersonalize.fabCount, 0);
+  assert.equal(mobilePersonalize.hasHandle, true);
+  assert.ok(mobilePersonalize.backdrop.includes('blur'), `Expected translucent blur on mobile sheet: ${mobilePersonalize.backdrop}`);
+  assert.equal(mobilePersonalize.left, 0);
+  assert.equal(mobilePersonalize.width, mobilePersonalize.vw);
+  assert.ok(mobilePersonalize.top >= 0 && Math.abs(mobilePersonalize.bottom - mobilePersonalize.vh) <= 2);
+
+  // Scrim outside-tap and Escape dismiss mobile bottom sheet cleanly.
+  await pPage.locator('.personalize-sheet-scrim').click({ position: { x: 24, y: 24 } });
+  await pPage.locator('.personalize-panel').waitFor({ state: 'detached' });
+  await pPage.locator('.mobile-menu').click();
+  await pPage.locator('nav.mobile-nav .nav-personalize').click();
+  await pPage.locator('.personalize-panel.is-sheet').waitFor();
+  await pPage.keyboard.press('Escape');
+  await pPage.locator('.personalize-panel').waitFor({ state: 'detached' });
+  assert.equal(
+    await pPage.evaluate(() => document.activeElement?.classList.contains('mobile-menu')),
+    true,
+    'Expected Escape dismissal of mobile Personalize sheet to restore focus to menu button',
+  );
+  await pPage.setViewportSize({ width: 1280, height: 900 });
+  await pPage.locator('.personalize-fab').waitFor();
 
   // Blocked localStorage check in an isolated context must still boot without pageerror.
   const restrictedCtx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
@@ -983,7 +1050,9 @@ try {
   await b2Page.getByRole('button', { name: 'Select shape Circle' }).click();
   await b2Page.locator('.state-add-btn').click();
   await b2TabRole('Prototype').click();
-  await b2Page.getByLabel('State name').fill('Hover');
+  await b2Page.locator('.state-inline-name-btn').click();
+  await b2Page.getByLabel('State name', { exact: true }).fill('Hover');
+  await b2Page.getByLabel('State name', { exact: true }).press('Enter');
   await b2TabRole('Design').click();
   await b2Page.locator('.layer-panel .root-row').click();
   await b2Page.getByLabel('Rotation', { exact: true }).fill('25');
@@ -991,7 +1060,9 @@ try {
   await b2Button('Default').click();
   await b2Button('Add state').click();
   await b2TabRole('Prototype').click();
-  await b2Page.getByLabel('State name').fill('Selected');
+  await b2Page.locator('.state-inline-name-btn').click();
+  await b2Page.getByLabel('State name', { exact: true }).fill('Selected');
+  await b2Page.getByLabel('State name', { exact: true }).press('Enter');
   await b2TabRole('Design').click();
   await b2Page.locator('.layer-panel .root-row').click();
   await b2Page.getByLabel('Rotation', { exact: true }).fill('-22');
@@ -1428,11 +1499,13 @@ try {
   // Sliding pill physics on Component origin control & isolation against simultaneous Appearance control in Personalize.
   await b5Page.getByRole('button', { name: 'Personalize theme', exact: true }).click();
   await b5Page.locator('.appearance-segmented .segmented-active-pill').waitFor();
-  const originSamplesPromise = b5Page.evaluate(async () => {
+  const originSamples = await b5Page.evaluate(async () => {
     const group = document.querySelector('[aria-label="Component origin"]');
     const samples = [];
+    const targetBtn = [...group.querySelectorAll('button')].find(b => b.textContent.trim() === 'Handcrafted');
+    targetBtn.click();
     const start = performance.now();
-    while (performance.now() - start < 320) {
+    while (performance.now() - start < 420) {
       const pill = group?.querySelector('.segmented-active-pill');
       if (pill) {
         const r = pill.getBoundingClientRect();
@@ -1442,8 +1515,6 @@ try {
     }
     return samples;
   });
-  await b5Page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Handcrafted', exact: true }).click();
-  const originSamples = await originSamplesPromise;
   const minLeft = Math.min(...originSamples.map(s => s.left));
   const maxLeft = Math.max(...originSamples.map(s => s.left));
   assert.ok(
@@ -1476,68 +1547,180 @@ try {
   await allOrigBtn.click();
   await b5Page.emulateMedia({ reducedMotion: 'no-preference' });
 
-  // Open Tilt Card into Playground and verify comprehensive State Variant Renaming across all triggers + persistence + exports.
+  // Open Tilt Card into Playground and verify Batch 5.1 minimal Prototype-only State Renaming + Global Eyedropper.
   await b5Page.locator('.lib-card').filter({ hasText: 'Tilt Card' }).getByRole('button', { name: /Inspect & code/i }).click();
   await b5Page.waitForFunction(() => location.hash === '#playground');
   await b5Page.locator('.artboard').waitFor();
 
-  // Check initial dock height alignment before & during inline rename.
-  const beforeRenameHeight = await b5Page.locator('.state-option').first().evaluate(el => el.getBoundingClientRect().height);
-
-  // 1) Rename base state (Default -> 'Resting') via double-click + Enter.
+  // Bottom dock must remain uncluttered: no pencil buttons, inline dock inputs, feedback banners, or right-click menus.
+  const dockClutterCount = await b5Page.evaluate(() => ({
+    renameBtns: document.querySelectorAll('.state-rename-btn').length,
+    dockInputs: document.querySelectorAll('.state-rename-input').length,
+    menus: document.querySelectorAll('.state-context-menu').length,
+  }));
+  assert.deepEqual(dockClutterCount, { renameBtns: 0, dockInputs: 0, menus: 0 });
   await b5Page.locator('.state-option').first().dblclick();
-  const stateInput = b5Page.locator('.state-rename-input');
+  assert.equal(await b5Page.locator('.state-rename-input').count(), 0);
+
+  // Switch to Prototype tab: minimal click-to-edit inline button (no visible boxed form input at rest).
+  await b5Page.getByRole('tab', { name: 'Prototype' }).click();
+  assert.equal(await b5Page.locator('.proto-inspector .proto-text-input').count(), 0);
+  const inlineNameBtn = b5Page.locator('.state-inline-name-btn');
+  await inlineNameBtn.waitFor();
+  assert.equal(await inlineNameBtn.locator('.file-edit-hint').evaluate(el => Number(getComputedStyle(el).opacity)) < 0.1, true);
+  await inlineNameBtn.hover();
+  await b5Page.waitForFunction(() => {
+    const hint = document.querySelector('.state-inline-name-btn .file-edit-hint');
+    return hint && Number(getComputedStyle(hint).opacity) > 0.9;
+  });
+  assert.equal(await b5Page.locator('.proto-inspector .state-pill').textContent(), 'Base · Default');
+
+  // 1) Rename base state (Default -> 'Resting') via minimal click-to-edit + Enter.
+  await inlineNameBtn.click();
+  const stateInput = b5Page.locator('.state-inline-name-input');
   await stateInput.waitFor();
-  assert.equal(
-    await b5Page.locator('.state-option.is-editing').evaluate((el, h) => Math.abs(el.getBoundingClientRect().height - h) <= 3, beforeRenameHeight),
-    true,
-  );
   await stateInput.fill('  Resting  ');
   await stateInput.press('Enter');
   await stateInput.waitFor({ state: 'detached' });
   assert.equal(await b5Page.locator('.canvas-label').textContent(), 'Resting');
   assert.equal(await b5Page.locator('.inspector-tab-head .state-pill').textContent(), 'Base · Resting');
+  assert.equal(await b5Page.locator('.proto-inspector .state-pill').textContent(), 'Base · Resting');
 
-  // 2) Focus second state card ('Hover') -> F2 opens inline editor -> Escape cancels without changing name.
-  const hoverStateBtn = b5Page.getByRole('button', { name: 'Hover', exact: true });
-  await hoverStateBtn.focus();
-  await b5Page.keyboard.press('F2');
+  // 2) Select 'Hover' -> click inline name -> type -> Escape cancels without altering name.
+  await b5Page.getByRole('button', { name: 'Hover', exact: true }).click();
+  await inlineNameBtn.click();
   await stateInput.waitFor();
   await stateInput.fill('AbortedHover');
   await stateInput.press('Escape');
   await stateInput.waitFor({ state: 'detached' });
-  await b5Page.getByRole('button', { name: 'Hover', exact: true }).waitFor();
+  assert.equal(await inlineNameBtn.textContent(), 'Hover');
 
-  // 3) Rename 'Hover' -> 'Raised Hover' via discoverable pencil button + click outside (blur) commit.
-  await b5Page.getByRole('button', { name: 'Rename Hover state', exact: true }).click();
+  // 3) Rename 'Hover' -> 'Raised Hover' via click outside (blur) commit.
+  await inlineNameBtn.click();
   await stateInput.waitFor();
   await stateInput.fill('  Raised Hover  ');
   await b5Page.locator('.artboard').click({ position: { x: 20, y: 20 } });
   await stateInput.waitFor({ state: 'detached' });
   await b5Page.getByRole('button', { name: 'Raised Hover', exact: true }).waitFor();
 
-  // 4) Context menu rename on 'Selected' -> empty & duplicate validation stay open on Enter, then valid commit succeeds.
-  await b5Page.getByRole('button', { name: 'Selected', exact: true }).click({ button: 'right' });
-  await b5Page.getByRole('menuitem', { name: /Rename/ }).click();
+  // 4) Select 'Selected' -> empty & duplicate validation keep editor open on Enter, then valid commit succeeds.
+  await b5Page.getByRole('button', { name: 'Selected', exact: true }).click();
+  await inlineNameBtn.click();
   await stateInput.waitFor();
   await stateInput.fill('   ');
   await stateInput.press('Enter');
-  await b5Page.locator('.state-rename-error[role="alert"]').waitFor();
+  await b5Page.locator('.proto-field-error[role="alert"]').waitFor();
   await stateInput.fill('resting');
   await stateInput.press('Enter');
-  assert.match(await b5Page.locator('.state-rename-error[role="alert"]').textContent(), /already exists/);
+  assert.match(await b5Page.locator('.proto-field-error[role="alert"]').textContent(), /already exists/);
   await stateInput.fill('Picked "One"!');
   await stateInput.press('Enter');
   await stateInput.waitFor({ state: 'detached' });
   await b5Page.getByRole('button', { name: 'Picked "One"!', exact: true }).waitFor();
 
-  // Verify Prototype panel reflects Base state rename + destination selector updates without breaking interaction links.
+  // Verify Prototype reflects Base state rename + destination selector updates without breaking interaction links.
   await b5Page.getByRole('button', { name: 'Resting', exact: true }).click();
-  await b5Page.getByRole('tab', { name: 'Prototype' }).click();
   assert.equal(await b5Page.locator('.proto-inspector .state-pill').textContent(), 'Base · Resting');
-  assert.equal(await b5Page.getByLabel('State name', { exact: true }).inputValue(), 'Resting');
   await b5Page.getByRole('button', { name: 'Raised Hover', exact: true }).click();
   assert.match(await b5Page.locator('.interaction-summary-btn').first().textContent(), /Picked "One"!/);
+
+  // Batch 5.1 Global Eyedropper verification across Shape, SVG/Icon, and Personalize seed pickers (native mock + unsupported fallback).
+  await b5Page.getByRole('tab', { name: 'Design' }).click();
+  await b5Page.getByRole('button', { name: 'Resting', exact: true }).click();
+  await b5Page.locator('.layer-item').first().locator('.layer-row').click();
+  await b5Page.getByRole('button', { name: 'Fill color', exact: true }).click();
+
+  // Native EyeDropper mock: pick updates Shape Fill hex + spectrum cursor + swatch while preserving opacity, and AbortError cancels cleanly.
+  await b5Page.evaluate(() => {
+    window.__cacPickedQueue = [{ sRGBHex: '#2E7D32' }, 'ABORT'];
+    window.EyeDropper = class MockEyeDropper {
+      async open() {
+        const next = window.__cacPickedQueue.shift();
+        if (next === 'ABORT') {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        return next;
+      }
+    };
+  });
+  await b5Page.getByRole('button', { name: 'Pick fill color with eyedropper', exact: true }).click();
+  await b5Page.waitForFunction(
+    () => (document.querySelector('[aria-label="Fill hex value"]')?.value ?? '') === '#2e7d32',
+  );
+  assert.equal(await b5Page.getByLabel('Fill hex value', { exact: true }).inputValue(), '#2e7d32');
+  const spectrumSyncHex = await b5Page.locator('.prop-spectrum-popover .spectrum-sv-thumb').evaluate(el => getComputedStyle(el).backgroundColor);
+  assert.equal(spectrumSyncHex, 'rgb(46, 125, 50)');
+
+  const strokeBeforeCancel = await b5Page.getByLabel('Stroke hex value', { exact: true }).inputValue();
+  const strokeDropper = b5Page.getByRole('button', { name: 'Pick stroke color with eyedropper', exact: true });
+  await strokeDropper.click();
+  await b5Page.waitForFunction(
+    () => document.querySelector('[aria-label="Pick stroke color with eyedropper"]')?.getAttribute('data-eyedropper-state') === 'idle',
+  );
+  assert.equal(await b5Page.getByLabel('Stroke hex value', { exact: true }).inputValue(), strokeBeforeCancel);
+
+  // Switch to SVG / Icon layer: verify unsupported browser DOM fallback picks page swatch & Escape cancels cleanly.
+  await b5Page.evaluate(() => {
+    delete window.EyeDropper;
+    const probe = document.createElement('div');
+    probe.id = 'cac-eyedropper-test-swatch';
+    probe.style.cssText = 'position:fixed;top:12px;right:12px;width:28px;height:28px;background:#8e24aa;z-index:200;';
+    document.body.appendChild(probe);
+  });
+  await b5Page.locator('.layer-item').nth(1).locator('.layer-row').click();
+  const iconFillDropper = b5Page.getByRole('button', { name: 'Pick fill color with eyedropper', exact: true });
+  assert.equal(await iconFillDropper.getAttribute('data-eyedropper-supported'), 'fallback');
+  await iconFillDropper.click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor();
+  await b5Page.locator('#cac-eyedropper-test-swatch').click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor({ state: 'detached' });
+  await b5Page.waitForFunction(
+    () => (document.querySelector('[aria-label="Fill hex value"]')?.value ?? '') === '#8e24aa',
+  );
+  assert.equal(await b5Page.getByLabel('Fill hex value', { exact: true }).inputValue(), '#8e24aa');
+
+  // Escape cancels active fallback sampler without mutating Stroke.
+  const iconStrokeBeforeEsc = await b5Page.getByLabel('Stroke hex value', { exact: true }).inputValue();
+  await b5Page.getByRole('button', { name: 'Pick stroke color with eyedropper', exact: true }).click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor();
+  await b5Page.keyboard.press('Escape');
+  await b5Page.locator('.eyedropper-status-pill').waitFor({ state: 'detached' });
+  assert.equal(await b5Page.getByLabel('Stroke hex value', { exact: true }).inputValue(), iconStrokeBeforeEsc);
+
+  // Personalize seed pickers (Primary / Secondary / Tertiary): test eyedropper sync + remove test DOM node.
+  await b5Page.getByRole('button', { name: 'Personalize theme', exact: true }).click();
+  await b5Page.getByRole('button', { name: 'Create custom theme', exact: true }).click();
+  await b5Page.locator('.spectrum-sv').waitFor();
+  await b5Page.getByRole('button', { name: 'Pick primary seed color with eyedropper', exact: true }).click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor();
+  await b5Page.locator('#cac-eyedropper-test-swatch').click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor({ state: 'detached' });
+  await b5Page.waitForFunction(
+    () => (document.querySelector('[aria-label="Primary seed hex value"]')?.value ?? '') === '#8e24aa',
+  );
+  assert.equal(await b5Page.getByLabel('Primary seed hex value', { exact: true }).inputValue(), '#8e24aa');
+  await b5Page.getByRole('tab', { name: /Secondary/ }).click();
+  await b5Page.getByRole('button', { name: 'Pick secondary seed color with eyedropper', exact: true }).click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor();
+  await b5Page.locator('#cac-eyedropper-test-swatch').click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor({ state: 'detached' });
+  await b5Page.waitForFunction(
+    () => (document.querySelector('[aria-label="Secondary seed hex value"]')?.value ?? '') === '#8e24aa',
+  );
+  assert.equal(await b5Page.getByLabel('Secondary seed hex value', { exact: true }).inputValue(), '#8e24aa');
+  await b5Page.getByRole('tab', { name: /Tertiary/ }).click();
+  await b5Page.getByRole('button', { name: 'Pick tertiary seed color with eyedropper', exact: true }).click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor();
+  await b5Page.locator('#cac-eyedropper-test-swatch').click();
+  await b5Page.locator('.eyedropper-status-pill').waitFor({ state: 'detached' });
+  await b5Page.waitForFunction(
+    () => (document.querySelector('[aria-label="Tertiary seed hex value"]')?.value ?? '') === '#8e24aa',
+  );
+  assert.equal(await b5Page.getByLabel('Tertiary seed hex value', { exact: true }).inputValue(), '#8e24aa');
+  await b5Page.evaluate(() => document.getElementById('cac-eyedropper-test-swatch')?.remove());
+  await b5Page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await b5Page.getByRole('button', { name: 'Close personalization panel', exact: true }).click();
+  await b5Page.getByRole('tab', { name: 'Prototype' }).click();
 
   // Switch engine via AnimationEngineSelector and check reload persistence of renamed states & engine.
   await b5Page.getByRole('button', { name: 'Physics animation library', exact: true }).click();
@@ -1577,7 +1760,7 @@ try {
   assert.deepEqual(b5Errors, [], `Unexpected page errors in Batch 5 E2E: ${JSON.stringify(b5Errors)}`);
   await b5Ctx.close();
 
-  console.log('Passed: Revised Component Library, Batch 5 AnimationEngineSelector, AnimatedSegmentedControl, animeJsIcon.svg, stylus_fountain_pen & State Variant Renaming.');
+  console.log('Passed: Revised Component Library, Batch 5 AnimationEngineSelector, AnimatedSegmentedControl, animeJsIcon.svg, stylus_fountain_pen, State Variant Renaming & Batch 5.1 UI Refinements.');
 } finally {
   await browser?.close();
   await site.close();
