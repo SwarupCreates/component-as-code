@@ -93,8 +93,6 @@ export function createInitialProject(): ComponentProject {
         id: 'state-default',
         name: 'Default',
         isBase: true,
-        entryDelayMs: 0,
-        exitDelayMs: 0,
         interactions: [],
         root: { x: 0, y: 0, rotation: 0, scale: 1 },
         layers: {},
@@ -127,8 +125,6 @@ export function createTiltCardFixture(): ComponentProject {
         id: 'state-default',
         name: 'Default',
         isBase: true,
-        entryDelayMs: 0,
-        exitDelayMs: 0,
         interactions: [
           {
             id: 'int-default-hover',
@@ -154,8 +150,6 @@ export function createTiltCardFixture(): ComponentProject {
       {
         id: 'state-hover',
         name: 'Hover',
-        entryDelayMs: 0,
-        exitDelayMs: 0,
         interactions: [
           {
             id: 'int-hover-click',
@@ -171,8 +165,6 @@ export function createTiltCardFixture(): ComponentProject {
       {
         id: 'state-selected',
         name: 'Selected',
-        entryDelayMs: 0,
-        exitDelayMs: 0,
         interactions: [
           {
             id: 'int-selected-click',

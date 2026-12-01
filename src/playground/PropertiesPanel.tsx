@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { ColorSpectrumPicker } from '../components/ColorSpectrumPicker';
 import { EditorGlyph } from './EditorIcons';
 import { transitionSummary } from './motionMath';
@@ -25,6 +26,7 @@ import {
   type Selection,
   type ShapeType,
   type StateInteraction,
+  type StateNameValidation,
 } from './types';
 
 export type InspectorTab = 'design' | 'prototype';
@@ -53,8 +55,7 @@ type PropertiesPanelProps = {
   onChangeShapeType: (layerId: string, shapeType: ShapeType) => void;
   onOpenIconsForLayer: (layerId: string) => void;
   onTogglePreserveSvgColors: (layerId: string) => void;
-  onRenameState: (stateId: string, name: string) => void;
-  onUpdateStateTiming: (stateId: string, patch: { entryDelayMs?: number; exitDelayMs?: number }) => void;
+  onRenameState: (stateId: string, name: string) => StateNameValidation;
   onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[]) => void;
 };
 
@@ -334,7 +335,6 @@ export function PropertiesPanel({
   onOpenIconsForLayer,
   onTogglePreserveSvgColors,
   onRenameState,
-  onUpdateStateTiming,
   onUpdateStateInteractions,
 }: PropertiesPanelProps) {
   const currentState = states[stateIndex] ?? states[0];
@@ -379,13 +379,8 @@ export function PropertiesPanel({
               </ul>
             )}
           </div>
-          {((liveState.entryDelayMs ?? 0) > 0 || (liveState.exitDelayMs ?? 0) > 0) && (
-            <p className="coord-hint">
-              Entry delay: {liveState.entryDelayMs ?? 0}ms · Exit delay: {liveState.exitDelayMs ?? 0}ms
-            </p>
-          )}
           <p className="inspector-note">
-            Switch to <strong>Design</strong> → <strong>Prototype</strong> to edit triggers, entry/exit delays, curves, and spring physics.
+            Switch to <strong>Design</strong> → <strong>Prototype</strong> to edit triggers, interaction delays, curves, and spring physics.
           </p>
         </div>
       </aside>
@@ -394,28 +389,18 @@ export function PropertiesPanel({
 
   const inspectorHead = (
     <div className="panel-head inspector-tab-head">
-      <div className="segmented-pills" role="tablist" aria-label="Inspector mode">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inspectorTab === 'design'}
-          aria-pressed={inspectorTab === 'design'}
-          onClick={() => onChangeInspectorTab('design')}
-        >
-          Design
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inspectorTab === 'prototype'}
-          aria-pressed={inspectorTab === 'prototype'}
-          onClick={() => onChangeInspectorTab('prototype')}
-        >
-          Prototype
-        </button>
-      </div>
+      <AnimatedSegmentedControl<InspectorTab>
+        role="tablist"
+        ariaLabel="Inspector mode"
+        value={inspectorTab}
+        onChange={onChangeInspectorTab}
+        options={[
+          { value: 'design', label: 'Design' },
+          { value: 'prototype', label: 'Prototype' },
+        ]}
+      />
       <span className="state-pill">
-        {currentState.isBase ? 'Base · Default' : currentState.name}
+        {currentState.isBase ? `Base · ${currentState.name}` : currentState.name}
       </span>
     </div>
   );
@@ -430,7 +415,6 @@ export function PropertiesPanel({
           motionEngine={motionEngine}
           onChangeMotionEngine={onChangeMotionEngine}
           onRenameState={onRenameState}
-          onUpdateStateTiming={onUpdateStateTiming}
           onUpdateStateInteractions={onUpdateStateInteractions}
         />
       </aside>

@@ -117,8 +117,6 @@ try {
   testProject.states.push({
     id: 'state-hover',
     name: 'Hover',
-    entryDelayMs: 0,
-    exitDelayMs: 0,
     interactions: [],
     root: { scale: 1.04 },
     layers: {

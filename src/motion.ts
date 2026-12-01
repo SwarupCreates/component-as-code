@@ -11,6 +11,11 @@ export const shapeEnterSpring = {
   type: 'spring', stiffness: 460, damping: 22, mass: 0.72,
 } satisfies Transition;
 
+// Application UI pill indicator spring: crisp, organic travel without sluggish settle.
+export const selectionSpring = {
+  type: 'spring', stiffness: 460, damping: 34, mass: 0.82,
+} satisfies Transition;
+
 const query = '(prefers-reduced-motion: reduce)';
 function subscribe(notify: () => void) {
   const media = window.matchMedia(query);

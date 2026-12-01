@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "check:library": "node scripts/check-library.mjs",
+    "check:timing": "node scripts/check-timing.mjs",
     "check:exports": "node scripts/check-exports.mjs",
     "check:shapes": "node scripts/check-shapes.mjs",
     "check:personalize": "node scripts/check-personalize.mjs",

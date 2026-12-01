@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createDefaultTransition } from './motionMath';
+import { createDefaultTransition, resolveStateInteractions } from './motionMath';
 import {
   getBaseState,
   type ComponentState,
@@ -8,6 +8,8 @@ import {
   type StateInteraction,
   type TransitionConfig,
 } from './types';
+
+export { resolveStateInteractions };
 
 export type ActiveTransition = {
   config: TransitionConfig;
@@ -27,52 +29,6 @@ function dragMatchesAxis(dx: number, dy: number, axis: DragAxis = 'any'): boolea
   if (axis === 'horizontal') return Math.abs(dx) >= threshold && Math.abs(dx) >= Math.abs(dy) * 0.7;
   if (axis === 'vertical') return Math.abs(dy) >= threshold && Math.abs(dy) >= Math.abs(dx) * 0.7;
   return Math.hypot(dx, dy) >= threshold;
-}
-
-export function resolveStateInteractions(state: ComponentState, states: ComponentState[]): StateInteraction[] {
-  if (state.interactions !== undefined) return state.interactions;
-  // Backwards-compatible defaults if an older snapshot lacks explicit interaction metadata.
-  const base = getBaseState(states);
-  const hover = states.find(s => s.name.trim().toLowerCase() === 'hover');
-  const selected = states.find(s => s.name.trim().toLowerCase() === 'selected');
-  const inferred: StateInteraction[] = [];
-  if (state.id === base.id) {
-    if (hover) {
-      inferred.push({
-        id: `${state.id}-auto-hover`,
-        trigger: 'while-hovering',
-        action: 'change-to',
-        destinationStateId: hover.id,
-        transition: createDefaultTransition({ easing: 'quick' }),
-      });
-    }
-    if (selected) {
-      inferred.push({
-        id: `${state.id}-auto-click`,
-        trigger: 'on-click',
-        action: 'change-to',
-        destinationStateId: selected.id,
-        transition: createDefaultTransition({ easing: 'quick' }),
-      });
-    }
-  } else if (hover && state.id === hover.id && selected) {
-    inferred.push({
-      id: `${state.id}-auto-click`,
-      trigger: 'on-click',
-      action: 'change-to',
-      destinationStateId: selected.id,
-      transition: createDefaultTransition({ easing: 'quick' }),
-    });
-  } else if (selected && state.id === selected.id) {
-    inferred.push({
-      id: `${state.id}-auto-click`,
-      trigger: 'on-click',
-      action: 'change-to',
-      destinationStateId: base.id,
-      transition: createDefaultTransition({ easing: 'quick' }),
-    });
-  }
-  return inferred;
 }
 
 export function useStateInteractionMachine(
@@ -105,23 +61,34 @@ export function useStateInteractionMachine(
     returnStateId: string;
     rule: StateInteraction;
   } | null>(null);
-  const exitTimerRef = useRef<number | null>(null);
+  const pendingTimerRef = useRef<number | null>(null);
+  const pendingMetaRef = useRef<{
+    kind: 'enter' | 'revert' | 'transition';
+    trigger?: InteractionTrigger;
+    tempTrigger?: 'while-hovering' | 'while-pressing';
+    revertKind?: 'while-hovering' | 'while-pressing';
+  } | null>(null);
   const afterDelayTimerRef = useRef<number | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; fired: boolean } | null>(null);
   const suppressNextClickRef = useRef(false);
   const pointerPressedRef = useRef(false);
   const transitionSeqRef = useRef(1);
 
-  const clearTimers = useCallback(() => {
-    if (exitTimerRef.current !== null) {
-      window.clearTimeout(exitTimerRef.current);
-      exitTimerRef.current = null;
+  const clearPendingTimer = useCallback(() => {
+    if (pendingTimerRef.current !== null) {
+      window.clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
     }
+    pendingMetaRef.current = null;
+  }, []);
+
+  const clearTimers = useCallback(() => {
+    clearPendingTimer();
     if (afterDelayTimerRef.current !== null) {
       window.clearTimeout(afterDelayTimerRef.current);
       afterDelayTimerRef.current = null;
     }
-  }, []);
+  }, [clearPendingTimer]);
 
   // Keep activeStateId valid if states list changes or preview toggles off.
   useEffect(() => {
@@ -190,7 +157,7 @@ export function useStateInteractionMachine(
       transitionSeqRef.current += 1;
       setActiveTransition({
         config: transition,
-        delayMs: Math.max(0, target.entryDelayMs ?? 0),
+        delayMs: 0,
         directionSign: opts.isRevert ? -1 : 1,
         previousStateId: fromState.id,
         key: transitionSeqRef.current,
@@ -202,12 +169,8 @@ export function useStateInteractionMachine(
 
   const runInteraction = useCallback(
     (rule: StateInteraction, fromState: ComponentState, opts: { tempTrigger?: 'while-hovering' | 'while-pressing' } = {}) => {
-      if (exitTimerRef.current !== null) {
-        window.clearTimeout(exitTimerRef.current);
-        exitTimerRef.current = null;
-      }
+      clearPendingTimer();
 
-      const exitDelay = Math.max(0, fromState.exitDelayMs ?? 0);
       const execute = () => {
         if (rule.action === 'none') return;
         if (rule.action === 'play-pause') {
@@ -240,16 +203,24 @@ export function useStateInteractionMachine(
         }
       };
 
-      if (exitDelay > 0 && !opts.tempTrigger) {
-        exitTimerRef.current = window.setTimeout(() => {
-          exitTimerRef.current = null;
+      const waitMs =
+        rule.trigger === 'after-delay' ? 0 : Math.max(0, rule.transition?.delayMs ?? 0);
+      if (waitMs > 0) {
+        pendingMetaRef.current = {
+          kind: opts.tempTrigger ? 'enter' : 'transition',
+          trigger: rule.trigger,
+          tempTrigger: opts.tempTrigger,
+        };
+        pendingTimerRef.current = window.setTimeout(() => {
+          pendingTimerRef.current = null;
+          pendingMetaRef.current = null;
           execute();
-        }, exitDelay);
+        }, waitMs);
       } else {
         execute();
       }
     },
-    [commitStateChange, options],
+    [clearPendingTimer, commitStateChange, options],
   );
 
   const scheduleTempRevert = useCallback(
@@ -260,23 +231,12 @@ export function useStateInteractionMachine(
         tempOriginRef.current = null;
         return;
       }
-      const exitDelay = Math.max(0, resolvedState.exitDelayMs ?? 0);
-      if (exitTimerRef.current !== null) {
-        window.clearTimeout(exitTimerRef.current);
-      }
-      const doRevert = () => {
-        exitTimerRef.current = null;
-        if (tempOriginRef.current?.targetStateId === resolvedState.id) {
-          commitStateChange(temp.returnStateId, temp.rule.transition, resolvedState, { isRevert: true });
-        }
-      };
-      if (exitDelay > 0) {
-        exitTimerRef.current = window.setTimeout(doRevert, exitDelay);
-      } else {
-        doRevert();
+      clearPendingTimer();
+      if (tempOriginRef.current?.targetStateId === resolvedState.id) {
+        commitStateChange(temp.returnStateId, temp.rule.transition, resolvedState, { isRevert: true });
       }
     },
-    [resolvedState, commitStateChange],
+    [resolvedState, clearPendingTimer, commitStateChange],
   );
 
   const findMatching = useCallback(
@@ -290,10 +250,13 @@ export function useStateInteractionMachine(
     if (!options.enabled || paused || overrideState) return;
     const delayRule = findMatching('after-delay')[0];
     if (!delayRule) return;
-    const waitMs = Math.max(0, (delayRule.delayMs ?? 800) + (resolvedState.exitDelayMs ?? 0));
+    const waitMs = Math.max(0, delayRule.delayMs ?? 800);
     afterDelayTimerRef.current = window.setTimeout(() => {
       afterDelayTimerRef.current = null;
-      runInteraction({ ...delayRule }, { ...resolvedState, exitDelayMs: 0 });
+      runInteraction(
+        { ...delayRule, transition: { ...delayRule.transition, delayMs: 0 } },
+        resolvedState,
+      );
     }, waitMs);
     return () => {
       if (afterDelayTimerRef.current !== null) {
@@ -355,9 +318,12 @@ export function useStateInteractionMachine(
   const handlers = {
     onPointerEnter: (e: React.PointerEvent) => {
       if (!options.enabled || overrideState) return;
-      if (exitTimerRef.current !== null && tempOriginRef.current?.trigger === 'while-hovering') {
-        window.clearTimeout(exitTimerRef.current);
-        exitTimerRef.current = null;
+      if (
+        pendingTimerRef.current !== null &&
+        (pendingMetaRef.current?.revertKind === 'while-hovering' ||
+          pendingMetaRef.current?.trigger === 'mouse-leave')
+      ) {
+        clearPendingTimer();
         return;
       }
       if (e.pointerType !== 'touch') {
@@ -372,21 +338,52 @@ export function useStateInteractionMachine(
     },
     onPointerLeave: () => {
       if (!options.enabled || overrideState) return;
-      if (tempOriginRef.current?.trigger === 'while-hovering') {
-        scheduleTempRevert('while-hovering');
+      if (
+        pendingTimerRef.current !== null &&
+        pendingMetaRef.current?.kind === 'enter' &&
+        pendingMetaRef.current.tempTrigger === 'while-hovering'
+      ) {
+        clearPendingTimer();
         return;
       }
       const leaveRule = findMatching('mouse-leave')[0];
-      if (leaveRule) runInteraction(leaveRule, resolvedState);
+      if (leaveRule) {
+        runInteraction(leaveRule, resolvedState);
+        return;
+      }
+      if (tempOriginRef.current?.trigger === 'while-hovering') {
+        scheduleTempRevert('while-hovering');
+      }
     },
     onFocus: () => {
       if (!options.enabled || overrideState || pointerPressedRef.current) return;
+      if (
+        pendingTimerRef.current !== null &&
+        (pendingMetaRef.current?.revertKind === 'while-hovering' ||
+          pendingMetaRef.current?.trigger === 'mouse-leave')
+      ) {
+        clearPendingTimer();
+        return;
+      }
       const hoverRule = findMatching('while-hovering')[0];
       if (hoverRule) runInteraction(hoverRule, resolvedState, { tempTrigger: 'while-hovering' });
     },
     onBlur: () => {
       if (!options.enabled || overrideState) return;
+      if (
+        pendingTimerRef.current !== null &&
+        pendingMetaRef.current?.kind === 'enter' &&
+        pendingMetaRef.current.tempTrigger === 'while-hovering'
+      ) {
+        clearPendingTimer();
+        return;
+      }
       if (tempOriginRef.current?.trigger === 'while-hovering') {
+        const leaveRule = findMatching('mouse-leave')[0];
+        if (leaveRule) {
+          runInteraction(leaveRule, resolvedState);
+          return;
+        }
         scheduleTempRevert('while-hovering');
       }
     },
@@ -394,6 +391,14 @@ export function useStateInteractionMachine(
       if (!options.enabled || overrideState) return;
       pointerPressedRef.current = true;
       dragStartRef.current = { x: e.clientX, y: e.clientY, fired: false };
+      if (
+        pendingTimerRef.current !== null &&
+        (pendingMetaRef.current?.revertKind === 'while-pressing' ||
+          pendingMetaRef.current?.trigger === 'mouse-up')
+      ) {
+        clearPendingTimer();
+        return;
+      }
       const pressRule = findMatching('while-pressing')[0];
       if (pressRule) {
         runInteraction(pressRule, resolvedState, { tempTrigger: 'while-pressing' });
@@ -420,16 +425,39 @@ export function useStateInteractionMachine(
       }, 0);
       if (!options.enabled || overrideState) return;
       dragStartRef.current = null;
-      if (tempOriginRef.current?.trigger === 'while-pressing') {
-        scheduleTempRevert('while-pressing');
+      if (
+        pendingTimerRef.current !== null &&
+        pendingMetaRef.current?.kind === 'enter' &&
+        pendingMetaRef.current.tempTrigger === 'while-pressing'
+      ) {
+        clearPendingTimer();
         return;
       }
       const upRule = findMatching('mouse-up')[0];
-      if (upRule) runInteraction(upRule, resolvedState);
+      if (upRule) {
+        runInteraction(upRule, resolvedState);
+        return;
+      }
+      if (tempOriginRef.current?.trigger === 'while-pressing') {
+        scheduleTempRevert('while-pressing');
+      }
     },
     onPointerCancel: () => {
       pointerPressedRef.current = false;
       dragStartRef.current = null;
+      if (
+        pendingTimerRef.current !== null &&
+        pendingMetaRef.current?.kind === 'enter' &&
+        pendingMetaRef.current.tempTrigger === 'while-pressing'
+      ) {
+        clearPendingTimer();
+        return;
+      }
+      const upRule = findMatching('mouse-up')[0];
+      if (upRule) {
+        runInteraction(upRule, resolvedState);
+        return;
+      }
       if (tempOriginRef.current?.trigger === 'while-pressing') {
         scheduleTempRevert('while-pressing');
       }

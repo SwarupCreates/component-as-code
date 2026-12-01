@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
+import { AnimationEngineSelector } from '../components/AnimationEngineSelector';
 import { TechStackLogo } from '../components/TechStackLogo';
 import { EditorGlyph } from './EditorIcons';
 import { generateComponentCode, generateSvgLayerModule } from './codegen';
 import type { ComponentProject, MotionEngine } from './types';
-import { createStarterZip } from './starterZip';
+import { createStarterZip, triggerBlobDownload } from './starterZip';
 import { launchPreview } from '../preview/launch';
 
 type ExportModalProps = {
@@ -13,17 +15,6 @@ type ExportModalProps = {
   onExport?: (format: 'tsx' | 'jsx') => void;
   onClose: () => void;
 };
-
-function triggerDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
 
 export function ExportModal({ open, project, onChangeMotionEngine, onExport, onClose }: ExportModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -74,7 +65,7 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
   }
 
   function handleDownloadFile() {
-    triggerDownload(
+    triggerBlobDownload(
       new Blob([activeCode], { type: 'text/plain;charset=utf-8' }),
       !showSvg ? exported.fileName : `${exported.componentName}Icons.${format}`,
     );
@@ -83,7 +74,7 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
 
   function handleDownloadStarterZip() {
     const zipBytes = createStarterZip(exported, format);
-    triggerDownload(
+    triggerBlobDownload(
       new Blob([zipBytes], { type: 'application/zip' }),
       `${exported.componentName}-starter.zip`,
     );
@@ -125,65 +116,54 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
         </div>
 
         <div className="export-toolbar">
-          <div className="segmented-pills" role="group" aria-label="Export view">
-            <button
-              type="button"
-              aria-pressed={!showSvg}
-              onClick={() => setTab('component')}
-            >
-              {exported.fileName}
-            </button>
-            {svgLayers.length > 0 && (
-              <button
-                type="button"
-                aria-pressed={tab === 'svgr'}
-                onClick={() => setTab('svgr')}
-              >
-                SVG Components ({svgLayers.length})
-              </button>
-            )}
-          </div>
+          <AnimatedSegmentedControl<'component' | 'svgr'>
+            ariaLabel="Export view"
+            value={showSvg ? 'svgr' : 'component'}
+            onChange={setTab}
+            options={
+              svgLayers.length > 0
+                ? [
+                    { value: 'component', label: exported.fileName },
+                    { value: 'svgr', label: `SVG Components (${svgLayers.length})` },
+                  ]
+                : [{ value: 'component', label: exported.fileName }]
+            }
+          />
 
           {!showSvg && onChangeMotionEngine && (
-            <div className="segmented-pills" role="group" aria-label="Export animation engine">
-              {(
-                [
-                  ['framer-motion', 'Framer Motion'],
-                  ['animejs', 'Anime.js'],
-                  ['css', 'CSS'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={engine === id}
-                  onClick={() => onChangeMotionEngine(id)}
-                >
-                  <TechStackLogo id={id} size={14} inverted={engine === id} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
+            <AnimationEngineSelector
+              value={engine}
+              onChange={onChangeMotionEngine}
+              ariaLabel="Export animation engine"
+              compact
+            />
           )}
 
-          <div className="segmented-pills" role="group" aria-label="Code language">
-            <button
-              type="button"
-              aria-pressed={format === 'tsx'}
-              onClick={() => setFormat('tsx')}
-            >
-              <TechStackLogo id="typescript" size={13} inverted={format === 'tsx'} />
-              <span>TSX</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={format === 'jsx'}
-              onClick={() => setFormat('jsx')}
-            >
-              <TechStackLogo id="react" size={13} inverted={format === 'jsx'} />
-              <span>JSX</span>
-            </button>
-          </div>
+          <AnimatedSegmentedControl<'tsx' | 'jsx'>
+            ariaLabel="Code language"
+            value={format}
+            onChange={setFormat}
+            options={[
+              {
+                value: 'tsx',
+                renderContent: selected => (
+                  <>
+                    <TechStackLogo id="typescript" size={13} inverted={selected} />
+                    <span>TSX</span>
+                  </>
+                ),
+              },
+              {
+                value: 'jsx',
+                renderContent: selected => (
+                  <>
+                    <TechStackLogo id="react" size={13} inverted={selected} />
+                    <span>JSX</span>
+                  </>
+                ),
+              },
+            ]}
+          />
         </div>
 
         <pre className="export-code-box">

@@ -29,9 +29,12 @@ export type EditorGlyphName =
   | 'lightMode'
   | 'darkMode'
   | 'contrast'
-  | 'arrowBack';
+  | 'arrowBack'
+  | 'chevronDown';
 
-const GLYPH_PATHS: Record<EditorGlyphName, string> = {
+type GlyphSpec = string | { d: string; viewBox: string };
+
+const GLYPH_PATHS: Record<EditorGlyphName, GlyphSpec> = {
   file: 'M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520Z',
   edit: 'M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z',
   layers: 'M480-118 120-398l66-50 294 228 294-228 66 50-360 280Zm0-202L120-600l360-280 360 280-360 280Zm0-101 230-179-230-179-230 179 230 179Z',
@@ -44,7 +47,14 @@ const GLYPH_PATHS: Record<EditorGlyphName, string> = {
   search: 'M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z',
   close: 'm256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z',
   reset: 'M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z',
-  design: 'M220-160q-25 0-42.5-17.5T160-220v-143l60-60-140-140 163-163 140 140 180-180q24-24 57-24t57 24l107 107q24 24 24 57t-24 57L604-365l140 140-163 163-140-140-60 60H220v143Zm283-310L660-627 597-690 440-533l63 63Zm-263 230h117l207-207-117-117-207 207v117Z',
+  design: {
+    d: 'M7.675 16L5.5 7L12 1l6.5 6l-2.175 9zm1.575-2h5.5l1.525-6.325L13 4.65V7.3q.35.25.55.625t.2.825q0 .725-.513 1.238T12 10.5t-1.237-.513t-.513-1.237q0-.45.2-.825T11 7.3V4.65L7.725 7.675zM4 21l.55-1.625q.2-.625.725-1T6.45 18h11.1q.65 0 1.175.375t.725 1L20 21z',
+    viewBox: '0 0 24 24',
+  },
+  chevronDown: {
+    d: 'm12 15.4-6-6L7.4 8l4.6 4.6L16.6 8 18 9.4z',
+    viewBox: '0 0 24 24',
+  },
   play: 'M320-200v-560l440 280-440 280Zm80-280Zm0 134 210-134-210-134v268Z',
   arrowUp: 'M440-160v-487L216-423l-56-57 320-320 320 320-56 57-224-224v487h-80Z',
   arrowDown: 'M440-800v487L216-537l-56 57 320 320 320-320-56-57-224 224v-487h-80Z',
@@ -72,16 +82,19 @@ export function EditorGlyph({
   size?: number;
   className?: string;
 }) {
+  const glyph = GLYPH_PATHS[name];
+  const d = typeof glyph === 'string' ? glyph : glyph.d;
+  const viewBox = typeof glyph === 'string' ? '0 -960 960 960' : glyph.viewBox;
   return (
     <svg
       aria-hidden="true"
       className={'editor-svg-glyph ' + className}
       width={size}
       height={size}
-      viewBox="0 -960 960 960"
+      viewBox={viewBox}
       fill="currentColor"
     >
-      <path d={GLYPH_PATHS[name]} />
+      <path d={d} />
     </svg>
   );
 }

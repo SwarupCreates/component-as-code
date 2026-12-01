@@ -1,4 +1,5 @@
 import { createInitialProject } from './defaults';
+import { migrateLegacyStateDelays } from './motionMath';
 import { isShapeType } from './shapes';
 import type { ComponentProject } from './types';
 
@@ -26,15 +27,14 @@ function normalizeProject(raw: unknown): ComponentProject | null {
   if (!Array.isArray(candidate.layers) || !Array.isArray(candidate.states) || candidate.states.length === 0) {
     return null;
   }
-  const states = candidate.states.map((st, idx) => ({
+  const normalizedStates = candidate.states.map((st, idx) => ({
     ...st,
     isBase: idx === 0 ? true : Boolean(st.isBase),
-    entryDelayMs: typeof st.entryDelayMs === 'number' ? Math.max(0, st.entryDelayMs) : 0,
-    exitDelayMs: typeof st.exitDelayMs === 'number' ? Math.max(0, st.exitDelayMs) : 0,
-    interactions: Array.isArray(st.interactions) ? st.interactions : [],
+    interactions: Array.isArray(st.interactions) ? st.interactions : undefined,
     root: st.root && typeof st.root === 'object' ? st.root : {},
     layers: st.layers && typeof st.layers === 'object' ? st.layers : {},
   }));
+  const states = migrateLegacyStateDelays(normalizedStates);
   const layers = candidate.layers
     .filter(layer => layer && typeof layer === 'object' && typeof layer.id === 'string')
     .map(layer =>
@@ -110,7 +110,6 @@ export function hasProjectProgress(project: ComponentProject): boolean {
   const base = project.states[0];
   if (!base) return false;
   if ((base.interactions?.length ?? 0) > 0) return true;
-  if ((base.entryDelayMs ?? 0) > 0 || (base.exitDelayMs ?? 0) > 0) return true;
   return (
     (base.root.x ?? 0) !== 0 ||
     (base.root.y ?? 0) !== 0 ||
@@ -191,6 +190,58 @@ export function deleteSavedComponentEntry(id: string): SavedComponentEntry[] {
   return nextList;
 }
 
+export function cloneComponentProject(project: ComponentProject): ComponentProject {
+  return JSON.parse(JSON.stringify(project)) as ComponentProject;
+}
+
+export type TemplateOpenResult = {
+  activeId: string;
+  project: ComponentProject;
+  saved: SavedComponentEntry[];
+  status: Exclude<SaveStatus, 'saving'>;
+  previousActiveId?: string;
+  previousHasProgress: boolean;
+  previousTitle?: string;
+};
+
+/**
+ * Creates a fresh saved project entry from a library template without mutating the source
+ * template or silently overwriting existing saved user projects.
+ */
+export function openProjectFromTemplate(templateProject: ComponentProject): TemplateOpenResult {
+  const current = loadInitialWorkspace();
+  const previousHasProgress = hasProjectProgress(current.project);
+  let saved = current.saved;
+  let preserveOk = true;
+
+  if (previousHasProgress && !saved.some(item => item.id === current.activeId)) {
+    const preserved = persistActiveComponent(
+      current.activeId,
+      current.project,
+      current.stateIndex,
+      { forceSave: true },
+    );
+    saved = preserved.entries;
+    preserveOk = preserved.status === 'saved';
+  }
+
+  const newId = createComponentId();
+  const cloned = cloneComponentProject(templateProject);
+  const created = persistActiveComponent(newId, cloned, 0, { forceSave: true });
+  const overallStatus: Exclude<SaveStatus, 'saving'> =
+    preserveOk && created.status === 'saved' ? 'saved' : 'error';
+
+  return {
+    activeId: newId,
+    project: cloned,
+    saved: created.entries,
+    status: overallStatus,
+    previousActiveId: current.activeId,
+    previousHasProgress,
+    previousTitle: current.project.fileName,
+  };
+}
+
 export function duplicateSavedComponentEntry(id: string): {
   saved: SavedComponentEntry[];
   created?: SavedComponentEntry;
@@ -198,7 +249,7 @@ export function duplicateSavedComponentEntry(id: string): {
   const list = loadSavedComponents();
   const source = list.find(item => item.id === id);
   if (!source) return { saved: list };
-  const clonedProject: ComponentProject = JSON.parse(JSON.stringify(source.project));
+  const clonedProject: ComponentProject = cloneComponentProject(source.project);
   clonedProject.fileName = `${source.project.fileName || 'Untitled'} Copy`;
   const created: SavedComponentEntry = {
     id: createComponentId(),

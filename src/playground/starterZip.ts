@@ -1,14 +1,38 @@
-import type { generateComponentCode } from './codegen';
 import { createZipArchive } from './zip';
 
+export type StarterZipSource = {
+  componentName: string;
+  fileName: string;
+  code: string;
+};
+
+export type StarterZipOptions = {
+  exportStyle?: 'named' | 'default';
+  extraDependencies?: Record<string, string>;
+};
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function createStarterZip(
-  exported: ReturnType<typeof generateComponentCode>,
+  exported: StarterZipSource,
   format: 'tsx' | 'jsx',
+  options?: StarterZipOptions,
 ): Uint8Array<ArrayBuffer> {
   const isTs = format === 'tsx';
   const compName = exported.componentName;
   const ext = format;
-  const needsMotion = /['"]motion\/react['"]|['"]framer-motion['"]/.test(exported.code);
+  const exportStyle = options?.exportStyle ?? 'named';
+  const needsMotionReact = /['"]motion\/react['"]/.test(exported.code);
+  const needsFramerMotion = /['"]framer-motion['"]/.test(exported.code);
   const needsAnime = /['"]animejs['"]/.test(exported.code);
   const pkgJson = JSON.stringify(
     {
@@ -24,8 +48,10 @@ export function createStarterZip(
       dependencies: {
         react: '^19.0.0',
         'react-dom': '^19.0.0',
-        ...(needsMotion ? { motion: '^12.43.0' } : {}),
+        ...(needsMotionReact ? { motion: '^12.43.0' } : {}),
+        ...(needsFramerMotion ? { 'framer-motion': '^12.43.0' } : {}),
         ...(needsAnime ? { animejs: '^4.5.0' } : {}),
+        ...(options?.extraDependencies ?? {}),
       },
       devDependencies: isTs
         ? {
@@ -42,10 +68,15 @@ export function createStarterZip(
     2,
   );
 
+  const importStmt =
+    exportStyle === 'default'
+      ? `import ExportedComponent from './components/${compName}';`
+      : `import { ${compName} as ExportedComponent } from './components/${compName}';`;
+
   const mainCode = [
     "import { StrictMode } from 'react';",
     "import { createRoot } from 'react-dom/client';",
-    `import { ${compName} as ExportedComponent } from './components/${compName}';`,
+    importStmt,
     '',
     `createRoot(document.getElementById('root')${isTs ? '!' : ''}).render(`,
     '  <StrictMode>',

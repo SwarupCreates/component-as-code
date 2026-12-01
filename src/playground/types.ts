@@ -161,6 +161,8 @@ export type TransitionConfig = {
   bezier?: BezierTuple;
   spring?: SpringConfig;
   durationMs: number;
+  /** Wait time in milliseconds before the transition animation begins. */
+  delayMs?: number;
 };
 
 export type StateInteraction = {
@@ -180,7 +182,9 @@ export type ComponentState = {
   id: string;
   name: string;
   isBase?: boolean;
+  /** @deprecated Legacy state-level delay preserved only for lossless storage migration. */
   entryDelayMs?: number;
+  /** @deprecated Legacy state-level delay preserved only for lossless storage migration. */
   exitDelayMs?: number;
   interactions?: StateInteraction[];
   root: Partial<RootProps>;
@@ -279,4 +283,34 @@ export function colorWithOpacity(hex: string, opacity: number): string {
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+export type StateNameValidation =
+  | { ok: true; name: string }
+  | { ok: false; error: 'empty' | 'duplicate'; message: string };
+
+export function validateStateName(
+  states: ComponentState[],
+  stateId: string,
+  rawName: string,
+): StateNameValidation {
+  const cleaned = rawName.trim().replace(/\s+/g, ' ');
+  if (!cleaned) {
+    return {
+      ok: false,
+      error: 'empty',
+      message: 'State name cannot be empty.',
+    };
+  }
+  const duplicate = states.some(
+    s => s.id !== stateId && s.name.trim().toLowerCase() === cleaned.toLowerCase(),
+  );
+  if (duplicate) {
+    return {
+      ok: false,
+      error: 'duplicate',
+      message: `"${cleaned}" already exists.`,
+    };
+  }
+  return { ok: true, name: cleaned };
 }

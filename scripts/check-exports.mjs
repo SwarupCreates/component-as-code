@@ -49,6 +49,8 @@ const server = await createServer({
 try {
   const { createInitialProject, createTiltCardFixture } = await server.ssrLoadModule('/src/playground/defaults.ts');
   const { generateComponentCode, generateSvgLayerModule } = await server.ssrLoadModule('/src/playground/codegen.ts');
+  const { SUPPORTED_MOTION_ENGINES, ENGINE_REGISTRY } = await server.ssrLoadModule('/src/playground/engines.ts');
+  const { validateStateName } = await server.ssrLoadModule('/src/playground/types.ts');
   const { createStarterZip } = await server.ssrLoadModule('/src/playground/starterZip.ts');
   const { compilePreviewModule } = await server.ssrLoadModule('/src/preview/compile.ts');
   const blank = createInitialProject();
@@ -149,7 +151,45 @@ try {
     assert.equal(Boolean(pkg.dependencies.motion), engine === 'framer-motion');
     assert.equal(Boolean(pkg.dependencies.animejs), engine === 'animejs');
   }
-  console.log('Passed: Framer Motion, Anime.js & CSS TSX/ZIP parity, strict tsc, states, SVG IDs, and isolation.');
+
+  // Verify Batch 5 centralized engine registry hides unsupported future targets.
+  assert.deepEqual(
+    SUPPORTED_MOTION_ENGINES.map(e => e.id),
+    ['framer-motion', 'animejs', 'css'],
+  );
+  assert.equal(
+    ENGINE_REGISTRY.filter(e => !e.supported).every(e => ['gsap', 'lottie', 'threejs'].includes(e.id)),
+    true,
+  );
+
+  // Verify Batch 5 validateStateName + renamed base/variant states compile & execute safely across all 3 engines.
+  const tilt = createTiltCardFixture();
+  assert.equal(validateStateName(tilt.states, tilt.states[0].id, '   ').ok, false);
+  assert.equal(validateStateName(tilt.states, tilt.states[0].id, 'hover').ok, false);
+  assert.equal(validateStateName(tilt.states, tilt.states[0].id, '  Collapsed  ').name, 'Collapsed');
+  const renamedStatesProject = {
+    ...tilt,
+    states: tilt.states.map((st, idx) =>
+      idx === 0
+        ? { ...st, name: 'Base (v2) / Rest' }
+        : idx === 1
+          ? { ...st, name: 'Hover 100% Raised!' }
+          : { ...st, name: 'Picked "Selected"' },
+    ),
+  };
+  for (const engine of ['framer-motion', 'animejs', 'css']) {
+    const exportedRenamed = generateComponentCode({ ...renamedStatesProject, motionEngine: engine }, 'tsx');
+    const diags = checkStrictTsx(exportedRenamed.code, `RenamedStates-${engine}.tsx`);
+    assert.deepEqual(diags, [], `Strict tsc errors on renamed states (${engine}): ${diags.join('; ')}`);
+    const js = compilePreviewModule(exportedRenamed);
+    const { loadComponent } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+    const Component = loadComponent(id => deps[id]);
+    const baseMarkup = renderToStaticMarkup(createElement(Component, { stateOverride: 'Base (v2) / Rest' }));
+    assert.ok(baseMarkup.includes('rgba(255, 250, 241, 1)'), `${engine} renamed base state color missing`);
+    const pickedMarkup = renderToStaticMarkup(createElement(Component, { stateOverride: 'Picked "Selected"' }));
+    assert.ok(pickedMarkup.includes('rgba(171, 207, 171, 1)'), `${engine} renamed selected state color missing`);
+  }
+  console.log('Passed: Framer Motion, Anime.js & CSS TSX/ZIP parity, strict tsc, states, SVG IDs, engine registry, state rename metadata & isolation.');
 } finally {
   await server.close();
 }

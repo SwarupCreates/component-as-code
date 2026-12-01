@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { EditorGlyph } from './EditorIcons';
 import {
   SHAPE_CATEGORIES,
@@ -137,18 +138,17 @@ export function ShapeModal({
           </label>
 
           <div className="icons-modal-filters">
-            <div className="segmented-pills shape-category-group" role="group" aria-label="Shape category">
-              {SHAPE_CATEGORIES.map(option => (
-                <button
-                  key={option.id}
-                  type="button"
-                  aria-pressed={category === option.id}
-                  onClick={() => setCategory(option.id)}
-                >
-                  <span>{option.label}</span>
-                </button>
-              ))}
-            </div>
+            <AnimatedSegmentedControl<ShapeCategory | 'all'>
+              ariaLabel="Shape category"
+              className="shape-category-group"
+              wrapSafe
+              value={category}
+              onChange={setCategory}
+              options={SHAPE_CATEGORIES.map(option => ({
+                value: option.id,
+                label: <span>{option.label}</span>,
+              }))}
+            />
           </div>
         </div>
 

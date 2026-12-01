@@ -1,14 +1,15 @@
-import type {
-  BezierTuple,
-  ComponentState,
-  EasingPreset,
-  InteractionAction,
-  InteractionTrigger,
-  SpringConfig,
-  StateInteraction,
-  TransitionAnimation,
-  TransitionConfig,
-  TransitionDirection,
+import {
+  getBaseState,
+  type BezierTuple,
+  type ComponentState,
+  type EasingPreset,
+  type InteractionAction,
+  type InteractionTrigger,
+  type SpringConfig,
+  type StateInteraction,
+  type TransitionAnimation,
+  type TransitionConfig,
+  type TransitionDirection,
 } from './types';
 
 export const BEZIER_PRESETS: Record<
@@ -202,6 +203,7 @@ export function createDefaultTransition(overrides: Partial<TransitionConfig> = {
     bezier: [0, 0, 0.58, 1],
     spring: { ...SPRING_PRESETS.quick },
     durationMs: 300,
+    delayMs: 0,
     ...overrides,
   };
 }
@@ -235,14 +237,206 @@ export function transitionToCssTiming(transition: TransitionConfig): {
   };
 }
 
+function clampDelayMs(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : fallback;
+}
+
+export function resolveInteractionDelayMs(
+  rule: Pick<StateInteraction, 'trigger' | 'delayMs' | 'transition'>,
+): number {
+  if (rule.trigger === 'after-delay') {
+    return clampDelayMs(rule.delayMs, 800);
+  }
+  return clampDelayMs(rule.transition?.delayMs, 0);
+}
+
+export function resolveStateInteractions(state: ComponentState, states: ComponentState[]): StateInteraction[] {
+  if (state.interactions !== undefined) return state.interactions;
+  // Backwards-compatible defaults if an older snapshot lacks explicit interaction metadata.
+  const base = getBaseState(states);
+  const hover = states.find(s => s.name.trim().toLowerCase() === 'hover');
+  const selected = states.find(s => s.name.trim().toLowerCase() === 'selected');
+  const inferred: StateInteraction[] = [];
+  if (state.id === base.id) {
+    if (hover) {
+      inferred.push({
+        id: `${state.id}-auto-hover`,
+        trigger: 'while-hovering',
+        action: 'change-to',
+        destinationStateId: hover.id,
+        transition: createDefaultTransition({ easing: 'quick' }),
+      });
+    }
+    if (selected) {
+      inferred.push({
+        id: `${state.id}-auto-click`,
+        trigger: 'on-click',
+        action: 'change-to',
+        destinationStateId: selected.id,
+        transition: createDefaultTransition({ easing: 'quick' }),
+      });
+    }
+  } else if (hover && state.id === hover.id && selected) {
+    inferred.push({
+      id: `${state.id}-auto-click`,
+      trigger: 'on-click',
+      action: 'change-to',
+      destinationStateId: selected.id,
+      transition: createDefaultTransition({ easing: 'quick' }),
+    });
+  } else if (selected && state.id === selected.id) {
+    inferred.push({
+      id: `${state.id}-auto-click`,
+      trigger: 'on-click',
+      action: 'change-to',
+      destinationStateId: base.id,
+      transition: createDefaultTransition({ easing: 'quick' }),
+    });
+  }
+  return inferred;
+}
+
+/**
+ * Losslessly migrates deprecated state-level `entryDelayMs` / `exitDelayMs` onto per-interaction
+ * delays (`transition.delayMs`, or `interaction.delayMs` for `after-delay`) and strips legacy keys.
+ */
+export function migrateLegacyStateDelays(rawStates: ComponentState[]): ComponentState[] {
+  const legacyTiming = new Map<string, { entry: number; exit: number }>();
+  let hasAnyLegacyDelay = false;
+
+  for (const st of rawStates) {
+    const entry = clampDelayMs(st.entryDelayMs, 0);
+    const exit = clampDelayMs(st.exitDelayMs, 0);
+    if (entry > 0 || exit > 0) hasAnyLegacyDelay = true;
+    legacyTiming.set(st.id, { entry, exit });
+  }
+
+  const baseInteractionsByState = new Map<string, StateInteraction[]>();
+  const extraReverseRulesByState = new Map<string, StateInteraction[]>();
+
+  for (const st of rawStates) {
+    const sourceList =
+      st.interactions === undefined
+        ? resolveStateInteractions(st, rawStates)
+        : Array.isArray(st.interactions)
+          ? st.interactions
+          : [];
+    baseInteractionsByState.set(st.id, sourceList);
+  }
+
+  for (const st of rawStates) {
+    const srcLegacy = legacyTiming.get(st.id) ?? { entry: 0, exit: 0 };
+    const sourceRules = baseInteractionsByState.get(st.id) ?? [];
+
+    const migratedRules = sourceRules.map(rule => {
+      const normalizedTransition = createDefaultTransition({
+        ...rule.transition,
+        delayMs: clampDelayMs(rule.transition?.delayMs, 0),
+      });
+
+      if (!hasAnyLegacyDelay) {
+        return rule.trigger === 'after-delay'
+          ? {
+              ...rule,
+              delayMs: clampDelayMs(rule.delayMs, 800),
+              transition: { ...normalizedTransition, delayMs: 0 },
+            }
+          : { ...rule, transition: normalizedTransition };
+      }
+
+      const destLegacy = rule.destinationStateId ? legacyTiming.get(rule.destinationStateId) : undefined;
+      const destEntry = destLegacy?.entry ?? 0;
+      const destExit = destLegacy?.exit ?? 0;
+
+      if (rule.trigger === 'after-delay') {
+        const extraFromTransition = clampDelayMs(rule.transition?.delayMs, 0);
+        const stateWait =
+          rule.action === 'change-to'
+            ? srcLegacy.exit + destEntry
+            : rule.action === 'back'
+              ? srcLegacy.exit
+              : 0;
+        return {
+          ...rule,
+          delayMs: clampDelayMs(rule.delayMs, 800) + stateWait + extraFromTransition,
+          transition: { ...normalizedTransition, delayMs: 0 },
+        };
+      }
+
+      if (rule.action === 'change-to' && rule.destinationStateId) {
+        const isTemp = rule.trigger === 'while-hovering' || rule.trigger === 'while-pressing';
+        const forwardAdd = isTemp ? destEntry : srcLegacy.exit + destEntry;
+
+        if (isTemp) {
+          const reverseDelay = destExit + srcLegacy.entry;
+          if (reverseDelay > 0) {
+            const reverseTrigger: InteractionTrigger =
+              rule.trigger === 'while-hovering' ? 'mouse-leave' : 'mouse-up';
+            const destExisting = baseInteractionsByState.get(rule.destinationStateId) ?? [];
+            const extraExisting = extraReverseRulesByState.get(rule.destinationStateId) ?? [];
+            const alreadyHasReverse = [...destExisting, ...extraExisting].some(
+              r => r.trigger === reverseTrigger && r.action !== 'none',
+            );
+            if (!alreadyHasReverse) {
+              extraExisting.push({
+                id: `${rule.id}-mig-${reverseTrigger}`,
+                trigger: reverseTrigger,
+                action: 'change-to',
+                destinationStateId: st.id,
+                transition: { ...normalizedTransition, delayMs: reverseDelay },
+              });
+              extraReverseRulesByState.set(rule.destinationStateId, extraExisting);
+            }
+          }
+        }
+
+        return {
+          ...rule,
+          transition: {
+            ...normalizedTransition,
+            delayMs: clampDelayMs(normalizedTransition.delayMs, 0) + forwardAdd,
+          },
+        };
+      }
+
+      if (rule.action === 'back') {
+        return {
+          ...rule,
+          transition: {
+            ...normalizedTransition,
+            delayMs: clampDelayMs(normalizedTransition.delayMs, 0) + srcLegacy.exit,
+          },
+        };
+      }
+
+      return { ...rule, transition: normalizedTransition };
+    });
+
+    baseInteractionsByState.set(st.id, migratedRules);
+  }
+
+  return rawStates.map(st => {
+    const { entryDelayMs: _entry, exitDelayMs: _exit, ...rest } = st;
+    const baseRules = baseInteractionsByState.get(st.id) ?? [];
+    const extraRules = extraReverseRulesByState.get(st.id) ?? [];
+    return {
+      ...rest,
+      interactions: [...baseRules, ...extraRules],
+    };
+  });
+}
+
 export function transitionSummary(interaction: StateInteraction, states: ComponentState[]): string {
   const triggerLabel =
     TRIGGER_OPTIONS.find(t => t.value === interaction.trigger)?.label ?? interaction.trigger;
+  const delayMs = resolveInteractionDelayMs(interaction);
+  const delaySuffix =
+    interaction.trigger !== 'after-delay' && delayMs > 0 ? ` · ${delayMs}ms` : '';
   if (interaction.action === 'change-to') {
     const target = states.find(s => s.id === interaction.destinationStateId)?.name ?? 'State';
-    return `${triggerLabel} → ${target}`;
+    return `${triggerLabel} → ${target}${delaySuffix}`;
   }
-  if (interaction.action === 'back') return `${triggerLabel} → Back`;
+  if (interaction.action === 'back') return `${triggerLabel} → Back${delaySuffix}`;
   if (interaction.action === 'play-pause') return `${triggerLabel} → Play/Pause`;
   if (interaction.action === 'open-link') return `${triggerLabel} → Link`;
   return triggerLabel;

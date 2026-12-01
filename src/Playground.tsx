@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
 import { CanvasStage } from './playground/CanvasStage';
 import { createIconDefaults, createInitialProject } from './playground/defaults';
 import { EditorGlyph } from './playground/EditorIcons';
@@ -23,12 +24,14 @@ import {
 import { SvgImportModal } from './playground/SvgImportModal';
 import { useStateInteractionMachine } from './playground/useStateMachine';
 import {
+  validateStateName,
   type ComponentProject,
   type LayerBase,
   type LayerProps,
   type MotionEngine,
   type RootProps,
   type Selection,
+  type StateNameValidation,
   type ShapeType,
   type StateInteraction,
   type SvgGraphic,
@@ -39,8 +42,43 @@ function formatSymbolLabel(name: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-export default function Playground() {
-  const [initialWorkspace] = useState(loadInitialWorkspace);
+export type PlaygroundHandoff = {
+  id: string;
+  project: ComponentProject;
+  status: SaveStatus;
+  previousTitle?: string;
+  previousPreserved?: boolean;
+};
+
+export default function Playground({
+  initialHandoff,
+  onConsumeHandoff,
+  onFallbackDraftChange,
+}: {
+  initialHandoff?: PlaygroundHandoff | null;
+  onConsumeHandoff?: () => void;
+  onFallbackDraftChange?: (draft: { id: string; project: ComponentProject; hasProgress: boolean } | null) => void;
+} = {}) {
+  const [initialWorkspace] = useState(() => {
+    const base = loadInitialWorkspace();
+    if (initialHandoff && initialHandoff.id !== base.activeId) {
+      return {
+        activeId: initialHandoff.id,
+        project: initialHandoff.project,
+        stateIndex: 0,
+        saved: base.saved,
+        saveStatus: initialHandoff.status,
+      };
+    }
+    return base;
+  });
+  const [handoffNotice, setHandoffNotice] = useState<string | null>(() => {
+    if (!initialHandoff) return null;
+    if (initialHandoff.previousPreserved && initialHandoff.previousTitle) {
+      return `Opened ${initialHandoff.project.fileName} template · "${initialHandoff.previousTitle}" kept in Saved`;
+    }
+    return `Opened ${initialHandoff.project.fileName} template as a new editable project`;
+  });
   const [activeId, setActiveId] = useState(initialWorkspace.activeId);
   const [savedEntries, setSavedEntries] = useState<SavedComponentEntry[]>(initialWorkspace.saved);
   const [project, setProject] = useState<ComponentProject>(initialWorkspace.project);
@@ -88,6 +126,9 @@ export default function Playground() {
   }
 
   useEffect(() => {
+    if (initialHandoff) {
+      onConsumeHandoff?.();
+    }
     const onUnload = () => {
       const snap = pendingSaveRef.current;
       if (!snap) return;
@@ -97,10 +138,23 @@ export default function Playground() {
     window.addEventListener('pagehide', onUnload);
     window.addEventListener('beforeunload', onUnload);
     return () => {
+      onUnload();
       window.removeEventListener('pagehide', onUnload);
       window.removeEventListener('beforeunload', onUnload);
     };
   }, []);
+
+  useEffect(() => {
+    if (saveStatus === 'error') {
+      onFallbackDraftChange?.({
+        id: activeId,
+        project,
+        hasProgress: hasProjectProgress(project),
+      });
+    } else {
+      onFallbackDraftChange?.(null);
+    }
+  }, [activeId, project, saveStatus, onFallbackDraftChange]);
 
   useEffect(() => {
     if (!mountedSaveRef.current) {
@@ -432,8 +486,6 @@ export default function Playground() {
     const newState = {
       id,
       name: `State ${project.states.length + 1}`,
-      entryDelayMs: 0,
-      exitDelayMs: 0,
       interactions: [],
       root: current.isBase ? {} : { ...current.root },
       layers: clonedLayers,
@@ -468,21 +520,18 @@ export default function Playground() {
     setProject(prev => ({ ...prev, motionEngine: engine }));
   }
 
-  function handleRenameState(stateId: string, name: string) {
-    setProject(prev => ({
-      ...prev,
-      states: prev.states.map(s => (s.id === stateId && !s.isBase ? { ...s, name } : s)),
-    }));
-  }
-
-  function handleUpdateStateTiming(
-    stateId: string,
-    patch: { entryDelayMs?: number; exitDelayMs?: number },
-  ) {
-    setProject(prev => ({
-      ...prev,
-      states: prev.states.map(s => (s.id === stateId ? { ...s, ...patch } : s)),
-    }));
+  function handleRenameState(stateId: string, rawName: string): StateNameValidation {
+    const check = validateStateName(project.states, stateId, rawName);
+    if (!check.ok) return check;
+    setProject(prev => {
+      const safe = validateStateName(prev.states, stateId, check.name);
+      if (!safe.ok) return prev;
+      return {
+        ...prev,
+        states: prev.states.map(s => (s.id === stateId ? { ...s, name: safe.name } : s)),
+      };
+    });
+    return check;
   }
 
   function handleUpdateStateInteractions(stateId: string, interactions: StateInteraction[]) {
@@ -732,24 +781,32 @@ export default function Playground() {
           </div>
 
           <div className="workbar-actions">
-            <div className="mode-switch" role="group" aria-label="Editor mode">
-              <button
-                type="button"
-                aria-pressed={!preview}
-                onClick={() => setMode(false)}
-              >
-                <EditorGlyph name="design" size={16} />
-                <span>Design</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={preview}
-                onClick={() => setMode(true)}
-              >
-                <EditorGlyph name="play" size={16} />
-                <span>Preview</span>
-              </button>
-            </div>
+            <AnimatedSegmentedControl<'design' | 'preview'>
+              ariaLabel="Editor mode"
+              className="mode-switch"
+              value={preview ? 'preview' : 'design'}
+              onChange={mode => setMode(mode === 'preview')}
+              options={[
+                {
+                  value: 'design',
+                  label: (
+                    <>
+                      <EditorGlyph name="design" size={16} />
+                      <span>Design</span>
+                    </>
+                  ),
+                },
+                {
+                  value: 'preview',
+                  label: (
+                    <>
+                      <EditorGlyph name="play" size={16} />
+                      <span>Preview</span>
+                    </>
+                  ),
+                },
+              ]}
+            />
 
             <button
               type="button"
@@ -798,6 +855,7 @@ export default function Playground() {
               setInspectorTab('prototype');
             }}
             onAddState={handleAddState}
+            onRenameState={handleRenameState}
             onDeleteState={handleDeleteState}
             onMoveRoot={moveRoot}
             onTransformLayer={transformLayer}
@@ -826,10 +884,33 @@ export default function Playground() {
             }
             onTogglePreserveSvgColors={handleTogglePreserveSvgColors}
             onRenameState={handleRenameState}
-            onUpdateStateTiming={handleUpdateStateTiming}
             onUpdateStateInteractions={handleUpdateStateInteractions}
           />
         </div>
+
+        {handoffNotice && (
+          <div className="template-handoff-toast" role="status">
+            <span>{handoffNotice}</span>
+            <button
+              type="button"
+              className="tool-chip"
+              onClick={() => {
+                flushPendingSave();
+                setSavedModalOpen(true);
+              }}
+            >
+              Saved ({savedEntries.length})
+            </button>
+            <button
+              type="button"
+              className="layer-mini-btn"
+              aria-label="Dismiss template notice"
+              onClick={() => setHandoffNotice(null)}
+            >
+              <EditorGlyph name="close" size={14} />
+            </button>
+          </div>
+        )}
       </section>
 
       <ShapeModal

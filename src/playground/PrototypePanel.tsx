@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { TechStackLogo } from '../components/TechStackLogo';
+import { AnimationEngineSelector } from '../components/AnimationEngineSelector';
 import { CurveEditor } from './CurveEditor';
 import { EditorGlyph } from './EditorIcons';
 import {
@@ -25,6 +25,7 @@ import {
   type InteractionTrigger,
   type MotionEngine,
   type StateInteraction,
+  type StateNameValidation,
   type TransitionAnimation,
   type TransitionConfig,
   type TransitionDirection,
@@ -146,20 +147,25 @@ export function PrototypePanel({
   motionEngine,
   onChangeMotionEngine,
   onRenameState,
-  onUpdateStateTiming,
   onUpdateStateInteractions,
 }: {
   states: ComponentState[];
   stateIndex: number;
   motionEngine: MotionEngine;
   onChangeMotionEngine: (engine: MotionEngine) => void;
-  onRenameState: (stateId: string, name: string) => void;
-  onUpdateStateTiming: (stateId: string, patch: { entryDelayMs?: number; exitDelayMs?: number }) => void;
+  onRenameState: (stateId: string, name: string) => StateNameValidation;
   onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[]) => void;
 }) {
   const currentState = states[stateIndex] ?? states[0];
   const interactions = currentState.interactions ?? [];
   const [openId, setOpenId] = useState<string | null>(() => interactions[0]?.id ?? null);
+  const [nameDraft, setNameDraft] = useState(currentState.name);
+  const [nameError, setNameError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNameDraft(currentState.name);
+    setNameError(null);
+  }, [currentState.id, currentState.name]);
 
   useEffect(() => {
     const list = currentState.interactions ?? [];
@@ -215,25 +221,11 @@ export function PrototypePanel({
     <div className="inspector-body proto-inspector">
       <div className="prop-group">
         <h5>Animation Engine</h5>
-        <div className="segmented-pills engine-pills" role="group" aria-label="Physics animation library">
-          {(
-            [
-              ['framer-motion', 'Framer Motion'],
-              ['animejs', 'Anime.js'],
-              ['css', 'CSS'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={motionEngine === id}
-              onClick={() => onChangeMotionEngine(id)}
-            >
-              <TechStackLogo id={id} size={14} inverted={motionEngine === id} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
+        <AnimationEngineSelector
+          value={motionEngine}
+          onChange={onChangeMotionEngine}
+          ariaLabel="Physics animation library"
+        />
         <p className="coord-hint">
           Drives live Preview, Standalone New Tab Preview, and generated React code.
         </p>
@@ -241,66 +233,65 @@ export function PrototypePanel({
 
       <div className="prop-group">
         <div className="prop-group-head">
-          <h5>State Settings &amp; Delays</h5>
+          <h5>State Settings</h5>
           <span className="state-pill">
-            {currentState.isBase ? 'Base · Default' : currentState.name}
+            {currentState.isBase ? `Base · ${currentState.name}` : currentState.name}
           </span>
         </div>
 
-        {!currentState.isBase && (
-          <label className="proto-row">
-            <span className="proto-row-label">Name</span>
-            <input
-              type="text"
-              aria-label="State name"
-              className="proto-text-input"
-              value={currentState.name}
-              onChange={e => onRenameState(currentState.id, e.target.value)}
-            />
-          </label>
+        <label className="proto-row">
+          <span className="proto-row-label">Name</span>
+          <input
+            type="text"
+            aria-label="State name"
+            aria-invalid={Boolean(nameError)}
+            className="proto-text-input"
+            value={nameDraft}
+            onChange={e => {
+              const next = e.target.value;
+              setNameDraft(next);
+              const res = onRenameState(currentState.id, next);
+              setNameError(res.ok ? null : res.message);
+            }}
+            onBlur={() => {
+              const res = onRenameState(currentState.id, nameDraft);
+              if (res.ok) {
+                setNameDraft(res.name);
+              } else {
+                setNameDraft(currentState.name);
+              }
+              setNameError(null);
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                const res = onRenameState(currentState.id, nameDraft);
+                if (res.ok) {
+                  setNameDraft(res.name);
+                  setNameError(null);
+                  (e.target as HTMLInputElement).blur();
+                } else {
+                  setNameError(res.message);
+                }
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setNameDraft(currentState.name);
+                setNameError(null);
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+          />
+        </label>
+        {nameError && (
+          <p className="proto-field-error" role="alert">
+            {nameError}
+          </p>
         )}
-
-        <div className="prop-grid-2">
-          <label className="num-field">
-            <span>Entry delay</span>
-            <div className="num-input-wrap">
-              <input
-                type="number"
-                aria-label="State entry delay ms"
-                min={0}
-                max={10000}
-                step={50}
-                value={currentState.entryDelayMs ?? 0}
-                onChange={e =>
-                  onUpdateStateTiming(currentState.id, {
-                    entryDelayMs: Math.max(0, Number(e.target.value) || 0),
-                  })
-                }
-              />
-              <span className="num-unit">ms</span>
-            </div>
-          </label>
-
-          <label className="num-field">
-            <span>Exit delay</span>
-            <div className="num-input-wrap">
-              <input
-                type="number"
-                aria-label="State exit delay ms"
-                min={0}
-                max={10000}
-                step={50}
-                value={currentState.exitDelayMs ?? 0}
-                onChange={e =>
-                  onUpdateStateTiming(currentState.id, {
-                    exitDelayMs: Math.max(0, Number(e.target.value) || 0),
-                  })
-                }
-              />
-              <span className="num-unit">ms</span>
-            </div>
-          </label>
-        </div>
+        {currentState.isBase && (
+          <p className="coord-hint">
+            Base baseline properties inherited by variant states unless overridden.
+          </p>
+        )}
       </div>
 
       <div className="prop-group">
@@ -359,15 +350,22 @@ export function PrototypePanel({
                           className="proto-select"
                           aria-label="Interaction trigger"
                           value={rule.trigger}
-                          onChange={e =>
+                          onChange={e => {
+                            const nextTrigger = e.target.value as InteractionTrigger;
+                            const carriedDelay =
+                              nextTrigger === 'after-delay'
+                                ? rule.delayMs ??
+                                  ((rule.transition.delayMs ?? 0) > 0 ? rule.transition.delayMs : 800)
+                                : rule.delayMs;
                             handlePatchInteraction(rule.id, {
-                              trigger: e.target.value as InteractionTrigger,
-                              delayMs:
-                                e.target.value === 'after-delay' && rule.delayMs === undefined
-                                  ? 800
-                                  : rule.delayMs,
-                            })
-                          }
+                              trigger: nextTrigger,
+                              delayMs: carriedDelay,
+                              transition:
+                                nextTrigger === 'after-delay'
+                                  ? { ...rule.transition, delayMs: 0 }
+                                  : rule.transition,
+                            });
+                          }}
                         >
                           {TRIGGER_OPTIONS.map(opt => (
                             <option key={opt.value} value={opt.value}>
@@ -588,12 +586,36 @@ export function PrototypePanel({
                                   <span className="num-unit">ms</span>
                                 </div>
                               </label>
-
-                              <CurveEditor
-                                transition={t}
-                                onChange={patch => handlePatchTransition(rule.id, patch)}
-                              />
                             </>
+                          )}
+
+                          {rule.trigger !== 'after-delay' && (
+                            <label className="proto-row">
+                              <span className="proto-row-label">Delay</span>
+                              <div className="num-input-wrap">
+                                <input
+                                  type="number"
+                                  aria-label="Transition delay ms"
+                                  min={0}
+                                  max={30000}
+                                  step={25}
+                                  value={t.delayMs ?? 0}
+                                  onChange={e =>
+                                    handlePatchTransition(rule.id, {
+                                      delayMs: Math.max(0, Number(e.target.value) || 0),
+                                    })
+                                  }
+                                />
+                                <span className="num-unit">ms</span>
+                              </div>
+                            </label>
+                          )}
+
+                          {t.animation !== 'instant' && (
+                            <CurveEditor
+                              transition={t}
+                              onChange={patch => handlePatchTransition(rule.id, patch)}
+                            />
                           )}
                         </>
                       )}

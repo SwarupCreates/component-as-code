@@ -451,40 +451,96 @@ try {
   await page.locator('.bezier-tuple-input').last().waitFor();
   await page.getByLabel('Transition easing').last().selectOption('custom-spring');
   await page.getByLabel('Spring stiffness').last().fill('240');
-  await page.getByLabel('State entry delay ms').fill('30');
+  await page.getByLabel('Transition delay ms').last().fill('30');
   await button('Preview').click();
   await page.keyboard.press('k');
   await editorCard.locator(':scope > [style*="rotate(-15deg)"]').waitFor({ state: 'attached' });
 
   await button('Design').click();
-  // Verify Batch 4 TechStackLogo integration in engine selector, ExportModal, and light/dark inversion.
-  assert.equal(await page.locator('.engine-pills [data-tech-id="framer-motion"] svg').count(), 1);
-  assert.equal(await page.locator('.engine-pills [data-tech-id="animejs"].is-fallback svg').count(), 1);
-  assert.equal(await page.locator('.engine-pills [data-tech-id="css"] svg').count(), 1);
-  assert.equal(await page.locator('[data-tech-id="angular"]').count(), 0);
+  // Verify Batch 5 Design icon update (stylus_fountain_pen), AnimationEngineSelector dropdown, TechStackLogo (including animeJsIcon.svg), and light/dark inversion.
+  const designGlyphCheck = await button('Design').evaluate(el => {
+    const svg = el.querySelector('svg');
+    return {
+      viewBox: svg?.getAttribute('viewBox'),
+      d: svg?.querySelector('path')?.getAttribute('d') ?? '',
+    };
+  });
+  assert.equal(designGlyphCheck.viewBox, '0 0 24 24');
+  assert.ok(designGlyphCheck.d.startsWith('M7.675 16L5.5 7'), 'Expected stylus_fountain_pen icon on Design toggle');
 
-  // Inverted Motion pill uses 'dark' (white) SVG in Light mode and 'light' (dark) SVG in Dark mode.
-  assert.equal(await page.locator('.nav-right .theme-switcher').count(), 0);
-  await page.getByRole('button', { name: 'Framer Motion' }).first().click();
+  const protoTrigger = page.getByRole('button', { name: 'Physics animation library', exact: true });
+  await protoTrigger.waitFor();
+  assert.equal(await page.locator('.engine-pills').count(), 0);
+  const protoLogoBox = await protoTrigger.locator('[data-tech-id]').boundingBox();
+  assert.ok(protoLogoBox && protoLogoBox.width >= 28 && protoLogoBox.width <= 32, `Expected 28-32px logo, got ${protoLogoBox?.width}`);
+
+  await protoTrigger.click();
+  const protoListbox = page.getByRole('listbox', { name: 'Physics animation library' });
+  await protoListbox.waitFor();
+  assert.deepEqual(
+    await protoListbox.locator('[data-engine-option]').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-engine-option'))),
+    ['framer-motion', 'animejs', 'css'],
+  );
+  for (const unsupported of ['GSAP', 'Lottie', 'Three.js', 'Angular']) {
+    assert.equal(await protoListbox.getByText(unsupported).count(), 0);
+  }
+  // Keyboard selection in AnimationEngineSelector switches to Anime.js, closes menu & restores focus.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await protoListbox.waitFor({ state: 'hidden' });
+  assert.match(await protoTrigger.textContent(), /Anime\.js/);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Physics animation library');
+
+  // Verify animeJsIcon.svg polarity across Light ('light': white circle + black 'a') & Dark ('dark': black circle + white 'a') with fixed #EB5049.
+  const animeLightColors = await protoTrigger.locator('[data-tech-id="animejs"]').evaluate(el => {
+    const circle = el.querySelector('circle');
+    const paths = [...el.querySelectorAll('path')];
+    return {
+      variant: el.getAttribute('data-tech-variant'),
+      circle: circle?.getAttribute('fill'),
+      letter: paths[0]?.getAttribute('fill'),
+      accent: paths[1]?.getAttribute('fill'),
+    };
+  });
+  assert.deepEqual(animeLightColors, { variant: 'light', circle: '#FFFFFF', letter: '#000000', accent: '#EB5049' });
+
   await button('Personalize theme').click();
   await button('Dark theme').click();
   await page.keyboard.press('Escape');
-  await button('Export code').click();
-  const dialog = page.getByRole('dialog');
-  assert.equal(await dialog.getByRole('group', { name: 'Export animation engine' }).locator('[data-tech-id="framer-motion"]').getAttribute('data-tech-variant'), 'light');
-  await page.keyboard.press('Escape');
+  const animeDarkColors = await protoTrigger.locator('[data-tech-id="animejs"]').evaluate(el => {
+    const circle = el.querySelector('circle');
+    const paths = [...el.querySelectorAll('path')];
+    return {
+      variant: el.getAttribute('data-tech-variant'),
+      circle: circle?.getAttribute('fill'),
+      letter: paths[0]?.getAttribute('fill'),
+      accent: paths[1]?.getAttribute('fill'),
+    };
+  });
+  assert.deepEqual(animeDarkColors, { variant: 'dark', circle: '#000000', letter: '#FFFFFF', accent: '#EB5049' });
+
   await button('Personalize theme').click();
   await button('Light theme').click();
   await page.keyboard.press('Escape');
-  await button('Anime.js').click();
+
   await button('Export code').click();
+  const dialog = page.getByRole('dialog');
   assert.equal(await dialog.locator('[data-tech-id="react"] svg').count(), 2);
   assert.equal(await dialog.locator('[data-tech-id="typescript"] svg').count(), 1);
-  assert.equal(await dialog.locator('[data-tech-id="animejs"].is-fallback svg').count(), 1);
-  assert.equal(await dialog.getByRole('group', { name: 'Export animation engine' }).locator('[data-tech-id="framer-motion"]').getAttribute('data-tech-variant'), 'light');
-  await button('Framer Motion').last().click();
-  assert.equal(await dialog.getByRole('group', { name: 'Export animation engine' }).locator('[data-tech-id="framer-motion"]').getAttribute('data-tech-variant'), 'dark');
-  await button('Anime.js').last().click();
+  assert.equal(await dialog.locator('[data-tech-id="animejs"] svg').count(), 1);
+  const exportTrigger = dialog.getByRole('button', { name: 'Export animation engine', exact: true });
+  await exportTrigger.waitFor();
+  const exportLogoBox = await exportTrigger.locator('[data-tech-id]').boundingBox();
+  assert.ok(exportLogoBox && exportLogoBox.width >= 28 && exportLogoBox.width <= 32, `Expected 28-32px compact logo, got ${exportLogoBox?.width}`);
+
+  // Rapid dropdown toggle & Escape while ExportModal stays open.
+  await exportTrigger.click();
+  const exportListbox = dialog.getByRole('listbox', { name: 'Export animation engine' });
+  await exportListbox.waitFor();
+  await page.keyboard.press('Escape');
+  await exportListbox.waitFor({ state: 'hidden' });
+  await dialog.waitFor();
+
   const animeCode = await dialog.locator('.export-code-box code').textContent();
   assert.ok(animeCode.includes("from 'animejs'"), 'Expected Anime.js import when engine=animejs');
   const animeTab = await openPreview();
@@ -504,10 +560,12 @@ try {
   });
   await animeTab.close();
 
-  await dialog.getByRole('button', { name: 'CSS', exact: true }).click();
+  await exportTrigger.click();
+  await exportListbox.locator('[data-engine-option="css"]').click();
   const cssCode = await dialog.locator('.export-code-box code').textContent();
   assert.ok(!cssCode.includes('framer-motion') && !cssCode.includes('animejs'), 'Expected zero-dep CSS export');
   await page.keyboard.press('Escape');
+  assert.match(await protoTrigger.textContent(), /^CSS/);
 
   // Verify Batch 3: continuous hamburger X animation, rapid toggle, mobile nav harmony, sticky header & reduced motion.
   await page.setViewportSize({ width: 375, height: 667 });
@@ -842,7 +900,7 @@ try {
   // Re-open, switch to All, insert Five-point star.
   await sButton('Add shape').click();
   await shapeDialog.waitFor();
-  await shapeDialog.getByRole('button', { name: 'All' }).click();
+  await shapeDialog.getByRole('button', { name: 'All', exact: true }).click();
   await shapeDialog.getByRole('button', { name: 'Select shape Five-point star' }).click();
   await sPage.locator('.artboard svg.shape-vector-surface path').waitFor();
   assert.equal(await sPage.locator('.layer-item').count(), 1);
@@ -904,6 +962,622 @@ try {
 
   await sCtx.close();
   console.log('Passed: Phase 2 Batch 1 Shape Selection Modal, expanded shapes, Inspector, Preview, reload & TSX export.');
+
+  // Verify Phase 2 Batch 2: Simplified Prototype delay UI, independent forward/reverse delays, cancellation, preemption, Standalone Preview parity & legacy migration.
+  const b2Ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await b2Ctx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  const b2Page = await b2Ctx.newPage();
+  const b2Button = name => b2Page.getByRole('button', { name, exact: true });
+  const b2TabRole = name => b2Page.getByRole('tab', { name, exact: true });
+  await b2Page.goto(origin + '/#playground');
+  await b2Page.locator('.artboard').waitFor();
+
+  // No deprecated state-level entry/exit delay fields in Prototype inspector.
+  await b2TabRole('Prototype').click();
+  assert.equal(await b2Page.getByLabel('State entry delay ms').count(), 0);
+  assert.equal(await b2Page.getByLabel('State exit delay ms').count(), 0);
+  await b2TabRole('Design').click();
+
+  // Insert Circle, create Hover state (25deg) and Selected state (-22deg).
+  await b2Button('Add shape').click();
+  await b2Page.getByRole('button', { name: 'Select shape Circle' }).click();
+  await b2Page.locator('.state-add-btn').click();
+  await b2TabRole('Prototype').click();
+  await b2Page.getByLabel('State name').fill('Hover');
+  await b2TabRole('Design').click();
+  await b2Page.locator('.layer-panel .root-row').click();
+  await b2Page.getByLabel('Rotation', { exact: true }).fill('25');
+
+  await b2Button('Default').click();
+  await b2Button('Add state').click();
+  await b2TabRole('Prototype').click();
+  await b2Page.getByLabel('State name').fill('Selected');
+  await b2TabRole('Design').click();
+  await b2Page.locator('.layer-panel .root-row').click();
+  await b2Page.getByLabel('Rotation', { exact: true }).fill('-22');
+
+  // Configure Default -> Hover (While hovering, 140ms delay) and Default -> Selected (On click, 0ms delay).
+  await b2Button('Default').click();
+  await b2TabRole('Prototype').click();
+  await b2Button('Add interaction').click();
+  const hoverCard = b2Page.locator('.interaction-card.is-open');
+  await hoverCard.getByLabel('Interaction trigger').selectOption('while-hovering');
+  await hoverCard.getByLabel('Destination state').selectOption({ label: 'Hover' });
+  await hoverCard.getByLabel('Transition easing').selectOption('ease-out');
+  await hoverCard.getByLabel('Transition duration ms').fill('50');
+  await hoverCard.getByLabel('Transition delay ms').fill('140');
+
+  // Assert logical field order inside interaction card & single Delay field per interaction.
+  const fieldLabels = await hoverCard
+    .locator('.proto-row-label')
+    .evaluateAll(nodes => nodes.map(n => n.textContent.trim()));
+  assert.deepEqual(fieldLabels, ['Trigger', 'Action', 'Destination', 'Animation', 'Easing', 'Duration', 'Delay']);
+
+  // Verify Instant animation retains Delay while hiding Easing & Duration, and After delay hides Transition delay.
+  await b2Button('Add interaction').click();
+  const tempCard = b2Page.locator('.interaction-card.is-open');
+  await tempCard.getByLabel('Transition animation').selectOption('instant');
+  assert.equal(await tempCard.getByLabel('Transition easing').count(), 0);
+  assert.equal(await tempCard.getByLabel('Transition duration ms').count(), 0);
+  assert.equal(await tempCard.getByLabel('Transition delay ms').count(), 1);
+  await tempCard.getByLabel('Interaction trigger').selectOption('after-delay');
+  assert.equal(await tempCard.getByLabel('Trigger delay ms').count(), 1);
+  assert.equal(await tempCard.getByLabel('Transition delay ms').count(), 0);
+  // Turn that extra rule into On click -> Selected (0ms delay) for rapid trigger preemption check.
+  await tempCard.getByLabel('Interaction trigger').selectOption('on-click');
+  await tempCard.getByLabel('Destination state').selectOption({ label: 'Selected' });
+  await tempCard.getByLabel('Transition animation').selectOption('smart-animate');
+  await tempCard.getByLabel('Transition easing').selectOption('ease-out');
+  await tempCard.getByLabel('Transition duration ms').fill('50');
+  await tempCard.getByLabel('Transition delay ms').fill('0');
+
+  // Configure Hover -> Default (Mouse leave, 240ms delay) independently.
+  await b2Button('Hover').click();
+  await b2Button('Add interaction').click();
+  const leaveCard = b2Page.locator('.interaction-card.is-open');
+  await leaveCard.getByLabel('Interaction trigger').selectOption('mouse-leave');
+  await leaveCard.getByLabel('Destination state').selectOption({ label: 'Default' });
+  await leaveCard.getByLabel('Transition easing').selectOption('ease-out');
+  await leaveCard.getByLabel('Transition duration ms').fill('50');
+  await leaveCard.getByLabel('Transition delay ms').fill('240');
+
+  const getDeg = async target => {
+    const tf = await target.evaluate(el => {
+      const root = el.querySelector('.composition-root') ?? el.firstElementChild;
+      return getComputedStyle(root).transform;
+    });
+    const m = tf.match(/^matrix\(([^)]+)\)$/);
+    if (!m) return 0;
+    const [a, b] = m[1].split(',').map(Number);
+    return Math.round((Math.atan2(b, a) * 180) / Math.PI);
+  };
+
+  // Preview runtime timing, cancellation & re-entry tests.
+  await b2Button('Default').click();
+  await b2Button('Preview').click();
+  const previewBtn = b2Button('Interact with component preview');
+  await b2Page.mouse.move(4, 4);
+  await previewBtn.locator(':scope > [style*="rotate(0deg)"]').waitFor({ state: 'attached' });
+
+  // 1) Leaving before 140ms entry completes cancels obsolete hover transition cleanly.
+  const box = await previewBtn.boundingBox();
+  await b2Page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await b2Page.waitForTimeout(45);
+  assert.ok(Math.abs(await getDeg(previewBtn)) <= 2, 'Should still be in Default before 140ms hover delay');
+  await b2Page.mouse.move(4, 4);
+  await b2Page.waitForTimeout(210);
+  assert.ok(Math.abs(await getDeg(previewBtn)) <= 2, 'Cancelled while-hovering must never flash Hover after leaving early');
+
+  // 2) Full forward 140ms delay enters Hover; premature re-entry cancels 240ms reverse leave; full leave returns after 240ms.
+  await b2Page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await b2Page.waitForTimeout(45);
+  assert.ok(Math.abs(await getDeg(previewBtn)) <= 2, 'Should wait for 140ms hover delay before switching');
+  await previewBtn.locator(':scope > [style*="rotate(25deg)"]').waitFor({ state: 'attached', timeout: 1000 });
+  await b2Page.waitForTimeout(90);
+  assert.ok(Math.abs((await getDeg(previewBtn)) - 25) <= 2, 'Expected Hover rotation 25deg');
+
+  await b2Page.mouse.move(4, 4);
+  await b2Page.waitForTimeout(70);
+  assert.ok(Math.abs((await getDeg(previewBtn)) - 25) <= 2, 'Should stay in Hover while 240ms leave delay is pending');
+  // Re-entering before 240ms cancels pending leave delay!
+  await b2Page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await b2Page.waitForTimeout(260);
+  assert.ok(Math.abs((await getDeg(previewBtn)) - 25) <= 2, 'Re-entry should cancel pending 240ms leave transition');
+
+  // Full leave waits > 240ms before reverting to Default.
+  await b2Page.mouse.move(4, 4);
+  await b2Page.waitForTimeout(70);
+  assert.ok(Math.abs((await getDeg(previewBtn)) - 25) <= 2, 'Should stay in Hover during initial 240ms exit delay');
+  await previewBtn.locator(':scope > [style*="rotate(0deg)"]').waitFor({ state: 'attached', timeout: 1000 });
+
+  // 3) Rapid trigger preemption: click during pending 140ms hover commits Selected immediately and supersedes hover.
+  await b2Page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await b2Page.waitForTimeout(35);
+  await b2Page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await previewBtn.locator(':scope > [style*="rotate(-22deg)"]').waitFor({ state: 'attached', timeout: 1000 });
+  await b2Page.waitForTimeout(210);
+  const afterPreempt = await b2Page.evaluate(() =>
+    document.querySelector('.preview-hit .composition-root')?.getAttribute('style') ?? '',
+  );
+  assert.ok(afterPreempt.includes('rotate(-22deg)'), `Click must preempt pending hover; got ${afterPreempt}`);
+
+  // 4) Standalone Preview tab parity for independent 140ms forward / 240ms reverse delays.
+  await b2Button('Export code').click();
+  const b2TabPromise = b2Ctx.waitForEvent('page');
+  await b2Button('Preview in New Tab').click();
+  const b2Tab = await b2TabPromise;
+  await b2Tab.waitForLoadState();
+  const b2StandaloneBtn = b2Tab.getByRole('button', { name: 'Untitled' });
+  await b2StandaloneBtn.waitFor();
+  const sBox = await b2StandaloneBtn.boundingBox();
+  await b2Tab.mouse.move(4, 4);
+  await b2Tab.waitForTimeout(40);
+  await b2Tab.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2);
+  await b2Tab.waitForTimeout(45);
+  assert.ok(Math.abs(await getDeg(b2StandaloneBtn)) <= 2, 'Standalone should respect 140ms hover delay');
+  await b2Tab.mouse.move(4, 4);
+  await b2Tab.waitForTimeout(200);
+  assert.ok(Math.abs(await getDeg(b2StandaloneBtn)) <= 2, 'Standalone should cancel pending hover on early leave');
+  await b2Tab.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2);
+  await b2StandaloneBtn.locator(':scope > [style*="rotate(25deg)"]').waitFor({ state: 'attached', timeout: 1000 });
+  await b2Tab.waitForTimeout(90);
+  await b2Tab.mouse.move(4, 4);
+  await b2Tab.waitForTimeout(70);
+  assert.ok(Math.abs((await getDeg(b2StandaloneBtn)) - 25) <= 2, 'Standalone should wait 240ms before mouse-leave revert');
+  await b2StandaloneBtn.locator(':scope > [style*="rotate(0deg)"]').waitFor({ state: 'attached', timeout: 1000 });
+  await b2Tab.close();
+  await b2Page.keyboard.press('Escape');
+
+  // 5) Legacy localStorage migration across reload preserves entry/exit semantics into interaction delays.
+  await b2Page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await b2Page.evaluate(() => {
+    const legacyId = 'comp-legacy-mig';
+    const entry = {
+      id: legacyId,
+      updatedAt: Date.now(),
+      stateIndex: 0,
+      project: {
+        fileName: 'LegacyMigrated',
+        motionEngine: 'framer-motion',
+        layers: [],
+        states: [
+          {
+            id: 'state-default',
+            name: 'Default',
+            isBase: true,
+            entryDelayMs: 40,
+            exitDelayMs: 60,
+            interactions: [
+              {
+                id: 'legacy-hover',
+                trigger: 'while-hovering',
+                action: 'change-to',
+                destinationStateId: 'state-hover',
+                transition: { animation: 'smart-animate', easing: 'quick', durationMs: 250 },
+              },
+            ],
+            root: { x: 0, y: 0, rotation: 0, scale: 1 },
+            layers: {},
+          },
+          {
+            id: 'state-hover',
+            name: 'Hover',
+            entryDelayMs: 110,
+            exitDelayMs: 130,
+            interactions: [],
+            root: { rotation: 18 },
+            layers: {},
+          },
+        ],
+      },
+    };
+    window.localStorage.setItem('cac.saved-components.v1', JSON.stringify([entry]));
+    window.localStorage.setItem('cac.active-component-id.v1', legacyId);
+  });
+  await b2Page.reload();
+  await b2Page.locator('.artboard').waitFor();
+  await b2TabRole('Prototype').click();
+  assert.equal(await b2Page.getByLabel('Transition delay ms').first().inputValue(), '110');
+  await b2Button('Hover').click();
+  assert.equal(await b2Page.getByLabel('Transition delay ms').first().inputValue(), '170');
+  // Persist migrated schema cleanly and verify reload retains clean migrated rules without legacy keys.
+  await b2Page.getByLabel('Transition delay ms').first().fill('175');
+  await b2Page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  const migratedStorage = await b2Page.evaluate(() => window.localStorage.getItem('cac.saved-components.v1'));
+  assert.ok(!migratedStorage.includes('entryDelayMs') && !migratedStorage.includes('exitDelayMs'), 'Migrated storage should strip legacy delay fields');
+
+  await b2Ctx.close();
+  console.log('Passed: Phase 2 Batch 2 Prototype delay UI, forward/reverse delays, cancellation, preemption, Standalone Preview & legacy migration.');
+
+  // Verify Phase 2 Batch 3 (Revised) + Cloud Stack: Dual-origin Component Library & direct Playground handoff.
+  const libCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  await libCtx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  const libPage = await libCtx.newPage();
+  const libButton = name => libPage.getByRole('button', { name, exact: true });
+  const libErrors = [];
+  libPage.on('pageerror', err => libErrors.push(err.message));
+
+  await libPage.goto(origin + '/#library');
+  await libPage.locator('.lib-card').nth(1).waitFor();
+  assert.equal(await libPage.locator('.study-card').count(), 0);
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
+  assert.equal(await libPage.getByText('Daybreak switch').count(), 0);
+  assert.equal(
+    await libPage.locator('.lib-card button[aria-label*="Copy"], .lib-card button[aria-label*="Download"]').count(),
+    0,
+  );
+
+  const cloudCard = libPage.locator('.lib-card').filter({ hasText: 'Cloud Stack' });
+  const tiltCard = libPage.locator('.lib-card').filter({ hasText: 'Tilt Card' });
+  await cloudCard.locator('.lib-card-cap').waitFor();
+  assert.equal(await tiltCard.locator('.lib-card-cap').count(), 0);
+
+  // Interact with both cards directly inside Library previews.
+  const cloudPreviewBtn = cloudCard.getByRole('button', { name: 'Cloud provider cards: Google Cloud, AWS and Azure' });
+  await cloudPreviewBtn.waitFor();
+  assert.equal(await cloudPreviewBtn.getAttribute('aria-pressed'), 'false');
+  await cloudPreviewBtn.click();
+  assert.equal(await cloudPreviewBtn.getAttribute('aria-pressed'), 'true');
+  await cloudPreviewBtn.press('Escape');
+  assert.equal(await cloudPreviewBtn.getAttribute('aria-pressed'), 'false');
+
+  const cardHit = tiltCard.locator('.lib-playground-hit').first();
+  await cardHit.waitFor();
+  assert.equal(await cardHit.getAttribute('aria-pressed'), 'false');
+  await cardHit.click();
+  assert.equal(await cardHit.getAttribute('aria-pressed'), 'true');
+  await cardHit.click();
+
+  // Origin, category & search filters + recovery.
+  const originGroup = libPage.getByRole('group', { name: 'Component origin' });
+  await originGroup.getByRole('button', { name: 'Handcrafted' }).click();
+  assert.equal(await libPage.locator('.lib-card').count(), 1);
+  await originGroup.getByRole('button', { name: 'Playground' }).click();
+  assert.equal(await libPage.locator('.lib-card').count(), 1);
+  await originGroup.locator('button').first().click();
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
+
+  await libPage.getByRole('group', { name: 'Component category' }).getByRole('button', { name: 'Toggles' }).click();
+  assert.equal(await libPage.locator('.lib-card').count(), 0);
+  await libPage.getByRole('button', { name: 'Clear filters' }).click();
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
+
+  await libPage.getByLabel('Search components').fill('gradients');
+  assert.equal(await libPage.locator('.lib-card').count(), 1);
+  await libPage.getByLabel('Search components').fill('tilt');
+  assert.equal(await libPage.locator('.lib-card').count(), 1);
+  await libPage.getByLabel('Search components').fill('nonexistent-xyz');
+  assert.equal(await libPage.locator('.lib-card').count(), 0);
+  await libPage.getByRole('button', { name: 'Clear filters' }).click();
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
+
+  // Verify CAC Personalize (all 6 built-in themes + Custom seed + Dark mode) keeps #131317 and #eeede7 stages isolated.
+  await libButton('Personalize theme').click();
+  for (const paletteName of ['Autumn', 'Winter', 'Spring', 'Summer', 'Blossom', 'Midnight']) {
+    await libButton(paletteName).click();
+    const cloudBg = await cloudCard.locator('.lib-preview-stage').evaluate(el => getComputedStyle(el).backgroundColor);
+    const tiltBg = await tiltCard.locator('.lib-preview-stage').evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(cloudBg, 'rgb(19, 19, 23)', `Expected isolated #131317 dark stage under ${paletteName}`);
+    assert.equal(tiltBg, 'rgb(238, 237, 231)', `Expected isolated #eeede7 light stage under ${paletteName}`);
+  }
+  await libButton('Create custom theme').click();
+  await libPage.getByLabel('Theme name').fill('Library Indigo');
+  await libPage.getByLabel('Primary seed hex value').fill('#4338ca');
+  await libPage.getByLabel('Primary seed hex value').press('Enter');
+  await libPage.waitForFunction(() => document.documentElement.dataset.palette === 'custom-draft');
+  await libButton('Apply').click();
+  await libPage.waitForFunction(() => document.documentElement.dataset.palette.startsWith('custom:'));
+  assert.equal(
+    await cloudCard.locator('.lib-preview-stage').evaluate(el => getComputedStyle(el).backgroundColor),
+    'rgb(19, 19, 23)',
+  );
+  assert.equal(
+    await tiltCard.locator('.lib-preview-stage').evaluate(el => getComputedStyle(el).backgroundColor),
+    'rgb(238, 237, 231)',
+  );
+  await libButton('Dark theme').click();
+  assert.equal(
+    await cloudCard.locator('.lib-preview-stage').evaluate(el => getComputedStyle(el).backgroundColor),
+    'rgb(19, 19, 23)',
+  );
+  assert.equal(
+    await tiltCard.locator('.lib-preview-stage').evaluate(el => getComputedStyle(el).backgroundColor),
+    'rgb(238, 237, 231)',
+  );
+  await libButton('Light theme').click();
+  await libButton('Personalize theme').click();
+  await libPage.locator('.personalize-panel').waitFor({ state: 'detached' });
+
+  // Mobile 375x667 responsive check on Library grid before navigating into Playground.
+  await libPage.setViewportSize({ width: 375, height: 667 });
+  const mobileLibOverflow = await libPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(mobileLibOverflow <= 0, `Mobile Library overflow: ${mobileLibOverflow}px`);
+  await libPage.setViewportSize({ width: 1280, height: 900 });
+
+  // Direct "Inspect & code" on Cloud Stack opens directly in #playground with zero intermediate modal.
+  await cloudCard.getByRole('button', { name: /Inspect & code/i }).click();
+  assert.equal(await libPage.getByRole('dialog').count(), 0);
+  await libPage.waitForFunction(() => location.hash === '#playground');
+  await libPage.locator('.artboard').waitFor();
+  await libPage.locator('.template-handoff-toast[role="status"]').waitFor();
+  assert.match(await libPage.locator('.template-handoff-toast').textContent(), /CloudStack/);
+  await libPage.getByRole('button', { name: 'Dismiss template notice' }).click();
+  await libPage.locator('.template-handoff-toast').waitFor({ state: 'detached' });
+
+  assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /CloudStack/);
+  const layerNames = await libPage.locator('.layer-item .layer-name').allTextContents();
+  assert.deepEqual(layerNames, ['Azure Card', 'Azure Icon', 'AWS Card', 'AWS Icon', 'GCP Card', 'GCP Icon']);
+  const stateNames = await libPage.locator('.state-option').allTextContents();
+  assert.deepEqual(stateNames, ['Collapsed', 'Expanded']);
+
+  await libPage.getByRole('tab', { name: 'Prototype' }).click();
+  await libPage.locator('.interaction-summary-btn').first().click();
+  assert.equal(await libPage.getByLabel('Spring stiffness', { exact: true }).first().inputValue(), '400');
+  assert.equal(await libPage.getByLabel('Spring damping', { exact: true }).first().inputValue(), '35');
+
+  // Test interactive Playground Preview & Export workflow for CloudStack.
+  await libButton('Preview').click();
+  const cloudPgPreview = libButton('Interact with component preview');
+  await cloudPgPreview.waitFor();
+  assert.equal(await cloudPgPreview.locator('linearGradient').count(), 2);
+  await libPage.mouse.move(4, 4);
+  assert.equal(await libButton('Collapsed').getAttribute('aria-pressed'), 'true');
+  await cloudPgPreview.hover();
+  await libPage.waitForFunction(() => document.querySelector('.canvas-label')?.textContent?.includes('Expanded'));
+  assert.equal(await libButton('Expanded').getAttribute('aria-pressed'), 'true');
+  await libPage.mouse.move(4, 4);
+  await libPage.waitForFunction(() => document.querySelector('.canvas-label')?.textContent?.includes('Collapsed'));
+  assert.equal(await libButton('Collapsed').getAttribute('aria-pressed'), 'true');
+
+  await libButton('Export code').click();
+  const pgExportDialog = libPage.getByRole('dialog');
+  await pgExportDialog.waitFor();
+  const cloudTsx = await pgExportDialog.locator('.export-code-box code').textContent();
+  assert.ok(cloudTsx.includes('useId()') && cloudTsx.includes('<linearGradient') && cloudTsx.includes('motion.span'));
+  const cloudTsxDl = libPage.waitForEvent('download');
+  await libButton('Download .tsx').click();
+  assert.equal((await cloudTsxDl).suggestedFilename(), 'CloudStack.tsx');
+  const cloudZipDl = libPage.waitForEvent('download');
+  await libButton('Download ZIP').click();
+  assert.equal((await cloudZipDl).suggestedFilename(), 'CloudStack-starter.zip');
+  const cloudEngineBtn = pgExportDialog.getByRole('button', { name: 'Export animation engine', exact: true });
+  await cloudEngineBtn.click();
+  await pgExportDialog.getByRole('listbox', { name: 'Export animation engine' }).locator('[data-engine-option="animejs"]').click();
+  assert.ok((await pgExportDialog.locator('.export-code-box code').textContent()).includes("from 'animejs'"));
+  await cloudEngineBtn.click();
+  await pgExportDialog.getByRole('listbox', { name: 'Export animation engine' }).locator('[data-engine-option="framer-motion"]').click();
+  await libPage.keyboard.press('Escape');
+
+  // Persist CloudStack edits cleanly & confirm reload restores CloudStack in Playground.
+  await libButton('Design').click();
+  await libPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await libPage.reload();
+  await libPage.locator('.artboard').waitFor();
+  assert.equal(await libPage.locator('.layer-item').count(), 6);
+  assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /CloudStack/);
+
+  // Rename copy to MyCloud and move a layer; verify Library Cloud Stack remains isolated and Tilt Card adds cleanly to Saved Components.
+  await libPage.getByRole('button', { name: /File name:/ }).click();
+  await libPage.getByLabel('Component file name').fill('MyCloud');
+  await libPage.getByLabel('Component file name').press('Enter');
+  await libPage.locator('.layer-item').first().locator('.layer-row').click();
+  await libPage.getByLabel('Y', { exact: true }).fill('24');
+  await libPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+
+  await libPage.locator('nav a[href="#library"]').click();
+  await cloudCard.waitFor();
+  assert.equal(await libPage.getByText('MyCloud').count(), 0);
+  await cloudPreviewBtn.click();
+  assert.equal(await cloudPreviewBtn.getAttribute('aria-pressed'), 'true');
+  await cloudPreviewBtn.press('Escape');
+
+  await tiltCard.getByRole('button', { name: /Inspect & code/i }).click();
+  await libPage.waitForFunction(() => location.hash === '#playground');
+  await libPage.locator('.artboard').waitFor();
+  assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /TiltCard/);
+  assert.deepEqual(await libPage.locator('.state-option').allTextContents(), ['Default', 'Hover', 'Selected']);
+  await libPage.getByRole('button', { name: /^Saved components \(2\)/ }).click();
+  const multiSaved = libPage.getByRole('dialog');
+  await multiSaved.getByRole('button', { name: 'Open MyCloud' }).waitFor();
+  await multiSaved.getByRole('button', { name: 'Open TiltCard' }).waitFor();
+  await libPage.keyboard.press('Escape');
+  assert.deepEqual(libErrors, [], `Unexpected page errors during Library-to-Playground flow: ${JSON.stringify(libErrors)}`);
+  await libCtx.close();
+
+  // Verify blocked-storage confirmation guard prevents silent loss of un-persisted edits.
+  const guardCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await guardCtx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  const guardPage = await guardCtx.newPage();
+  await guardPage.goto(origin + '/#playground');
+  await guardPage.locator('.empty-board-hint').waitFor();
+  await guardPage.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('Blocked storage', 'QuotaExceededError'); };
+  });
+  await guardPage.getByRole('button', { name: 'Add shape', exact: true }).click();
+  await guardPage.getByRole('button', { name: 'Select shape Rounded square' }).click();
+  await guardPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'error');
+  await guardPage.locator('nav a[href="#library"]').click();
+  await guardPage.locator('.lib-card').first().waitFor();
+  await guardPage.locator('.lib-card').first().getByRole('button', { name: /Inspect & code/i }).click();
+  const confirmDlg = guardPage.locator('.confirm-template-dialog');
+  await confirmDlg.waitFor();
+  assert.match(await confirmDlg.textContent(), /Replace un-persisted edits\?/);
+  await confirmDlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDlg.waitFor({ state: 'hidden' });
+  assert.equal(await guardPage.evaluate(() => location.hash), '#library');
+
+  await guardPage.locator('.lib-card').first().getByRole('button', { name: /Inspect & code/i }).click();
+  await confirmDlg.waitFor();
+  await confirmDlg.getByRole('button', { name: 'Open template', exact: true }).click();
+  await guardPage.waitForFunction(() => location.hash === '#playground');
+  await guardPage.locator('.artboard').waitFor();
+  assert.match(await guardPage.getByRole('button', { name: /File name:/ }).textContent(), /CloudStack/);
+  assert.equal(await guardPage.locator('.layer-item').count(), 6);
+  await guardCtx.close();
+
+  // Verify Phase 2 Batch 5: Sliding segmented pills, rapid retargeting, layoutId isolation, reduced motion, state renaming (double-click, F2, pencil, contextmenu), duplicate/empty guards & persistence.
+  const b5Ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await b5Ctx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  const b5Page = await b5Ctx.newPage();
+  const b5Errors = [];
+  b5Page.on('pageerror', err => b5Errors.push(err.message));
+
+  await b5Page.goto(origin + '/#library');
+  await b5Page.locator('.lib-card').first().waitFor();
+
+  // Sliding pill physics on Component origin control & isolation against simultaneous Appearance control in Personalize.
+  await b5Page.getByRole('button', { name: 'Personalize theme', exact: true }).click();
+  await b5Page.locator('.appearance-segmented .segmented-active-pill').waitFor();
+  const originSamplesPromise = b5Page.evaluate(async () => {
+    const group = document.querySelector('[aria-label="Component origin"]');
+    const samples = [];
+    const start = performance.now();
+    while (performance.now() - start < 320) {
+      const pill = group?.querySelector('.segmented-active-pill');
+      if (pill) {
+        const r = pill.getBoundingClientRect();
+        samples.push({ left: Math.round(r.left * 10) / 10, width: Math.round(r.width * 10) / 10 });
+      }
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    return samples;
+  });
+  await b5Page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Handcrafted', exact: true }).click();
+  const originSamples = await originSamplesPromise;
+  const minLeft = Math.min(...originSamples.map(s => s.left));
+  const maxLeft = Math.max(...originSamples.map(s => s.left));
+  assert.ok(
+    originSamples.some(s => s.left > minLeft + 2 && s.left < maxLeft - 2),
+    `Expected continuous intermediate sliding positions on AnimatedSegmentedControl: ${JSON.stringify(originSamples.slice(0, 10))}`,
+  );
+  // Simultaneous control keeps its own indicator inside Personalize container without cross-group jumping.
+  const appearanceBox = await b5Page.locator('.appearance-segmented').boundingBox();
+  const appearancePillBox = await b5Page.locator('.appearance-segmented .segmented-active-pill').boundingBox();
+  assert.ok(
+    appearancePillBox.x >= appearanceBox.x - 1 &&
+      appearancePillBox.x + appearancePillBox.width <= appearanceBox.x + appearanceBox.width + 1,
+  );
+  // Rapid selection preemption cleanly settles on final click.
+  const handBtn = b5Page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Handcrafted', exact: true });
+  const pgBtn = b5Page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Playground', exact: true });
+  const allOrigBtn = b5Page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'All origins', exact: true });
+  await pgBtn.click();
+  await handBtn.click();
+  await allOrigBtn.click();
+  await b5Page.waitForTimeout(220);
+  assert.equal(await allOrigBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(await b5Page.locator('[aria-label="Component origin"] .segmented-active-pill').count(), 1);
+  await b5Page.keyboard.press('Escape');
+
+  // Reduced motion jumps synchronously without intermediate pill frames.
+  await b5Page.emulateMedia({ reducedMotion: 'reduce' });
+  await handBtn.click();
+  assert.equal(await handBtn.getAttribute('aria-pressed'), 'true');
+  await allOrigBtn.click();
+  await b5Page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // Open Tilt Card into Playground and verify comprehensive State Variant Renaming across all triggers + persistence + exports.
+  await b5Page.locator('.lib-card').filter({ hasText: 'Tilt Card' }).getByRole('button', { name: /Inspect & code/i }).click();
+  await b5Page.waitForFunction(() => location.hash === '#playground');
+  await b5Page.locator('.artboard').waitFor();
+
+  // Check initial dock height alignment before & during inline rename.
+  const beforeRenameHeight = await b5Page.locator('.state-option').first().evaluate(el => el.getBoundingClientRect().height);
+
+  // 1) Rename base state (Default -> 'Resting') via double-click + Enter.
+  await b5Page.locator('.state-option').first().dblclick();
+  const stateInput = b5Page.locator('.state-rename-input');
+  await stateInput.waitFor();
+  assert.equal(
+    await b5Page.locator('.state-option.is-editing').evaluate((el, h) => Math.abs(el.getBoundingClientRect().height - h) <= 3, beforeRenameHeight),
+    true,
+  );
+  await stateInput.fill('  Resting  ');
+  await stateInput.press('Enter');
+  await stateInput.waitFor({ state: 'detached' });
+  assert.equal(await b5Page.locator('.canvas-label').textContent(), 'Resting');
+  assert.equal(await b5Page.locator('.inspector-tab-head .state-pill').textContent(), 'Base · Resting');
+
+  // 2) Focus second state card ('Hover') -> F2 opens inline editor -> Escape cancels without changing name.
+  const hoverStateBtn = b5Page.getByRole('button', { name: 'Hover', exact: true });
+  await hoverStateBtn.focus();
+  await b5Page.keyboard.press('F2');
+  await stateInput.waitFor();
+  await stateInput.fill('AbortedHover');
+  await stateInput.press('Escape');
+  await stateInput.waitFor({ state: 'detached' });
+  await b5Page.getByRole('button', { name: 'Hover', exact: true }).waitFor();
+
+  // 3) Rename 'Hover' -> 'Raised Hover' via discoverable pencil button + click outside (blur) commit.
+  await b5Page.getByRole('button', { name: 'Rename Hover state', exact: true }).click();
+  await stateInput.waitFor();
+  await stateInput.fill('  Raised Hover  ');
+  await b5Page.locator('.artboard').click({ position: { x: 20, y: 20 } });
+  await stateInput.waitFor({ state: 'detached' });
+  await b5Page.getByRole('button', { name: 'Raised Hover', exact: true }).waitFor();
+
+  // 4) Context menu rename on 'Selected' -> empty & duplicate validation stay open on Enter, then valid commit succeeds.
+  await b5Page.getByRole('button', { name: 'Selected', exact: true }).click({ button: 'right' });
+  await b5Page.getByRole('menuitem', { name: /Rename/ }).click();
+  await stateInput.waitFor();
+  await stateInput.fill('   ');
+  await stateInput.press('Enter');
+  await b5Page.locator('.state-rename-error[role="alert"]').waitFor();
+  await stateInput.fill('resting');
+  await stateInput.press('Enter');
+  assert.match(await b5Page.locator('.state-rename-error[role="alert"]').textContent(), /already exists/);
+  await stateInput.fill('Picked "One"!');
+  await stateInput.press('Enter');
+  await stateInput.waitFor({ state: 'detached' });
+  await b5Page.getByRole('button', { name: 'Picked "One"!', exact: true }).waitFor();
+
+  // Verify Prototype panel reflects Base state rename + destination selector updates without breaking interaction links.
+  await b5Page.getByRole('button', { name: 'Resting', exact: true }).click();
+  await b5Page.getByRole('tab', { name: 'Prototype' }).click();
+  assert.equal(await b5Page.locator('.proto-inspector .state-pill').textContent(), 'Base · Resting');
+  assert.equal(await b5Page.getByLabel('State name', { exact: true }).inputValue(), 'Resting');
+  await b5Page.getByRole('button', { name: 'Raised Hover', exact: true }).click();
+  assert.match(await b5Page.locator('.interaction-summary-btn').first().textContent(), /Picked "One"!/);
+
+  // Switch engine via AnimationEngineSelector and check reload persistence of renamed states & engine.
+  await b5Page.getByRole('button', { name: 'Physics animation library', exact: true }).click();
+  await b5Page.getByRole('listbox', { name: 'Physics animation library' }).locator('[data-engine-option="animejs"]').click();
+  await b5Page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await b5Page.reload();
+  await b5Page.locator('.artboard').waitFor();
+  assert.deepEqual(await b5Page.locator('.state-option').allTextContents(), ['Resting', 'Raised Hover', 'Picked "One"!']);
+
+  // Verify Live Preview still executes hover/click transitions across renamed states seamlessly.
+  await b5Page.getByRole('button', { name: 'Preview', exact: true }).click();
+  const b5Hit = b5Page.getByRole('button', { name: 'Interact with component preview', exact: true });
+  await b5Hit.waitFor();
+  await b5Page.mouse.move(4, 4);
+  await b5Hit.hover();
+  await b5Page.waitForFunction(() => document.querySelector('.canvas-label')?.textContent?.includes('Raised Hover'));
+  await b5Hit.click();
+  await b5Page.waitForFunction(() => document.querySelector('.canvas-label')?.textContent?.includes('Picked "One"!'));
+
+  // Verify Export TSX keeps sanitized metadata & 375px mobile Export Modal / Engine dropdown zero horizontal overflow.
+  await b5Page.setViewportSize({ width: 375, height: 667 });
+  await b5Page.getByRole('button', { name: 'Export code', exact: true }).click();
+  const b5Export = b5Page.getByRole('dialog');
+  await b5Export.waitFor();
+  const exportedSrc = await b5Export.locator('.export-code-box code').textContent();
+  assert.ok(
+    exportedSrc.includes(JSON.stringify('Resting')) &&
+      exportedSrc.includes(JSON.stringify('Raised Hover')) &&
+      exportedSrc.includes(JSON.stringify('Picked "One"!')),
+  );
+  await b5Export.getByRole('button', { name: 'Export animation engine', exact: true }).click();
+  await b5Export.getByRole('listbox', { name: 'Export animation engine' }).waitFor();
+  const mobileB5Overflow = await b5Page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(mobileB5Overflow <= 0, `Mobile Batch 5 overflow with open engine dropdown: ${mobileB5Overflow}px`);
+  await b5Page.keyboard.press('Escape');
+  await b5Page.keyboard.press('Escape');
+  assert.deepEqual(b5Errors, [], `Unexpected page errors in Batch 5 E2E: ${JSON.stringify(b5Errors)}`);
+  await b5Ctx.close();
+
+  console.log('Passed: Revised Component Library, Batch 5 AnimationEngineSelector, AnimatedSegmentedControl, animeJsIcon.svg, stylus_fountain_pen & State Variant Renaming.');
 } finally {
   await browser?.close();
   await site.close();

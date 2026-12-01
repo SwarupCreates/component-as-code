@@ -16,6 +16,7 @@ import type { PersonalizationController } from '../theme';
 import { EditorGlyph, type EditorGlyphName } from '../playground/EditorIcons';
 import { Icon } from '../ui';
 import { ColorSpectrumPicker } from './ColorSpectrumPicker';
+import { AnimatedSegmentedControl } from './AnimatedSegmentedControl';
 
 type PanelView = 'browse' | 'custom-editor';
 type SeedSlot = 'primary' | 'secondary' | 'tertiary';
@@ -327,25 +328,24 @@ export function PersonalizeLauncher({
                   <div className="personalize-body">
                     <div className="personalize-block">
                       <span className="personalize-label">Appearance</span>
-                      <div
+                      <AnimatedSegmentedControl<'light' | 'dark' | 'system'>
+                        ariaLabel="Appearance mode"
+                        tone="primary-container"
                         className="appearance-segmented"
-                        role="group"
-                        aria-label="Appearance mode"
-                      >
-                        {APPEARANCE_OPTIONS.map(opt => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className="appearance-btn"
-                            aria-label={opt.ariaLabel}
-                            aria-pressed={preferences.appearance === opt.id}
-                            onClick={() => setAppearance(opt.id)}
-                          >
-                            <EditorGlyph name={opt.glyph} size={16} />
-                            <span>{opt.label}</span>
-                          </button>
-                        ))}
-                      </div>
+                        value={preferences.appearance}
+                        onChange={setAppearance}
+                        options={APPEARANCE_OPTIONS.map(opt => ({
+                          value: opt.id,
+                          className: 'appearance-btn',
+                          ariaLabel: opt.ariaLabel,
+                          label: (
+                            <>
+                              <EditorGlyph name={opt.glyph} size={16} />
+                              <span>{opt.label}</span>
+                            </>
+                          ),
+                        }))}
+                      />
                     </div>
 
                     <div className="personalize-block">

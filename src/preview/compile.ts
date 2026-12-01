@@ -19,7 +19,7 @@ export function compilePreviewModule({ code, componentName }: PreviewSource): st
     'export function loadComponent(require) {',
     '  const exports = {};',
     transformed.code,
-    '  return exports[' + JSON.stringify(componentName) + '];',
+    '  return exports[' + JSON.stringify(componentName) + '] ?? exports.default;',
     '}',
   ].join('\n');
 }

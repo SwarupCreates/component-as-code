@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { EditorGlyph } from './EditorIcons';
 import {
   fetchMaterialSymbolSvg,
@@ -199,22 +200,24 @@ export function IconsModal({
           </label>
 
           <div className="icons-modal-filters">
-            <div className="segmented-pills icons-family-group" role="group" aria-label="Symbol family">
-              {STYLES.map(option => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className="icons-family-btn"
-                  aria-label={`${option.label} family`}
-                  aria-pressed={style === option.id}
-                  title={option.description}
-                  onClick={() => setStyle(option.id)}
-                >
-                  <FamilySpecimen family={option.id} />
-                  <span>{option.label}</span>
-                </button>
-              ))}
-            </div>
+            <AnimatedSegmentedControl<SymbolStyle>
+              ariaLabel="Symbol family"
+              className="icons-family-group"
+              value={style}
+              onChange={setStyle}
+              options={STYLES.map(option => ({
+                value: option.id,
+                className: 'icons-family-btn',
+                ariaLabel: `${option.label} family`,
+                title: option.description,
+                label: (
+                  <>
+                    <FamilySpecimen family={option.id} />
+                    <span>{option.label}</span>
+                  </>
+                ),
+              }))}
+            />
             <label className="icons-fill-field">
               <span className="visually-hidden">Fill style</span>
               <select
