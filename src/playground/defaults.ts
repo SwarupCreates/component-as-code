@@ -1,3 +1,4 @@
+import { createDefaultTransition } from './motionMath';
 import type { ComponentProject, LayerProps, SvgGraphic } from './types';
 
 export const BUILTIN_ICONS: Record<string, SvgGraphic> = {
@@ -85,6 +86,27 @@ export function createIconDefaults(): LayerProps {
 export function createInitialProject(): ComponentProject {
   return {
     fileName: 'Untitled',
+    motionEngine: 'framer-motion',
+    layers: [],
+    states: [
+      {
+        id: 'state-default',
+        name: 'Default',
+        isBase: true,
+        entryDelayMs: 0,
+        exitDelayMs: 0,
+        interactions: [],
+        root: { x: 0, y: 0, rotation: 0, scale: 1 },
+        layers: {},
+      },
+    ],
+  };
+}
+
+export function createTiltCardFixture(): ComponentProject {
+  return {
+    fileName: 'Untitled',
+    motionEngine: 'framer-motion',
     layers: [
       {
         id: 'layer-card',
@@ -105,6 +127,24 @@ export function createInitialProject(): ComponentProject {
         id: 'state-default',
         name: 'Default',
         isBase: true,
+        entryDelayMs: 0,
+        exitDelayMs: 0,
+        interactions: [
+          {
+            id: 'int-default-hover',
+            trigger: 'while-hovering',
+            action: 'change-to',
+            destinationStateId: 'state-hover',
+            transition: createDefaultTransition({ easing: 'quick' }),
+          },
+          {
+            id: 'int-default-click',
+            trigger: 'on-click',
+            action: 'change-to',
+            destinationStateId: 'state-selected',
+            transition: createDefaultTransition({ easing: 'quick' }),
+          },
+        ],
         root: { x: 0, y: 0, rotation: 0, scale: 1 },
         layers: {
           'layer-card': createShapeDefaults(),
@@ -114,12 +154,34 @@ export function createInitialProject(): ComponentProject {
       {
         id: 'state-hover',
         name: 'Hover',
+        entryDelayMs: 0,
+        exitDelayMs: 0,
+        interactions: [
+          {
+            id: 'int-hover-click',
+            trigger: 'on-click',
+            action: 'change-to',
+            destinationStateId: 'state-selected',
+            transition: createDefaultTransition({ easing: 'quick' }),
+          },
+        ],
         root: { rotation: 30, scale: 1.05 },
         layers: {},
       },
       {
         id: 'state-selected',
         name: 'Selected',
+        entryDelayMs: 0,
+        exitDelayMs: 0,
+        interactions: [
+          {
+            id: 'int-selected-click',
+            trigger: 'on-click',
+            action: 'change-to',
+            destinationStateId: 'state-default',
+            transition: createDefaultTransition({ easing: 'quick' }),
+          },
+        ],
         root: { rotation: 0, scale: 1 },
         layers: {
           'layer-card': { fill: '#abcfab' },

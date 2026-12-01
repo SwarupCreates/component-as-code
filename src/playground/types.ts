@@ -6,6 +6,7 @@ export type SvgNode = {
   tag: string;
   attrs: Record<string, string>;
   children: SvgNode[];
+  text?: string;
 };
 
 export type SvgGraphic = {
@@ -18,6 +19,7 @@ export type SvgGraphic = {
   preserveColors?: boolean;
   rawWidth?: number;
   rawHeight?: number;
+  preserveAspectRatio?: string;
 };
 
 export type LayerProps = {
@@ -50,16 +52,101 @@ export type LayerBase = {
   graphic?: SvgGraphic;
 };
 
+export type MotionEngine = 'framer-motion' | 'animejs' | 'css';
+
+export type InteractionTrigger =
+  | 'none'
+  | 'on-click'
+  | 'on-drag'
+  | 'while-hovering'
+  | 'while-pressing'
+  | 'key-gamepad'
+  | 'mouse-enter'
+  | 'mouse-leave'
+  | 'mouse-down'
+  | 'mouse-up'
+  | 'after-delay';
+
+export type DragAxis = 'any' | 'horizontal' | 'vertical';
+
+export type InteractionAction =
+  | 'none'
+  | 'change-to'
+  | 'back'
+  | 'play-pause'
+  | 'open-link';
+
+export type TransitionAnimation =
+  | 'instant'
+  | 'dissolve'
+  | 'smart-animate'
+  | 'move-in'
+  | 'move-out'
+  | 'push'
+  | 'slide-in'
+  | 'slide-out';
+
+export type TransitionDirection = 'left' | 'right' | 'top' | 'bottom';
+
+export type EasingPreset =
+  | 'linear'
+  | 'ease-in'
+  | 'ease-out'
+  | 'ease-in-and-out'
+  | 'ease-in-back'
+  | 'ease-out-back'
+  | 'ease-in-and-out-back'
+  | 'custom-bezier'
+  | 'gentle'
+  | 'quick'
+  | 'bouncy'
+  | 'slow'
+  | 'custom-spring';
+
+export type BezierTuple = [number, number, number, number];
+
+export type SpringConfig = {
+  stiffness: number;
+  damping: number;
+  mass: number;
+};
+
+export type TransitionConfig = {
+  animation: TransitionAnimation;
+  direction?: TransitionDirection;
+  easing: EasingPreset;
+  bezier?: BezierTuple;
+  spring?: SpringConfig;
+  durationMs: number;
+};
+
+export type StateInteraction = {
+  id: string;
+  trigger: InteractionTrigger;
+  delayMs?: number;
+  dragAxis?: DragAxis;
+  key?: string;
+  gamepadButton?: number;
+  action: InteractionAction;
+  destinationStateId?: string;
+  url?: string;
+  transition: TransitionConfig;
+};
+
 export type ComponentState = {
   id: string;
   name: string;
   isBase?: boolean;
+  entryDelayMs?: number;
+  exitDelayMs?: number;
+  interactions?: StateInteraction[];
   root: Partial<RootProps>;
   layers: Record<string, Partial<LayerProps>>;
 };
 
 export type ComponentProject = {
   fileName: string;
+  motionEngine?: MotionEngine;
   layers: LayerBase[];
   states: ComponentState[];
 };

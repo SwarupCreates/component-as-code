@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { EditorGlyph } from './EditorIcons';
+import { transitionSummary } from './motionMath';
+import { PrototypePanel } from './PrototypePanel';
+import { resolveStateInteractions } from './useStateMachine';
 import {
   clamp,
   isLayerOverridden,
@@ -10,17 +13,26 @@ import {
   type ComponentState,
   type LayerBase,
   type LayerProps,
+  type MotionEngine,
   type RootProps,
   type Selection,
+  type StateInteraction,
 } from './types';
+
+export type InspectorTab = 'design' | 'prototype';
 
 type PropertiesPanelProps = {
   preview: boolean;
+  inspectorTab: InspectorTab;
+  onChangeInspectorTab: (tab: InspectorTab) => void;
+  motionEngine: MotionEngine;
+  onChangeMotionEngine: (engine: MotionEngine) => void;
   states: ComponentState[];
   stateIndex: number;
   layers: LayerBase[];
   selection: Selection;
-  liveStateName: string;
+  liveState: ComponentState;
+  pausedInPreview: boolean;
   onUpdateRoot: <K extends keyof RootProps>(prop: K, value: RootProps[K]) => void;
   onResetRoot: <K extends keyof RootProps>(prop: K) => void;
   onUpdateLayer: <K extends keyof LayerProps>(
@@ -32,6 +44,9 @@ type PropertiesPanelProps = {
   onMoveOrder: (layerId: string, direction: -1 | 1) => void;
   onOpenIconsForLayer: (layerId: string) => void;
   onTogglePreserveSvgColors: (layerId: string) => void;
+  onRenameState: (stateId: string, name: string) => void;
+  onUpdateStateTiming: (stateId: string, patch: { entryDelayMs?: number; exitDelayMs?: number }) => void;
+  onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[]) => void;
 };
 
 function OverrideTag({
@@ -277,11 +292,16 @@ function ColorOpacityField({
 
 export function PropertiesPanel({
   preview,
+  inspectorTab,
+  onChangeInspectorTab,
+  motionEngine,
+  onChangeMotionEngine,
   states,
   stateIndex,
   layers,
   selection,
-  liveStateName,
+  liveState,
+  pausedInPreview,
   onUpdateRoot,
   onResetRoot,
   onUpdateLayer,
@@ -289,24 +309,106 @@ export function PropertiesPanel({
   onMoveOrder,
   onOpenIconsForLayer,
   onTogglePreserveSvgColors,
+  onRenameState,
+  onUpdateStateTiming,
+  onUpdateStateInteractions,
 }: PropertiesPanelProps) {
   const currentState = states[stateIndex] ?? states[0];
 
   if (preview) {
+    const activeRules = resolveStateInteractions(liveState, states).filter(r => r.trigger !== 'none');
     return (
       <aside className="inspector" aria-label="Properties">
         <div className="panel-head">
-          <h3>Interaction</h3>
+          <h3>Interaction Preview</h3>
+          <span className="state-pill">{liveState.name}</span>
         </div>
         <div className="inspector-body">
-          <h4>{liveStateName}</h4>
+          <div className="inspector-title-row">
+            <h4>{liveState.name}</h4>
+            <span className="layer-badge">
+              {motionEngine === 'framer-motion'
+                ? 'Framer Motion'
+                : motionEngine === 'animejs'
+                  ? 'Anime.js'
+                  : 'CSS'}
+            </span>
+          </div>
+          {pausedInPreview && (
+            <p className="coord-hint">Playback paused via Play / Pause trigger.</p>
+          )}
+          <div className="prop-group">
+            <h5>Active Triggers from {liveState.name}</h5>
+            {activeRules.length === 0 ? (
+              <p className="coord-hint">
+                No outgoing triggers from {liveState.name}. Switch to Design → Prototype to connect interactions.
+              </p>
+            ) : (
+              <ul className="preview-rules-list">
+                {activeRules.map(rule => (
+                  <li key={rule.id} className="preview-rule-chip">
+                    {transitionSummary(rule, states)}
+                    {rule.trigger === 'after-delay' ? ` (${rule.delayMs ?? 800}ms)` : ''}
+                    {rule.trigger === 'key-gamepad' && rule.key ? ` [${rule.key}]` : ''}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {((liveState.entryDelayMs ?? 0) > 0 || (liveState.exitDelayMs ?? 0) > 0) && (
+            <p className="coord-hint">
+              Entry delay: {liveState.entryDelayMs ?? 0}ms · Exit delay: {liveState.exitDelayMs ?? 0}ms
+            </p>
+          )}
           <p className="inspector-note">
-            Hover or focus the component to preview the Hover state. Click or tap to toggle Selected.
-          </p>
-          <p className="inspector-note">
-            Switch back to <strong>Design</strong> mode to move layers in Cartesian space, edit strokes, corner radii, opacities, or pick Google Material Symbols.
+            Switch to <strong>Design</strong> → <strong>Prototype</strong> to edit triggers, entry/exit delays, curves, and spring physics.
           </p>
         </div>
+      </aside>
+    );
+  }
+
+  const inspectorHead = (
+    <div className="panel-head inspector-tab-head">
+      <div className="segmented-pills" role="tablist" aria-label="Inspector mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inspectorTab === 'design'}
+          aria-pressed={inspectorTab === 'design'}
+          onClick={() => onChangeInspectorTab('design')}
+        >
+          Design
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inspectorTab === 'prototype'}
+          aria-pressed={inspectorTab === 'prototype'}
+          onClick={() => onChangeInspectorTab('prototype')}
+        >
+          Prototype
+        </button>
+      </div>
+      <span className="state-pill">
+        {currentState.isBase ? 'Base · Default' : currentState.name}
+      </span>
+    </div>
+  );
+
+  if (inspectorTab === 'prototype') {
+    return (
+      <aside className="inspector" aria-label="Properties">
+        {inspectorHead}
+        <PrototypePanel
+          states={states}
+          stateIndex={stateIndex}
+          motionEngine={motionEngine}
+          onChangeMotionEngine={onChangeMotionEngine}
+          onRenameState={onRenameState}
+          onUpdateStateTiming={onUpdateStateTiming}
+          onUpdateStateInteractions={onUpdateStateInteractions}
+        />
       </aside>
     );
   }
@@ -315,12 +417,7 @@ export function PropertiesPanel({
     const root = resolveRootProps(states, stateIndex);
     return (
       <aside className="inspector" aria-label="Properties">
-        <div className="panel-head">
-          <h3>Properties</h3>
-          <span className="state-pill">
-            {currentState.isBase ? 'Base · Default' : currentState.name}
-          </span>
-        </div>
+        {inspectorHead}
 
         <div className="inspector-body">
           <div className="inspector-title-row">
@@ -397,9 +494,7 @@ export function PropertiesPanel({
   if (!layer) {
     return (
       <aside className="inspector" aria-label="Properties">
-        <div className="panel-head">
-          <h3>Properties</h3>
-        </div>
+        {inspectorHead}
         <p className="inspector-note">Select a layer or Component root to inspect properties.</p>
       </aside>
     );
@@ -411,12 +506,7 @@ export function PropertiesPanel({
 
   return (
     <aside className="inspector" aria-label="Properties">
-      <div className="panel-head">
-        <h3>Properties</h3>
-        <span className="state-pill">
-          {currentState.isBase ? 'Base · Default' : currentState.name}
-        </span>
-      </div>
+      {inspectorHead}
 
       <div className="inspector-body">
         <div className="inspector-title-row">

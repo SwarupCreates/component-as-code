@@ -1,8 +1,8 @@
 # Component as Code
 
-Component as Code is a free, React-first editor in the design stage. The goal is to let a designer combine shapes and SVGs, define how a component responds to interactions, and take the resulting animation into a React project.
+Component as Code is a free, React-first visual editor. Combine shapes, Material icons and uploaded SVGs, design the component's states, and export the interaction into a React project.
 
-Imagine a card with a custom icon. On hover the whole card tilts. On click it settles back and turns green. The editor should let the designer author those three appearances, tune the transitions by feel, and export the component they just previewed.
+The Playground opens with a card that tilts on hover and turns green on selection. Use **Export code** to copy or download the component, download a runnable starter ZIP, or open the generated component in its own browser tab. TSX is the default and JSX is also available.
 
 The first review build has four destinations: a library of six interactive studies, a playground for Sam's tilt card, a GitHub contribution guide, and a support page. The interface uses React, TypeScript (TSX), and Vite. The component artwork is rendered in the browser.
 
@@ -16,6 +16,22 @@ npm run dev
 ```
 
 Open [Component as Code on localhost](http://127.0.0.1:4317/). Use `npm run build` for strict type checking and a production build. The support page accepts an optional HTTPS donation address through `VITE_SUPPORT_URL` in `.env.local`. Restart Vite after changing it.
+
+## Check exports
+
+Run `npm run check:exports` for the generator, SVG IDs and ZIP contents. For the browser acceptance checks, install WebKit once with `npx playwright-core install webkit`, then run `npm run build` and `npm run check:browser`. The browser check serves the built site on a temporary loopback port.
+
+## Host the standalone preview
+
+Vite supplies the required response headers in development and with `npm run preview`. On a static host, serve `dist/export-preview.html` at `/export-preview.html` with these HTTP headers on that file alone.
+
+```http
+Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'none'; form-action 'none'; base-uri 'none'
+Referrer-Policy: no-referrer
+X-Content-Type-Options: nosniff
+```
+
+Keep the page's embedded content policy and bundled script together. The browser verifies the script hash. The preview requires an opaque origin and a one-time connection to the editor. Reloading the tab clears that connection. Open **Preview in New Tab** again to see the latest edit. A host that cannot set response headers can still serve the editor, file downloads and ZIPs.
 
 | To find | Read |
 | --- | --- |

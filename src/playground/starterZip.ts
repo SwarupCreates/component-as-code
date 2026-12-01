@@ -1,0 +1,103 @@
+import type { generateComponentCode } from './codegen';
+import { createZipArchive } from './zip';
+
+export function createStarterZip(
+  exported: ReturnType<typeof generateComponentCode>,
+  format: 'tsx' | 'jsx',
+): Uint8Array<ArrayBuffer> {
+  const isTs = format === 'tsx';
+  const compName = exported.componentName;
+  const ext = format;
+  const needsMotion = /['"]motion\/react['"]|['"]framer-motion['"]/.test(exported.code);
+  const needsAnime = /['"]animejs['"]/.test(exported.code);
+  const pkgJson = JSON.stringify(
+    {
+      name: compName.toLowerCase(),
+      private: true,
+      version: '0.1.0',
+      type: 'module',
+      scripts: {
+        dev: 'vite',
+        build: isTs ? 'tsc --noEmit && vite build' : 'vite build',
+        preview: 'vite preview',
+      },
+      dependencies: {
+        react: '^19.0.0',
+        'react-dom': '^19.0.0',
+        ...(needsMotion ? { motion: '^12.43.0' } : {}),
+        ...(needsAnime ? { animejs: '^4.5.0' } : {}),
+      },
+      devDependencies: isTs
+        ? {
+            '@types/react': '^19.0.0',
+            '@types/react-dom': '^19.0.0',
+            typescript: '^5.7.0',
+            vite: '^6.0.0',
+          }
+        : {
+            vite: '^6.0.0',
+          },
+    },
+    null,
+    2,
+  );
+
+  const mainCode = [
+    "import { StrictMode } from 'react';",
+    "import { createRoot } from 'react-dom/client';",
+    `import { ${compName} as ExportedComponent } from './components/${compName}';`,
+    '',
+    `createRoot(document.getElementById('root')${isTs ? '!' : ''}).render(`,
+    '  <StrictMode>',
+    "    <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#eeede7' }}>",
+    '      <ExportedComponent />',
+    '    </main>',
+    '  </StrictMode>,',
+    ');',
+    '',
+  ].join('\n');
+
+  const indexHtml =
+    `<!doctype html>\n<html lang="en">\n  <head>\n` +
+    `    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n` +
+    `    <title>${compName}</title>\n  </head>\n  <body>\n` +
+    `    <div id="root"></div>\n    <script type="module" src="/src/main.${ext}"></script>\n  </body>\n</html>\n`;
+
+  const readme =
+    `# ${compName}\n\nGenerated with Component as Code.\n\n` +
+    `\`\`\`sh\nnpm install\nnpm run dev\n\`\`\`\n`;
+
+  const entries = [
+    { name: 'package.json', content: pkgJson },
+    { name: 'index.html', content: indexHtml },
+    { name: 'README.md', content: readme },
+    { name: isTs ? 'vite.config.ts' : 'vite.config.mjs', content: "export default { esbuild: { jsx: 'automatic' } };\n" },
+    { name: `src/main.${ext}`, content: mainCode },
+    { name: `src/components/${exported.fileName}`, content: exported.code },
+  ];
+
+  if (isTs) {
+    entries.push({
+      name: 'tsconfig.json',
+      content: JSON.stringify(
+        {
+          compilerOptions: {
+            target: 'ES2022',
+            lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+            module: 'ESNext',
+            moduleResolution: 'Bundler',
+            jsx: 'react-jsx',
+            strict: true,
+            noEmit: true,
+            skipLibCheck: true,
+          },
+          include: ['src'],
+        },
+        null,
+        2,
+      ),
+    });
+  }
+
+  return createZipArchive(entries);
+}

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { LazyMotion, MotionConfig, domMax, m } from 'motion/react';
+import { layoutSpring, useLayoutMotion } from './motion';
 import { Brand, Icon, ThemeSwitcher } from './ui';
 import { useThemePreference } from './theme';
 import Library from './Library';
@@ -25,6 +27,7 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const { preference, resolved, setPreference } = useThemePreference();
+  const animateLayout = useLayoutMotion();
 
   useEffect(() => {
     const change = () => {
@@ -40,10 +43,10 @@ function App() {
   const isPlayground = route === 'playground';
   return <div className={'app-shell' + (isPlayground ? ' is-playground' : '')}>
     <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.querySelector('main')?.focus(); }}>Skip to content</a>
-    <header className="topbar" onKeyDown={e => { if (e.key === 'Escape' && menuOpen) { setMenuOpen(false); menuButton.current?.focus(); } }}>
-      <div className="nav-shell">
-        <Brand />
-        <div className="nav-right">
+    <m.header className="topbar" layout={animateLayout} layoutDependency={isPlayground} onKeyDown={e => { if (e.key === 'Escape' && menuOpen) { setMenuOpen(false); menuButton.current?.focus(); } }}>
+      <m.div className="nav-shell" layout={animateLayout} layoutDependency={isPlayground}>
+        <m.div layout={animateLayout && 'position'} layoutDependency={isPlayground} className="nav-brand"><Brand /></m.div>
+        <m.div className="nav-right" layout={animateLayout && 'position'} layoutDependency={isPlayground}>
           <nav id="navigation" aria-label="Main" className={menuOpen ? 'open' : ''}>
             {Object.entries(pages).map(([key, { title, icon }]) => <a key={key} className={'nav-link nav-' + key}
               href={'#' + key} aria-current={route === key ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
@@ -51,12 +54,16 @@ function App() {
           </nav>
           <ThemeSwitcher preference={preference} resolved={resolved} onChange={setPreference} />
           <button ref={menuButton} className="mobile-menu icon-button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-controls="navigation" onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? 'close' : 'menu'} /></button>
-        </div>
-      </div>
-    </header>
+        </m.div>
+      </m.div>
+    </m.header>
     <Page />
     {!isPlayground && <footer><span>Component as Code</span><a href="#contribute">Contribute <Icon name="arrow_outward" /></a></footer>}
   </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <LazyMotion features={domMax} strict>
+    <MotionConfig reducedMotion="user" transition={layoutSpring}><App /></MotionConfig>
+  </LazyMotion>,
+);

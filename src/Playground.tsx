@@ -1,18 +1,31 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CanvasStage } from './playground/CanvasStage';
 import { createIconDefaults, createInitialProject } from './playground/defaults';
 import { EditorGlyph } from './playground/EditorIcons';
 import { ExportModal } from './playground/ExportModal';
 import { IconsModal } from './playground/IconsModal';
 import { LayerPanel } from './playground/LayerPanel';
-import { PropertiesPanel } from './playground/PropertiesPanel';
+import { PropertiesPanel, type InspectorTab } from './playground/PropertiesPanel';
+import { SavedComponentsModal } from './playground/SavedComponentsModal';
+import {
+  createComponentId,
+  deleteSavedComponentEntry,
+  duplicateSavedComponentEntry,
+  loadInitialWorkspace,
+  persistActiveComponent,
+  setActiveComponentId,
+  type SavedComponentEntry,
+} from './playground/storage';
 import { SvgImportModal } from './playground/SvgImportModal';
+import { useStateInteractionMachine } from './playground/useStateMachine';
 import {
   type ComponentProject,
   type LayerBase,
   type LayerProps,
+  type MotionEngine,
   type RootProps,
   type Selection,
+  type StateInteraction,
   type SvgGraphic,
 } from './playground/types';
 
@@ -22,19 +35,26 @@ function formatSymbolLabel(name: string): string {
 }
 
 export default function Playground() {
-  const [project, setProject] = useState<ComponentProject>(createInitialProject);
-  const [stateIndex, setStateIndex] = useState(0);
-  const [selection, setSelection] = useState<Selection>({ type: 'layer', id: 'layer-card' });
+  const [initialWorkspace] = useState(loadInitialWorkspace);
+  const [activeId, setActiveId] = useState(initialWorkspace.activeId);
+  const [savedEntries, setSavedEntries] = useState<SavedComponentEntry[]>(initialWorkspace.saved);
+  const [project, setProject] = useState<ComponentProject>(initialWorkspace.project);
+  const [stateIndex, setStateIndex] = useState(initialWorkspace.stateIndex);
+  const [selection, setSelection] = useState<Selection>(() =>
+    initialWorkspace.project.layers[0]
+      ? { type: 'layer', id: initialWorkspace.project.layers[0].id }
+      : { type: 'root' },
+  );
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('design');
   const [preview, setPreview] = useState(false);
-  const [over, setOver] = useState(false);
-  const [selectedInPreview, setSelectedInPreview] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState('Untitled');
+  const [titleDraft, setTitleDraft] = useState(initialWorkspace.project.fileName);
   const [iconsModal, setIconsModal] = useState<
     { open: false } | { open: true; mode: 'add' } | { open: true; mode: 'replace'; layerId: string }
   >({ open: false });
   const [svgModalOpen, setSvgModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [savedModalOpen, setSavedModalOpen] = useState(false);
 
   const idCounter = useRef(1);
   function nextId(prefix: string): string {
@@ -42,15 +62,16 @@ export default function Playground() {
     return `${prefix}-${Date.now().toString(36)}-${idCounter.current}`;
   }
 
-  const hoverIndex = project.states.findIndex(s => s.name.toLowerCase() === 'hover');
-  const selectedIndex = project.states.findIndex(s => s.name.toLowerCase() === 'selected');
-  const previewStateIndex =
-    selectedInPreview && selectedIndex !== -1
-      ? selectedIndex
-      : over && hoverIndex !== -1
-        ? hoverIndex
-        : 0;
-  const liveState = project.states[previewStateIndex] ?? project.states[0];
+  useEffect(() => {
+    setSavedEntries(persistActiveComponent(activeId, project, stateIndex));
+  }, [activeId, project, stateIndex]);
+
+  const motionEngine: MotionEngine = project.motionEngine ?? 'framer-motion';
+  const machine = useStateInteractionMachine(project.states, {
+    enabled: preview && !iconsModal.open && !svgModalOpen && !exportModalOpen && !savedModalOpen,
+  });
+  const previewStateIndex = machine.resolvedStateIndex;
+  const liveState = machine.resolvedState;
 
   function commitFileName() {
     const trimmed = titleDraft.trim();
@@ -227,7 +248,16 @@ export default function Playground() {
       visible: true,
       graphic,
     };
-    const defaults = createIconDefaults();
+    const parts = graphic.viewBox.trim().split(/[\s,]+/).map(Number);
+    const vbW = parts[2] > 0 ? parts[2] : graphic.rawWidth ?? 68;
+    const vbH = parts[3] > 0 ? parts[3] : graphic.rawHeight ?? 68;
+    const maxSide = 96;
+    const scale = maxSide / Math.max(vbW, vbH, 1);
+    const defaults = {
+      ...createIconDefaults(),
+      width: Math.max(24, Math.round(vbW * scale)),
+      height: Math.max(24, Math.round(vbH * scale)),
+    };
     setProject(prev => ({
       ...prev,
       layers: [...prev.layers, newLayer],
@@ -310,6 +340,9 @@ export default function Playground() {
     const newState = {
       id,
       name: `State ${project.states.length + 1}`,
+      entryDelayMs: 0,
+      exitDelayMs: 0,
+      interactions: [],
       root: current.isBase ? {} : { ...current.root },
       layers: clonedLayers,
     };
@@ -322,7 +355,16 @@ export default function Playground() {
     setProject(prev => {
       const idx = prev.states.findIndex(s => s.id === stateId);
       if (idx <= 0 || prev.states[idx]?.isBase) return prev;
-      const nextStates = prev.states.filter(s => s.id !== stateId);
+      const nextStates = prev.states
+        .filter(s => s.id !== stateId)
+        .map(s =>
+          s.interactions
+            ? {
+                ...s,
+                interactions: s.interactions.filter(i => i.destinationStateId !== stateId),
+              }
+            : s,
+        );
       setStateIndex(curr =>
         curr >= nextStates.length ? nextStates.length - 1 : curr === idx ? 0 : curr,
       );
@@ -330,14 +372,72 @@ export default function Playground() {
     });
   }
 
+  function handleChangeMotionEngine(engine: MotionEngine) {
+    setProject(prev => ({ ...prev, motionEngine: engine }));
+  }
+
+  function handleRenameState(stateId: string, name: string) {
+    setProject(prev => ({
+      ...prev,
+      states: prev.states.map(s => (s.id === stateId && !s.isBase ? { ...s, name } : s)),
+    }));
+  }
+
+  function handleUpdateStateTiming(
+    stateId: string,
+    patch: { entryDelayMs?: number; exitDelayMs?: number },
+  ) {
+    setProject(prev => ({
+      ...prev,
+      states: prev.states.map(s => (s.id === stateId ? { ...s, ...patch } : s)),
+    }));
+  }
+
+  function handleUpdateStateInteractions(stateId: string, interactions: StateInteraction[]) {
+    setProject(prev => ({
+      ...prev,
+      states: prev.states.map(s => (s.id === stateId ? { ...s, interactions } : s)),
+    }));
+  }
+
+  function loadComponentSnapshot(id: string, nextProject: ComponentProject, nextStateIndex: number) {
+    const safeIdx = Math.max(0, Math.min(nextStateIndex, nextProject.states.length - 1));
+    setActiveComponentId(id);
+    setActiveId(id);
+    setProject(nextProject);
+    setStateIndex(safeIdx);
+    setTitleDraft(nextProject.fileName);
+    setEditingTitle(false);
+    setPreview(false);
+    setSelection(nextProject.layers[0] ? { type: 'layer', id: nextProject.layers[0].id } : { type: 'root' });
+  }
+
+  function handleNewComponent() {
+    loadComponentSnapshot(createComponentId(), createInitialProject(), 0);
+  }
+
+  function handleDuplicateSaved(id: string) {
+    const { saved, created } = duplicateSavedComponentEntry(id);
+    setSavedEntries(saved);
+    if (created) {
+      loadComponentSnapshot(created.id, created.project, 0);
+    }
+  }
+
+  function handleDeleteSaved(id: string) {
+    const remaining = deleteSavedComponentEntry(id);
+    setSavedEntries(remaining);
+    if (id === activeId) {
+      handleNewComponent();
+    }
+  }
+
   function setMode(value: boolean) {
     setPreview(value);
-    setOver(false);
-    setSelectedInPreview(false);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLElement>) {
-    if (preview || iconsModal.open || svgModalOpen || exportModalOpen) return;
+    if (preview || iconsModal.open || svgModalOpen || exportModalOpen || savedModalOpen) return;
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -421,6 +521,26 @@ export default function Playground() {
                 <EditorGlyph name="edit" size={14} className="file-edit-hint" />
               </button>
             )}
+            <button
+              type="button"
+              className="tool-chip"
+              aria-label={`Saved components (${savedEntries.length})`}
+              title="Open saved components or switch workspaces"
+              onClick={() => setSavedModalOpen(true)}
+            >
+              <EditorGlyph name="layers" size={13} />
+              <span>Saved{savedEntries.length > 0 ? ` (${savedEntries.length})` : ''}</span>
+            </button>
+            <button
+              type="button"
+              className="tool-chip"
+              aria-label="New component"
+              title="Start a fresh empty drawing board"
+              onClick={handleNewComponent}
+            >
+              <EditorGlyph name="add" size={13} />
+              <span>New</span>
+            </button>
           </div>
 
           <div className="workbar-actions">
@@ -429,6 +549,7 @@ export default function Playground() {
                 <button
                   type="button"
                   className="workbar-tool-btn"
+                  aria-label="Add shape"
                   onClick={handleAddShape}
                 >
                   <EditorGlyph name="square" size={15} />
@@ -437,6 +558,7 @@ export default function Playground() {
                 <button
                   type="button"
                   className="workbar-tool-btn"
+                  aria-label="Icons"
                   onClick={() => setIconsModal({ open: true, mode: 'add' })}
                 >
                   <EditorGlyph name="interests" size={15} />
@@ -445,6 +567,7 @@ export default function Playground() {
                 <button
                   type="button"
                   className="workbar-tool-btn"
+                  aria-label="Import SVG"
                   onClick={() => setSvgModalOpen(true)}
                 >
                   <EditorGlyph name="upload" size={15} />
@@ -475,6 +598,7 @@ export default function Playground() {
             <button
               type="button"
               className="export-code-btn"
+              aria-label="Export code"
               onClick={() => setExportModalOpen(true)}
             >
               <EditorGlyph name="code" size={16} />
@@ -505,30 +629,34 @@ export default function Playground() {
             previewStateIndex={previewStateIndex}
             preview={preview}
             selection={selection}
-            over={over}
-            selectedInPreview={selectedInPreview}
+            selectedInPreview={machine.isSelected}
+            motionEngine={motionEngine}
+            activeTransition={machine.activeTransition}
+            previewHandlers={machine.handlers}
             onSelect={setSelection}
             onSelectState={setStateIndex}
+            onEditStatePrototype={idx => {
+              setStateIndex(idx);
+              setInspectorTab('prototype');
+            }}
             onAddState={handleAddState}
             onDeleteState={handleDeleteState}
             onMoveRoot={moveRoot}
             onTransformLayer={transformLayer}
-            onPreviewPointerEnter={isTouch => {
-              if (!isTouch) setOver(true);
-            }}
-            onPreviewPointerLeave={() => setOver(false)}
-            onPreviewFocus={() => setOver(true)}
-            onPreviewBlur={() => setOver(false)}
-            onPreviewToggleSelected={() => setSelectedInPreview(prev => !prev)}
           />
 
           <PropertiesPanel
             preview={preview}
+            inspectorTab={inspectorTab}
+            onChangeInspectorTab={setInspectorTab}
+            motionEngine={motionEngine}
+            onChangeMotionEngine={handleChangeMotionEngine}
             states={project.states}
             stateIndex={stateIndex}
             layers={project.layers}
             selection={selection}
-            liveStateName={liveState.name}
+            liveState={liveState}
+            pausedInPreview={machine.paused}
             onUpdateRoot={updateRoot}
             onResetRoot={resetRoot}
             onUpdateLayer={updateLayerProp}
@@ -538,6 +666,9 @@ export default function Playground() {
               setIconsModal({ open: true, mode: 'replace', layerId })
             }
             onTogglePreserveSvgColors={handleTogglePreserveSvgColors}
+            onRenameState={handleRenameState}
+            onUpdateStateTiming={handleUpdateStateTiming}
+            onUpdateStateInteractions={handleUpdateStateInteractions}
           />
         </div>
       </section>
@@ -556,11 +687,33 @@ export default function Playground() {
         onClose={() => setSvgModalOpen(false)}
       />
 
-      <ExportModal
-        open={exportModalOpen}
-        project={project}
-        onClose={() => setExportModalOpen(false)}
+      <SavedComponentsModal
+        open={savedModalOpen}
+        activeId={activeId}
+        entries={savedEntries}
+        onSelectEntry={entry =>
+          loadComponentSnapshot(entry.id, entry.project, entry.stateIndex ?? 0)
+        }
+        onNewComponent={handleNewComponent}
+        onDuplicateEntry={handleDuplicateSaved}
+        onDeleteEntry={handleDeleteSaved}
+        onClose={() => setSavedModalOpen(false)}
       />
+
+      {exportModalOpen && <ExportModal
+        open
+        project={project}
+        onChangeMotionEngine={handleChangeMotionEngine}
+        onExport={format =>
+          setSavedEntries(
+            persistActiveComponent(activeId, project, stateIndex, {
+              forceSave: true,
+              exportedFormat: format,
+            }),
+          )
+        }
+        onClose={() => setExportModalOpen(false)}
+      />}
     </main>
   );
 }

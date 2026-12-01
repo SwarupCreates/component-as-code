@@ -23,7 +23,7 @@ function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-export function createZipArchive(entries: ZipEntryInput[]): Uint8Array {
+export function createZipArchive(entries: ZipEntryInput[]): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];

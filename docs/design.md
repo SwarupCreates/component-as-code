@@ -29,6 +29,10 @@ Use Google Material Symbols Outlined for application icons. Request the variable
 
 ## Applying Material 3 to the editor
 
+Use Motion for React for application layout changes. The existing CSS determines each layout's final size and position. Use the shared [layout spring](../src/motion.ts) for expanding navigation and, when needed, panels, shared elements, and repositioning. Keep the brand and controls at their natural proportions during a layout transition. Respect the system reduced-motion setting. Leave Material Symbol fill transitions in CSS. Add modal, stagger, and gesture presets when there is an actual interaction to review.
+
+Authored component motion and interactive state transitions support [interactive curve and spring math](../src/playground/motionMath.ts), [live physics rendering](../src/playground/LiveAnimatedComposition.tsx), and [state-machine runtime controls](../src/playground/useStateMachine.ts), allowing **Framer Motion**, **Anime.js**, or **CSS** parity between the Playground and standalone exports.
+
 Use semantic Material 3 roles for color, type, shape, elevation, and motion so a later brand theme can replace their values centrally. Use surface-container roles to distinguish the Layers panel and inspector from the workspace. Use on-surface roles for text and a primary role for the selected state and main action. A component's own colors and the artboard backdrop are independent of the editor theme.
 
 Start visual reviews with one composed editor screen featuring Sam's card. Check whether the reader can identify the selected state, the selected layer, and its editable properties. Review the screen's typography, surfaces, and button states before moving into playground functionality.

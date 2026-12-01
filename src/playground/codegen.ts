@@ -1,3 +1,18 @@
+import {
+  buildInteractionButtonProps,
+  buildMotionHelpers,
+  buildStateMachineBody,
+  buildStateMachineTypes,
+  serializeStatesMetadata,
+} from './codegenRuntime';
+import {
+  componentTransitions,
+  computeStageBounds,
+  graphicStroke,
+  interactionStates,
+  transformStyle,
+  viewBoxSize,
+} from './composition';
 import { sanitizeIdentifier, serializeSvgNodesToJsx } from './svgToReact';
 import {
   colorWithOpacity,
@@ -5,46 +20,18 @@ import {
   resolveRootProps,
   type ComponentProject,
   type LayerBase,
+  type MotionEngine,
 } from './types';
-
-function parseViewBoxSize(viewBox: string): { w: number; h: number } {
-  const parts = viewBox.trim().split(/[\s,]+/).map(Number);
-  return {
-    w: parts[2] > 0 ? parts[2] : 24,
-    h: parts[3] > 0 ? parts[3] : 24,
-  };
-}
 
 function safeComment(text: string): string {
   return text.replace(/\*\//g, '* /');
 }
 
-function computeStageBounds(project: ComponentProject): { width: number; height: number } {
-  let maxHalfX = 96;
-  let maxHalfY = 96;
-
-  project.states.forEach((_, stateIdx) => {
-    const root = resolveRootProps(project.states, stateIdx);
-    const rootScale = Math.max(1, root.scale);
-    for (const layer of project.layers) {
-      if (!layer.visible) continue;
-      const p = resolveLayerProps(project.states, stateIdx, layer.id);
-      const halfW = (p.width * p.scale) / 2 + Math.abs(p.x) + p.strokeWidth;
-      const halfH = (p.height * p.scale) / 2 + Math.abs(p.y) + p.strokeWidth;
-      maxHalfX = Math.max(maxHalfX, (halfW + Math.abs(root.x)) * rootScale + 24);
-      maxHalfY = Math.max(maxHalfY, (halfH + Math.abs(root.y)) * rootScale + 24);
-    }
-  });
-
-  return {
-    width: Math.ceil(maxHalfX * 2),
-    height: Math.ceil(maxHalfY * 2),
-  };
-}
-
 type LayerCodeParts = {
   varBlock: string;
   jsxBlock: string;
+  animeInitBlock?: string;
+  animeAnimateBlock?: string;
 };
 
 function buildLayerCode(
@@ -52,11 +39,13 @@ function buildLayerCode(
   layer: LayerBase,
   idx: number,
   stateKeyExpr: string,
+  engine: MotionEngine,
   ts: boolean,
 ): LayerCodeParts {
-  const safeBase = sanitizeIdentifier(layer.name, `Layer${idx + 1}`);
-  const varName = `${safeBase.charAt(0).toLowerCase()}${safeBase.slice(1)}${idx + 1}States`;
-  const defaultKey = JSON.stringify(project.states[0]?.name ?? 'Default');
+  const varName = `layer${idx + 1}States`;
+  const activeVar = `${varName}Current`;
+  const defaultKey = JSON.stringify(project.states[interactionStates(project.states).base].id);
+  const expr = `${varName}[${stateKeyExpr}] ?? ${varName}[${defaultKey}]`;
 
   if (layer.kind === 'shape') {
     const entries = project.states.map((st, sIdx) => {
@@ -64,25 +53,93 @@ function buildLayerCode(
       const fillRgba = colorWithOpacity(p.fill, p.fillOpacity);
       const strokeRgba = colorWithOpacity(p.stroke, p.strokeOpacity);
       return (
-        `    ${JSON.stringify(st.name)}: {\n` +
+        `    ${JSON.stringify(st.id)}: {\n` +
+        `      x: ${p.x},\n` +
+        `      y: ${-p.y},\n` +
+        `      rotate: ${p.rotation},\n` +
+        `      scale: ${p.scale},\n` +
         `      width: ${p.width},\n` +
         `      height: ${p.height},\n` +
         `      marginLeft: ${-p.width / 2},\n` +
         `      marginTop: ${-p.height / 2},\n` +
-        `      transform: ${JSON.stringify(`translate(${p.x}px, ${-p.y}px) rotate(${p.rotation}deg) scale(${p.scale})`)},\n` +
-        `      backgroundColor: ${JSON.stringify(fillRgba)},\n` +
-        `      borderRadius: ${p.cornerRadius},\n` +
+        `      transform: ${JSON.stringify(transformStyle(p))},\n` +
+        `      fill: ${JSON.stringify(fillRgba)},\n` +
+        `      stroke: ${JSON.stringify(strokeRgba)},\n` +
+        `      strokeWidth: ${p.strokeWidth},\n` +
+        `      cornerRadius: ${p.cornerRadius},\n` +
         `      border: ${JSON.stringify(p.strokeWidth > 0 ? `${p.strokeWidth}px solid ${strokeRgba}` : 'none')},\n` +
-        `      boxShadow: '0 7px 14px rgba(60, 57, 39, 0.13)',\n` +
         `    }`
       );
     });
 
+    const varBlock =
+      `  const ${varName}${ts ? ': Record<string, ShapeLayerFrame>' : ''} = {\n` +
+      `${entries.join(',\n')}\n` +
+      `  };\n` +
+      `  const ${activeVar} = ${expr};`;
+
+    if (engine === 'framer-motion') {
+      return {
+        varBlock,
+        jsxBlock:
+          `        {/* ${safeComment(layer.name)} */}\n` +
+          `        <motion.div\n` +
+          `          initial={false}\n` +
+          `          animate={{\n` +
+          `            x: ${activeVar}.x,\n` +
+          `            y: ${activeVar}.y,\n` +
+          `            rotate: ${activeVar}.rotate,\n` +
+          `            scale: ${activeVar}.scale,\n` +
+          `            width: ${activeVar}.width,\n` +
+          `            height: ${activeVar}.height,\n` +
+          `            marginLeft: ${activeVar}.marginLeft,\n` +
+          `            marginTop: ${activeVar}.marginTop,\n` +
+          `            backgroundColor: ${activeVar}.fill,\n` +
+          `            borderColor: ${activeVar}.stroke,\n` +
+          `            borderWidth: ${activeVar}.strokeWidth,\n` +
+          `            borderRadius: ${activeVar}.cornerRadius,\n` +
+          `          }}\n` +
+          `          transformTemplate={formatTransform}\n` +
+          `          transition={layerTx}\n` +
+          `          style={{\n` +
+          `            position: 'absolute',\n` +
+          `            left: '50%',\n` +
+          `            top: '50%',\n` +
+          `            boxSizing: 'border-box',\n` +
+          `            borderStyle: 'solid',\n` +
+          `            boxShadow: '0 7px 14px rgba(60, 57, 39, 0.13)',\n` +
+          `          }}\n` +
+          `        />`,
+      };
+    }
+
+    if (engine === 'animejs') {
+      const layerRef = `layer${idx + 1}Ref`;
+      const initStyle = `layer${idx + 1}InitStyle`;
+      return {
+        varBlock:
+          varBlock +
+          `\n  const ${layerRef} = useRef${ts ? '<HTMLDivElement | null>' : ''}(null);\n` +
+          `  const ${initStyle} = useRef${ts ? '<cssProperties>' : ''}({\n` +
+          `    position: 'absolute', left: '50%', top: '50%',\n` +
+          `    boxSizing: 'border-box', borderStyle: 'solid',\n` +
+          `    boxShadow: '0 7px 14px rgba(60, 57, 39, 0.13)',\n` +
+          `    width: ${activeVar}.width, height: ${activeVar}.height,\n` +
+          `    marginLeft: ${activeVar}.marginLeft, marginTop: ${activeVar}.marginTop,\n` +
+          `    transform: ${activeVar}.transform,\n` +
+          `    backgroundColor: ${activeVar}.fill, borderColor: ${activeVar}.stroke,\n` +
+          `    borderWidth: ${activeVar}.strokeWidth, borderRadius: ${activeVar}.cornerRadius,\n` +
+          `  }).current;`,
+        animeAnimateBlock:
+          `    if (${layerRef}.current) anims.push(animate(${layerRef}.current, { translateX: ${activeVar}.x, translateY: ${activeVar}.y, rotate: ${activeVar}.rotate, scale: ${activeVar}.scale, width: ${activeVar}.width, height: ${activeVar}.height, marginLeft: ${activeVar}.marginLeft, marginTop: ${activeVar}.marginTop, backgroundColor: ${activeVar}.fill, borderColor: ${activeVar}.stroke, borderWidth: ${activeVar}.strokeWidth, borderRadius: ${activeVar}.cornerRadius, ...timingOpts }));`,
+        jsxBlock:
+          `        {/* ${safeComment(layer.name)} */}\n` +
+          `        <div ref={${layerRef}} style={${initStyle}} />`,
+      };
+    }
+
     return {
-      varBlock:
-        `  const ${varName}${ts ? ': Record<string, CSSProperties>' : ''} = {\n` +
-        `${entries.join(',\n')}\n` +
-        `  };`,
+      varBlock,
       jsxBlock:
         `        {/* ${safeComment(layer.name)} */}\n` +
         `        <div\n` +
@@ -91,31 +148,38 @@ function buildLayerCode(
         `            left: '50%',\n` +
         `            top: '50%',\n` +
         `            boxSizing: 'border-box',\n` +
-        `            transition:\n` +
-        `              'transform 320ms cubic-bezier(0.2, 0.9, 0.35, 1.1), background-color 250ms ease, border-color 250ms ease, border-width 200ms ease, border-radius 250ms ease',\n` +
-        `            ...(${varName}[${stateKeyExpr}] ?? ${varName}[${defaultKey}]),\n` +
+        `            boxShadow: '0 7px 14px rgba(60, 57, 39, 0.13)',\n` +
+        `            width: ${activeVar}.width,\n` +
+        `            height: ${activeVar}.height,\n` +
+        `            marginLeft: ${activeVar}.marginLeft,\n` +
+        `            marginTop: ${activeVar}.marginTop,\n` +
+        `            transform: ${activeVar}.transform,\n` +
+        `            backgroundColor: ${activeVar}.fill,\n` +
+        `            borderRadius: ${activeVar}.cornerRadius,\n` +
+        `            border: ${activeVar}.border,\n` +
+        `            transition: cssLayerTransition,\n` +
         `          }}\n` +
         `        />`,
     };
   }
 
   const graphic = layer.graphic;
-  const vb = parseViewBoxSize(graphic?.viewBox ?? '0 0 24 24');
   const entries = project.states.map((st, sIdx) => {
     const p = resolveLayerProps(project.states, sIdx, layer.id);
     const fillRgba = colorWithOpacity(p.fill, p.fillOpacity);
     const strokeRgba = colorWithOpacity(p.stroke, p.strokeOpacity);
-    const avgRender = Math.max(1, (p.width + p.height) / 2);
-    const svgStrokeWidth =
-      p.strokeWidth > 0 ? Number(((p.strokeWidth * Math.max(vb.w, vb.h)) / avgRender).toFixed(3)) : 0;
-
+    const svgStrokeWidth = graphicStroke(graphic?.viewBox ?? '0 0 24 24', p.width, p.height, p.strokeWidth);
     return (
-      `    ${JSON.stringify(st.name)}: {\n` +
+      `    ${JSON.stringify(st.id)}: {\n` +
+      `      x: ${p.x},\n` +
+      `      y: ${-p.y},\n` +
+      `      rotate: ${p.rotation},\n` +
+      `      scale: ${p.scale},\n` +
       `      width: ${p.width},\n` +
       `      height: ${p.height},\n` +
       `      marginLeft: ${-p.width / 2},\n` +
       `      marginTop: ${-p.height / 2},\n` +
-      `      transform: ${JSON.stringify(`translate(${p.x}px, ${-p.y}px) rotate(${p.rotation}deg) scale(${p.scale})`)},\n` +
+      `      transform: ${JSON.stringify(transformStyle(p))},\n` +
       `      fill: ${JSON.stringify(fillRgba)},\n` +
       `      stroke: ${JSON.stringify(p.strokeWidth > 0 ? strokeRgba : 'none')},\n` +
       `      strokeWidth: ${svgStrokeWidth},\n` +
@@ -123,71 +187,124 @@ function buildLayerCode(
     );
   });
 
-  const activeVar = `${varName}Current`;
   const preserveColors = Boolean(graphic?.nodes?.length && graphic.preserveColors);
+  const varBlock =
+    `  const ${varName}${ts ? ': Record<string, SvgLayerFrame>' : ''} = {\n` +
+    `${entries.join(',\n')}\n` +
+    `  };\n` +
+    `  const ${activeVar} = ${expr};`;
 
   let innerSvgBody = '';
   if (graphic?.nodes?.length) {
-    innerSvgBody = serializeSvgNodesToJsx(
-      graphic.nodes,
-      12,
-      preserveColors
-        ? undefined
-        : {
-            fill: '__FILL__',
-            stroke: '__STROKE__',
-            strokeWidth: 0,
-          },
-    )
-      .replace(/fill="__FILL__"/g, `fill={${activeVar}.fill}`)
-      .replace(/stroke="__STROKE__"/g, `stroke={${activeVar}.stroke}`)
-      .replace(/strokeWidth=\{0\}/g, `strokeWidth={${activeVar}.strokeWidth}`);
+    innerSvgBody = serializeSvgNodesToJsx(graphic.nodes, 12, {
+      prefix: `(instanceId + "-${idx}-")`,
+      paint: preserveColors ? undefined : activeVar,
+      pathTransition: `var(--cac-export-transition, ${componentTransitions.path})`,
+      cssPropertiesType: ts ? 'cssProperties' : undefined,
+    });
   } else {
-    const pathLines = (graphic?.paths ?? []).map(
-      d =>
-        `            <path\n` +
-        `              d={${JSON.stringify(d)}}\n` +
-        `              fill={${activeVar}.fill}\n` +
-        `              stroke={${activeVar}.stroke}\n` +
-        `              strokeWidth={${activeVar}.strokeWidth}\n` +
-        `              strokeLinejoin="round"\n` +
-        `              strokeLinecap="round"\n` +
-        `            />`,
-    );
-    innerSvgBody = pathLines.join('\n');
+    innerSvgBody = (graphic?.paths ?? [])
+      .map(d =>
+        engine === 'framer-motion'
+          ? `            <motion.path\n` +
+            `              d={${JSON.stringify(d)}}\n` +
+            `              initial={false}\n` +
+            `              animate={{ fill: ${activeVar}.fill, stroke: ${activeVar}.stroke, strokeWidth: ${activeVar}.strokeWidth }}\n` +
+            `              transition={layerTx}\n` +
+            `              strokeLinejoin="round"\n` +
+            `              strokeLinecap="round"\n` +
+            `            />`
+          : `            <path\n` +
+            `              d={${JSON.stringify(d)}}\n` +
+            `              fill={${activeVar}.fill}\n` +
+            `              stroke={${activeVar}.stroke}\n` +
+            `              strokeWidth={${activeVar}.strokeWidth}\n` +
+            `              strokeLinejoin="round"\n` +
+            `              strokeLinecap="round"\n` +
+            `              style={{ transition: cssPathTransition }}\n` +
+            `            />`,
+      )
+      .join('\n');
+  }
+
+  const svgTag =
+    `          <svg\n` +
+    `            viewBox={${JSON.stringify(graphic?.viewBox ?? '0 0 24 24')}}\n` +
+    (graphic?.preserveAspectRatio ? `            preserveAspectRatio={${JSON.stringify(graphic.preserveAspectRatio)}}\n` : '') +
+    `            aria-hidden="true"\n` +
+    `            style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}\n` +
+    `          >\n` +
+    `${innerSvgBody}\n` +
+    `          </svg>`;
+
+  if (engine === 'framer-motion') {
+    return {
+      varBlock,
+      jsxBlock:
+        `        {/* ${safeComment(layer.name)} */}\n` +
+        `        <motion.div\n` +
+        `          initial={false}\n` +
+        `          animate={{\n` +
+        `            x: ${activeVar}.x,\n` +
+        `            y: ${activeVar}.y,\n` +
+        `            rotate: ${activeVar}.rotate,\n` +
+        `            scale: ${activeVar}.scale,\n` +
+        `            width: ${activeVar}.width,\n` +
+        `            height: ${activeVar}.height,\n` +
+        `            marginLeft: ${activeVar}.marginLeft,\n` +
+        `            marginTop: ${activeVar}.marginTop,\n` +
+        `          }}\n` +
+        `          transformTemplate={formatTransform}\n` +
+        `          transition={layerTx}\n` +
+        `          style={{ position: 'absolute', left: '50%', top: '50%' }}\n` +
+        `        >\n` +
+        `${svgTag}\n` +
+        `        </motion.div>`,
+    };
+  }
+
+  if (engine === 'animejs') {
+    const layerRef = `layer${idx + 1}Ref`;
+    const initStyle = `layer${idx + 1}InitStyle`;
+    return {
+      varBlock:
+        varBlock +
+        `\n  const ${layerRef} = useRef${ts ? '<HTMLDivElement | null>' : ''}(null);\n` +
+        `  const ${initStyle} = useRef${ts ? '<cssProperties>' : ''}({\n` +
+        `    position: 'absolute', left: '50%', top: '50%',\n` +
+        `    width: ${activeVar}.width, height: ${activeVar}.height,\n` +
+        `    marginLeft: ${activeVar}.marginLeft, marginTop: ${activeVar}.marginTop,\n` +
+        `    transform: ${activeVar}.transform,\n` +
+        `  }).current;`,
+      animeAnimateBlock:
+        `    if (${layerRef}.current) anims.push(animate(${layerRef}.current, { translateX: ${activeVar}.x, translateY: ${activeVar}.y, rotate: ${activeVar}.rotate, scale: ${activeVar}.scale, width: ${activeVar}.width, height: ${activeVar}.height, marginLeft: ${activeVar}.marginLeft, marginTop: ${activeVar}.marginTop, ...timingOpts }));`,
+      jsxBlock:
+        `        {/* ${safeComment(layer.name)} */}\n` +
+        `        <div ref={${layerRef}} style={${initStyle}}>\n` +
+        `${svgTag}\n` +
+        `        </div>`,
+    };
   }
 
   return {
-    varBlock:
-      `  const ${varName}${
-        ts
-          ? ': Record<string, { width: number; height: number; marginLeft: number; marginTop: number; transform: string; fill: string; stroke: string; strokeWidth: number }>'
-          : ''
-      } = {\n` +
-      `${entries.join(',\n')}\n` +
-      `  };\n` +
-      `  const ${activeVar} = ${varName}[${stateKeyExpr}] ?? ${varName}[${defaultKey}];`,
+    varBlock,
     jsxBlock:
       `        {/* ${safeComment(layer.name)} */}\n` +
-      `        <svg\n` +
-      `          viewBox={${JSON.stringify(graphic?.viewBox ?? '0 0 24 24')}}\n` +
-      `          aria-hidden="true"\n` +
+      `        <div\n` +
       `          style={{\n` +
       `            position: 'absolute',\n` +
       `            left: '50%',\n` +
       `            top: '50%',\n` +
-      `            display: 'block',\n` +
-      `            overflow: 'visible',\n` +
       `            width: ${activeVar}.width,\n` +
       `            height: ${activeVar}.height,\n` +
       `            marginLeft: ${activeVar}.marginLeft,\n` +
       `            marginTop: ${activeVar}.marginTop,\n` +
       `            transform: ${activeVar}.transform,\n` +
-      `            transition: 'transform 320ms cubic-bezier(0.2, 0.9, 0.35, 1.1), width 220ms ease, height 220ms ease',\n` +
+      `            transition: cssLayerTransition,\n` +
       `          }}\n` +
       `        >\n` +
-      `${innerSvgBody}\n` +
-      `        </svg>`,
+      `${svgTag}\n` +
+      `        </div>`,
   };
 }
 
@@ -196,34 +313,63 @@ export function generateComponentCode(
   format: 'tsx' | 'jsx',
 ): { componentName: string; fileName: string; code: string } {
   const ts = format === 'tsx';
+  const engine: MotionEngine = project.motionEngine ?? 'framer-motion';
   const componentName = sanitizeIdentifier(project.fileName, 'Untitled');
+  const localName = componentName === 'Object' ? 'ObjectComponent' : componentName;
+  const declaration = localName === componentName ? 'export function ' : 'function ';
   const fileName = `${componentName}.${format}`;
   const bounds = computeStageBounds(project);
 
-  const defaultState = project.states[0]?.name ?? 'Default';
-  const hoverState =
-    project.states.find(s => s.name.trim().toLowerCase() === 'hover')?.name ?? null;
-  const selectedState =
-    project.states.find(s => s.name.trim().toLowerCase() === 'selected')?.name ?? null;
+  const interactions = interactionStates(project.states);
+  const defaultStateId = project.states[interactions.base].id;
+  const selectedStateId = project.states[interactions.selected]?.id;
 
   const rootEntries = project.states.map((st, idx) => {
     const r = resolveRootProps(project.states, idx);
     return (
-      `    ${JSON.stringify(st.name)}: {\n` +
-      `      transform: ${JSON.stringify(`translate(${r.x}px, ${-r.y}px) rotate(${r.rotation}deg) scale(${r.scale})`)},\n` +
+      `    ${JSON.stringify(st.id)}: {\n` +
+      `      x: ${r.x},\n` +
+      `      y: ${-r.y},\n` +
+      `      rotate: ${r.rotation},\n` +
+      `      scale: ${r.scale},\n` +
+      `      transform: ${JSON.stringify(transformStyle(r))},\n` +
       `    }`
     );
   });
 
   const visibleLayers = project.layers.filter(l => l.visible);
-  const stateKeyExpr = 'activeState';
+  const hasShapeLayer = visibleLayers.some(l => l.kind === 'shape');
+  const hasSvgLayer = visibleLayers.some(l => l.kind === 'icon');
   const layerParts = visibleLayers.map((layer, idx) =>
-    buildLayerCode(project, layer, idx, stateKeyExpr, ts),
+    buildLayerCode(project, layer, idx, 'activeState', engine, ts),
   );
 
-  const imports = ts
-    ? `import { useState, type CSSProperties } from 'react';\n\n`
-    : `import { useState } from 'react';\n\n`;
+  const engineImport =
+    engine === 'framer-motion'
+      ? `import { AnimatePresence, motion } from 'motion/react';\n`
+      : engine === 'animejs'
+        ? `import { animate, cubicBezier, spring${ts ? ', type JSAnimation' : ''} } from 'animejs';\n`
+        : '';
+
+  const hooks =
+    engine === 'animejs'
+      ? 'useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore'
+      : 'useEffect, useId, useRef, useState, useSyncExternalStore';
+  const reactTypeImports = ts
+    ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent`
+    : '';
+  const imports = `${engineImport}import { ${hooks}${reactTypeImports} } from 'react';\n\n`;
+
+  const tsFrameTypes = ts
+    ? `type RootFrame = { x: number; y: number; rotate: number; scale: number; transform: string };\n` +
+      (hasShapeLayer
+        ? `type ShapeLayerFrame = RootFrame & { width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number; cornerRadius: number; border: string };\n`
+        : '') +
+      (hasSvgLayer
+        ? `type SvgLayerFrame = RootFrame & { width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number };\n`
+        : '') +
+      buildStateMachineTypes(ts)
+    : '';
 
   const propsType = ts
     ? `export interface ${componentName}Props {\n` +
@@ -235,129 +381,235 @@ export function generateComponentCode(
     : '';
 
   const signature = ts
-    ? `export function ${componentName}({\n` +
+    ? `${declaration}${localName}({\n` +
       `  className = '',\n` +
       `  selected: controlledSelected,\n` +
       `  onSelectedChange,\n` +
       `  stateOverride,\n` +
       `}: ${componentName}Props)`
-    : `export function ${componentName}({\n` +
+    : `${declaration}${localName}({\n` +
       `  className = '',\n` +
       `  selected: controlledSelected,\n` +
       `  onSelectedChange,\n` +
       `  stateOverride,\n` +
       `} = {})`;
 
-  const stateResolution =
-    `  const [hovered, setHovered] = useState(false);\n` +
-    `  const [internalSelected, setInternalSelected] = useState(false);\n` +
-    `  const isSelected = controlledSelected ?? internalSelected;\n\n` +
-    `  const activeState =\n` +
-    `    stateOverride ??\n` +
-    (selectedState ? `    (isSelected ? ${JSON.stringify(selectedState)} : ` : '    (') +
-    (hoverState ? `hovered ? ${JSON.stringify(hoverState)} : ` : '') +
-    `${JSON.stringify(defaultState)});\n\n`;
+  const statesJson = serializeStatesMetadata(project);
+  const stateMachineBody = buildStateMachineBody({
+    statesJson,
+    defaultId: defaultStateId,
+    selectedId: selectedStateId,
+    ts,
+  });
 
   const rootVars =
-    `  const rootStates${ts ? ': Record<string, CSSProperties>' : ''} = {\n` +
+    `  const rootStates${ts ? ': Record<string, RootFrame>' : ''} = {\n` +
     `${rootEntries.join(',\n')}\n` +
-    `  };\n`;
+    `  };\n` +
+    `  const rootCurrent = rootStates[activeState] ?? rootStates[${JSON.stringify(defaultStateId)}];`;
 
   const layerVarSection = layerParts.map(p => p.varBlock).join('\n\n');
   const layerJsxSection = layerParts.map(p => p.jsxBlock).join('\n\n');
+  const hasFallbackPaths = visibleLayers.some(
+    l => l.kind === 'icon' && !l.graphic?.nodes?.length && (l.graphic?.paths?.length ?? 0) > 0,
+  );
+  const hasCustomSvgNodes = visibleLayers.some(l => l.kind === 'icon' && l.graphic?.nodes?.length);
+
+  let engineRuntimeSection = '';
+  let rootMarkup = '';
+
+  if (engine === 'framer-motion') {
+    engineRuntimeSection =
+      `\n  const tx = toMotionTransition(txState.config, txState.delayMs, reduceMotion);\n` +
+      `  const isSmart = txState.config.animation === 'smart-animate' || txState.config.animation === 'instant';\n` +
+      `  const layerTx = isSmart ? tx : { duration: 0 };\n` +
+      `  const { dx, dy } = sceneVector(txState.config, txState.directionSign);\n` +
+      `  const isDissolve = txState.config.animation === 'dissolve';\n` +
+      `  const isFade = isDissolve || txState.config.animation === 'slide-in' || txState.config.animation === 'slide-out';\n` +
+      `  const enterFrom = isDissolve ? { opacity: 0, x: 0, y: 0 } : (txState.config.animation === 'move-out' || txState.config.animation === 'slide-out') ? { opacity: isFade ? 0.35 : 1, x: 0, y: 0 } : { opacity: isFade ? 0 : 1, x: dx, y: dy };\n` +
+      `  const exitTo = isDissolve ? { opacity: 0, x: 0, y: 0 } : txState.config.animation === 'move-in' ? { opacity: 1, x: 0, y: 0 } : (txState.config.animation === 'push' || txState.config.animation === 'move-out' || txState.config.animation === 'slide-out') ? { opacity: isFade ? 0 : 1, x: -dx, y: -dy } : { opacity: 0, x: 0, y: 0 };\n` +
+      `\n  const coreScene = (\n` +
+      `    <motion.span\n` +
+      `      initial={false}\n` +
+      `      animate={{ x: rootCurrent.x, y: rootCurrent.y, rotate: rootCurrent.rotate, scale: rootCurrent.scale }}\n` +
+      `      transformTemplate={formatTransform}\n` +
+      `      transition={layerTx}\n` +
+      `      style={{ position: 'relative', width: 0, height: 0, display: 'block' }}\n` +
+      `    >\n` +
+      `${layerJsxSection}\n` +
+      `    </motion.span>\n` +
+      `  );\n`;
+
+    rootMarkup =
+      `      {isSmart ? (\n` +
+      `        coreScene\n` +
+      `      ) : (\n` +
+      `        <AnimatePresence mode="popLayout" initial={false}>\n` +
+      `          <motion.span\n` +
+      `            key={\`\${activeState}-\${txState.key}\`}\n` +
+      `            initial={enterFrom}\n` +
+      `            animate={{ opacity: 1, x: 0, y: 0 }}\n` +
+      `            exit={exitTo}\n` +
+      `            transition={tx}\n` +
+      `            style={{ position: 'relative', width: 0, height: 0, display: 'grid', placeItems: 'center' }}\n` +
+      `          >\n` +
+      `            {coreScene}\n` +
+      `          </motion.span>\n` +
+      `        </AnimatePresence>\n` +
+      `      )}`;
+  } else if (engine === 'animejs') {
+    const animeLayerCalls = layerParts
+      .map(p => p.animeAnimateBlock)
+      .filter(Boolean)
+      .join('\n');
+    engineRuntimeSection =
+      `\n  const sceneRef = useRef${ts ? '<HTMLSpanElement | null>' : ''}(null);\n` +
+      `  const rootRef = useRef${ts ? '<HTMLSpanElement | null>' : ''}(null);\n` +
+      `  const mountedRef = useRef(false);\n` +
+      `  const rootInitStyle = useRef${ts ? '<cssProperties>' : ''}({ position: 'relative', width: 0, height: 0, transform: rootCurrent.transform }).current;\n` +
+      (hasFallbackPaths
+        ? `  const cssPathTransition = reduceMotion ? 'none' : ${JSON.stringify(componentTransitions.path)};\n`
+        : '') +
+      `\n  useLayoutEffect(() => {\n` +
+      `    if (!mountedRef.current) { mountedRef.current = true; return; }\n` +
+      `    const immediate = reduceMotion || txState.config.animation === 'instant';\n` +
+      `    const isSmart = txState.config.animation === 'smart-animate' || txState.config.animation === 'instant';\n` +
+      `    const timingOpts = {\n` +
+      `      ease: toAnimeEase(txState.config),\n` +
+      `      delay: immediate ? 0 : txState.delayMs,\n` +
+      `      ...(immediate ? { duration: 0 } : txState.config.spring ? {} : { duration: Math.max(10, txState.config.durationMs) }),\n` +
+      `    };\n` +
+      `    const anims${ts ? ': JSAnimation[]' : ''} = [];\n` +
+      `    if (!isSmart && sceneRef.current && !immediate) {\n` +
+      `      const { dx, dy } = sceneVector(txState.config, txState.directionSign);\n` +
+      `      const isDissolve = txState.config.animation === 'dissolve';\n` +
+      `      anims.push(animate(sceneRef.current, { opacity: isDissolve ? [0, 1] : [txState.config.animation.includes('slide') ? 0.25 : 1, 1], translateX: isDissolve ? [0, 0] : [dx, 0], translateY: isDissolve ? [0, 0] : [dy, 0], ...timingOpts }));\n` +
+      `    }\n` +
+      `    if (rootRef.current) anims.push(animate(rootRef.current, { translateX: rootCurrent.x, translateY: rootCurrent.y, rotate: rootCurrent.rotate, scale: rootCurrent.scale, ...timingOpts }));\n` +
+      (animeLayerCalls ? `${animeLayerCalls}\n` : '') +
+      `    return () => { for (const a of anims) a.pause(); };\n` +
+      `  }, [activeState, txState.key, reduceMotion]);\n`;
+
+    rootMarkup =
+      `      <span ref={sceneRef} style={{ position: 'relative', width: 0, height: 0, display: 'grid', placeItems: 'center' }}>\n` +
+      `        <span ref={rootRef} style={rootInitStyle}>\n` +
+      `${layerJsxSection}\n` +
+      `        </span>\n` +
+      `      </span>`;
+  } else {
+    engineRuntimeSection =
+      `\n  const css = toCssTransition(txState.config, txState.delayMs, reduceMotion);\n` +
+      `  const cssRootTransition = css.durationMs === 0 ? 'none' : \`transform \${css.durationMs}ms \${css.timing} \${css.delayMs}ms\`;\n` +
+      (visibleLayers.length > 0
+        ? `  const cssLayerTransition = css.durationMs === 0 ? 'none' : \`transform \${css.durationMs}ms \${css.timing} \${css.delayMs}ms, width \${css.durationMs}ms \${css.timing} \${css.delayMs}ms, height \${css.durationMs}ms \${css.timing} \${css.delayMs}ms, margin \${css.durationMs}ms \${css.timing} \${css.delayMs}ms, background-color \${css.durationMs}ms \${css.timing} \${css.delayMs}ms, border-color \${css.durationMs}ms \${css.timing} \${css.delayMs}ms, border-radius \${css.durationMs}ms \${css.timing} \${css.delayMs}ms\`;\n`
+        : '') +
+      (hasFallbackPaths
+        ? `  const cssPathTransition = css.durationMs === 0 ? 'none' : \`fill \${css.durationMs}ms \${css.timing} \${css.delayMs}ms, stroke \${css.durationMs}ms \${css.timing} \${css.delayMs}ms\`;\n`
+        : '');
+
+    rootMarkup =
+      `      <span\n` +
+      `        style={{\n` +
+      `          position: 'relative',\n` +
+      `          width: 0,\n` +
+      `          height: 0,\n` +
+      `          transform: rootCurrent.transform,\n` +
+      `          transition: cssRootTransition,\n` +
+      `        }}\n` +
+      `      >\n` +
+      `${layerJsxSection}\n` +
+      `      </span>`;
+  }
+
+  const buttonStyleDecl =
+    `  const buttonStyle${ts ? ': cssProperties' : ''} = {\n` +
+    (hasCustomSvgNodes ? `    ...{'--cac-export-transition': reduceMotion ? 'none' : undefined},\n` : '') +
+    `    position: 'relative',\n` +
+    `    display: 'grid',\n` +
+    `    placeItems: 'center',\n` +
+    `    width: ${bounds.width},\n` +
+    `    maxWidth: '100%',\n` +
+    `    height: ${bounds.height},\n` +
+    `    border: 0,\n` +
+    `    padding: 0,\n` +
+    `    background: 'transparent',\n` +
+    `    cursor: 'pointer',\n` +
+    `    touchAction: 'none',\n` +
+    `  };`;
 
   const body =
     `${signature} {\n` +
-    `${stateResolution}` +
-    `${rootVars}` +
+    `  const instanceId = useId();\n` +
+    `  const reduceMotion = useSyncExternalStore(subscribeMotion, prefersReducedMotion, () => false);\n` +
+    `${stateMachineBody}\n\n` +
+    `${rootVars}\n` +
     (layerVarSection ? `\n${layerVarSection}\n` : '') +
-    `\n  const toggleSelected = () => {\n` +
-    `    const next = !isSelected;\n` +
-    `    if (controlledSelected === undefined) setInternalSelected(next);\n` +
-    `    onSelectedChange?.(next);\n` +
-    `  };\n\n` +
+    `${engineRuntimeSection}\n` +
+    `${buttonStyleDecl}\n\n` +
     `  return (\n` +
     `    <button\n` +
+    `      id={instanceId}\n` +
     `      type="button"\n` +
     `      className={className}\n` +
     `      aria-pressed={isSelected}\n` +
     `      aria-label={${JSON.stringify(project.fileName || componentName)}}\n` +
-    `      onPointerEnter={e => {\n` +
-    `        if (e.pointerType !== 'touch') setHovered(true);\n` +
-    `      }}\n` +
-    `      onPointerLeave={() => setHovered(false)}\n` +
-    `      onFocus={() => setHovered(true)}\n` +
-    `      onBlur={() => setHovered(false)}\n` +
-    `      onClick={toggleSelected}\n` +
-    `      style={{\n` +
-    `        position: 'relative',\n` +
-    `        display: 'grid',\n` +
-    `        placeItems: 'center',\n` +
-    `        width: ${bounds.width},\n` +
-    `        height: ${bounds.height},\n` +
-    `        border: 0,\n` +
-    `        padding: 0,\n` +
-    `        background: 'transparent',\n` +
-    `        cursor: 'pointer',\n` +
-    `      }}\n` +
+    `${buildInteractionButtonProps(ts)}\n` +
+    `      style={buttonStyle}\n` +
     `    >\n` +
-    `      <span\n` +
-    `        style={{\n` +
-    `          position: 'relative',\n` +
-    `          width: 0,\n` +
-    `          height: 0,\n` +
-    `          transition: 'transform 320ms cubic-bezier(0.2, 0.9, 0.35, 1.1)',\n` +
-    `          ...(rootStates[activeState] ?? rootStates[${JSON.stringify(defaultState)}]),\n` +
-    `        }}\n` +
-    `      >\n` +
-    `${layerJsxSection}\n` +
-    `      </span>\n` +
+    `${rootMarkup}\n` +
     `    </button>\n` +
     `  );\n` +
     `}\n\n` +
-    `export default ${componentName};\n`;
+    (localName !== componentName ? `export { ${localName} as ${componentName} };\n` : '') +
+    `export default ${localName};\n`;
+
+  const motionPreamble =
+    "const motionQuery = '(prefers-reduced-motion: reduce)';\n" +
+    'const prefersReducedMotion = () => window.matchMedia?.(motionQuery)?.matches ?? false;\n' +
+    `function subscribeMotion(notify${ts ? ': () => void' : ''}) {\n` +
+    '  const media = window.matchMedia?.(motionQuery);\n' +
+    "  media?.addEventListener('change', notify);\n" +
+    "  return () => media?.removeEventListener('change', notify);\n" +
+    '}\n\n' +
+    buildMotionHelpers(engine, ts) +
+    '\n\n';
 
   return {
     componentName,
     fileName,
-    code: imports + propsType + body,
+    code: imports + tsFrameTypes + propsType + motionPreamble + body,
   };
 }
 
-export function generateSvgLayerComponent(
-  layer: LayerBase,
-  format: 'tsx' | 'jsx',
-): string | null {
-  if (layer.kind !== 'icon' || !layer.graphic) return null;
-  const ts = format === 'tsx';
-  const graphic = layer.graphic;
-  const exportName = sanitizeIdentifier(layer.name, 'ReactComponent');
-  const vb = parseViewBoxSize(graphic.viewBox);
-
-  const innerBody = graphic.nodes?.length
-    ? serializeSvgNodesToJsx(graphic.nodes, 4)
-    : graphic.paths
-        .map(d => `    <path d={${JSON.stringify(d)}} fill="currentColor" />`)
-        .join('\n');
-
-  const header = ts ? `import * as React from 'react';\n\n` : '';
-  const signature = ts
-    ? `const SvgComponent = (props: React.SVGProps<SVGSVGElement>) => (`
-    : `const SvgComponent = (props) => (`;
-
-  return (
-    `${header}${signature}\n` +
-    `  <svg\n` +
-    `    width={${graphic.rawWidth ?? vb.w}}\n` +
-    `    height={${graphic.rawHeight ?? vb.h}}\n` +
-    `    viewBox={${JSON.stringify(graphic.viewBox)}}\n` +
-    `    fill="none"\n` +
-    `    xmlns="http://www.w3.org/2000/svg"\n` +
-    `    {...props}\n` +
-    `  >\n` +
-    `${innerBody}\n` +
-    `  </svg>\n` +
-    `);\n\n` +
-    `export { SvgComponent as ${exportName} };\n`
-  );
+export function generateSvgLayerModule(layers: LayerBase[], format: 'tsx' | 'jsx'): string {
+  const used = new Set<string>();
+  const bodies = layers.flatMap(layer => {
+    if (layer.kind !== 'icon' || !layer.graphic) return [];
+    const { graphic } = layer;
+    const base = sanitizeIdentifier(layer.name, 'Icon');
+    let name = base;
+    for (let suffix = 2; used.has(name); suffix++) name = base + suffix;
+    used.add(name);
+    const vb = viewBoxSize(graphic.viewBox);
+    const inner = graphic.nodes?.length
+      ? serializeSvgNodesToJsx(graphic.nodes, 6, { prefix: 'svgPrefix' })
+      : graphic.paths.map(d => `      <path d={${JSON.stringify(d)}} fill="currentColor" />`).join('\n');
+    const signature = format === 'tsx' ? 'props: svgProps<SVGSVGElement>' : 'props';
+    return [
+      `export function ${name}(${signature}) {`,
+      ...(inner.includes(' + svgPrefix + ') ? ["  const svgPrefix = useId() + '-';"] : []),
+      '  return (',
+      `    <svg width={${graphic.rawWidth ?? vb.w}} height={${graphic.rawHeight ?? vb.h}}`,
+      ...(graphic.preserveAspectRatio ? [`      preserveAspectRatio={${JSON.stringify(graphic.preserveAspectRatio)}}`] : []),
+      `      viewBox={${JSON.stringify(graphic.viewBox)}} xmlns="http://www.w3.org/2000/svg" {...props}>`,
+      inner,
+      '    </svg>',
+      '  );',
+      '}',
+    ].join('\n');
+  });
+  const imports = [];
+  if (format === 'tsx') imports.push("import type { SVGProps as svgProps } from 'react';");
+  if (bodies.some(body => body.includes('const svgPrefix = useId()'))) imports.push("import { useId } from 'react';");
+  return [...imports, '', ...bodies].join('\n\n').trim() + '\n';
 }

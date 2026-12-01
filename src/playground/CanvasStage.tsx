@@ -1,6 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { componentTransitions, computeStageBounds, graphicStroke, transformStyle } from './composition';
 import { EditorGlyph } from './EditorIcons';
-import { parseInlineStyleString } from './svgToReact';
+import { LiveAnimatedComposition } from './LiveAnimatedComposition';
+import { renderGraphicNodes } from './renderGraphicNodes';
+import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
 import {
   colorWithOpacity,
   resolveLayerProps,
@@ -8,9 +11,9 @@ import {
   type ComponentState,
   type LayerBase,
   type LayerProps,
+  type MotionEngine,
   type RootProps,
   type Selection,
-  type SvgNode,
 } from './types';
 
 type HandleCorner = 'nw' | 'ne' | 'se' | 'sw';
@@ -54,64 +57,20 @@ type CanvasStageProps = {
   previewStateIndex: number;
   preview: boolean;
   selection: Selection;
-  over: boolean;
   selectedInPreview: boolean;
+  motionEngine: MotionEngine;
+  activeTransition: ActiveTransition;
+  previewHandlers: ReturnType<typeof useStateInteractionMachine>['handlers'];
   onSelect: (selection: Selection) => void;
   onSelectState: (index: number) => void;
+  onEditStatePrototype: (index: number) => void;
   onAddState: () => void;
   onDeleteState: (stateId: string) => void;
   onMoveRoot: (patch: Partial<RootProps>) => void;
   onTransformLayer: (layerId: string, patch: Partial<LayerProps>) => void;
-  onPreviewPointerEnter: (isTouch: boolean) => void;
-  onPreviewPointerLeave: () => void;
-  onPreviewFocus: () => void;
-  onPreviewBlur: () => void;
-  onPreviewToggleSelected: () => void;
 };
 
-function parseViewBoxSize(viewBox: string): { w: number; h: number } {
-  const parts = viewBox.trim().split(/[\s,]+/).map(Number);
-  return {
-    w: parts[2] > 0 ? parts[2] : 24,
-    h: parts[3] > 0 ? parts[3] : 24,
-  };
-}
-
-function renderGraphicNodes(
-  nodes: SvgNode[],
-  overrideColors?: { fill: string; stroke: string; strokeWidth: number },
-): React.ReactNode {
-  const shapeTags = new Set([
-    'path',
-    'circle',
-    'rect',
-    'ellipse',
-    'polygon',
-    'polyline',
-    'line',
-  ]);
-  return nodes.map((node, index) => {
-    const reactProps: Record<string, unknown> = { key: index };
-    for (const [k, v] of Object.entries(node.attrs)) {
-      if (k === 'style') {
-        reactProps.style = parseInlineStyleString(v);
-      } else {
-        reactProps[k] = v;
-      }
-    }
-    if (overrideColors && shapeTags.has(node.tag)) {
-      reactProps.fill = overrideColors.fill;
-      reactProps.stroke = overrideColors.stroke;
-      reactProps.strokeWidth = overrideColors.strokeWidth;
-    }
-    const children = node.children.length
-      ? renderGraphicNodes(node.children, overrideColors)
-      : undefined;
-    return React.createElement(node.tag, reactProps, children);
-  });
-}
-
-function ComponentComposition({
+export function ComponentComposition({
   layers,
   states,
   stateIndex,
@@ -137,6 +96,7 @@ function ComponentComposition({
   ) => void;
 }) {
   const root = resolveRootProps(states, stateIndex);
+  const instance = useId();
   const visibleLayers = layers.filter(l => l.visible);
 
   // Compute component root bounding box across visible layers when root is selected.
@@ -168,7 +128,7 @@ function ComponentComposition({
     <div
       className={'composition-root' + (interactive ? ' is-design' : '')}
       style={{
-        transform: `translate(${root.x}px, ${-root.y}px) rotate(${root.rotation}deg) scale(${root.scale})`,
+        transform: transformStyle(root),
       }}
       onPointerDown={interactive ? onPointerDownRoot : undefined}
     >
@@ -195,9 +155,7 @@ function ComponentComposition({
 
         let svgStrokeWidth = 0;
         if (layer.kind === 'icon' && layer.graphic && props.strokeWidth > 0) {
-          const vb = parseViewBoxSize(layer.graphic.viewBox);
-          const avgRender = Math.max(1, (props.width + props.height) / 2);
-          svgStrokeWidth = (props.strokeWidth * Math.max(vb.w, vb.h)) / avgRender;
+          svgStrokeWidth = graphicStroke(layer.graphic.viewBox, props.width, props.height, props.strokeWidth);
         }
 
         return (
@@ -213,7 +171,7 @@ function ComponentComposition({
               height: `${props.height}px`,
               marginLeft: `${-props.width / 2}px`,
               marginTop: `${-props.height / 2}px`,
-              transform: `translate(${props.x}px, ${-props.y}px) rotate(${props.rotation}deg) scale(${props.scale})`,
+              transform: transformStyle(props),
             }}
             onPointerDown={
               interactive && onPointerDownLayer
@@ -237,11 +195,13 @@ function ComponentComposition({
               <svg
                 className="icon-surface"
                 viewBox={layer.graphic.viewBox}
+                preserveAspectRatio={layer.graphic.preserveAspectRatio}
                 aria-hidden="true"
               >
                 {layer.graphic.nodes?.length
                   ? renderGraphicNodes(
                       layer.graphic.nodes,
+                      `${instance}-${layer.id}-`,
                       layer.graphic.preserveColors
                         ? undefined
                         : {
@@ -335,26 +295,48 @@ export function CanvasStage({
   previewStateIndex,
   preview,
   selection,
-  over: _over,
   selectedInPreview,
+  motionEngine,
+  activeTransition,
+  previewHandlers,
   onSelect,
   onSelectState,
+  onEditStatePrototype,
   onAddState,
   onDeleteState,
   onMoveRoot,
   onTransformLayer,
-  onPreviewPointerEnter,
-  onPreviewPointerLeave,
-  onPreviewFocus,
-  onPreviewBlur,
-  onPreviewToggleSelected,
 }: CanvasStageProps) {
+  const artboardRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragSession | null>(null);
+  const endDragRafRef = useRef<number | null>(null);
   const [snapGuides, setSnapGuides] = useState<{ x: number | null; y: number | null }>({
     x: null,
     y: null,
   });
   const [dragging, setDragging] = useState(false);
+
+  const cancelPendingEndDrag = () => {
+    if (endDragRafRef.current !== null) {
+      cancelAnimationFrame(endDragRafRef.current);
+      endDragRafRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (preview) {
+      cancelPendingEndDrag();
+      artboardRef.current?.classList.remove('is-dragging');
+      setDragging(false);
+    }
+    return cancelPendingEndDrag;
+  }, [preview]);
+
+  function beginDragSession() {
+    cancelPendingEndDrag();
+    artboardRef.current?.classList.add('is-dragging');
+    setDragging(true);
+  }
 
   const activeState = states[stateIndex] ?? states[0];
   const liveState = states[previewStateIndex] ?? states[0];
@@ -380,7 +362,7 @@ export function CanvasStage({
       startX: rootProps.x,
       startY: rootProps.y,
     };
-    setDragging(true);
+    beginDragSession();
   }
 
   function handlePointerDownLayer(layerId: string, e: React.PointerEvent<HTMLDivElement>) {
@@ -399,7 +381,7 @@ export function CanvasStage({
       rootRotation: rootProps.rotation,
       rootScale: rootProps.scale || 1,
     };
-    setDragging(true);
+    beginDragSession();
   }
 
   function handlePointerDownHandle(
@@ -425,7 +407,7 @@ export function CanvasStage({
       totalRotation: rootProps.rotation + layerProps.rotation,
       totalScale: (rootProps.scale || 1) * (layerProps.scale || 1),
     };
-    setDragging(true);
+    beginDragSession();
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -540,14 +522,28 @@ export function CanvasStage({
   function endDrag() {
     if (!dragRef.current) return;
     dragRef.current = null;
-    setDragging(false);
     setSnapGuides({ x: null, y: null });
+    cancelPendingEndDrag();
+    // Wait until after the final pointermove frame paints before re-enabling CSS transitions.
+    endDragRafRef.current = requestAnimationFrame(() => {
+      endDragRafRef.current = requestAnimationFrame(() => {
+        endDragRafRef.current = null;
+        artboardRef.current?.classList.remove('is-dragging');
+        setDragging(false);
+      });
+    });
   }
 
   return (
-    <div className="workspace">
+    <div className="workspace" style={{
+      '--composition-root-transition': componentTransitions.root,
+      '--composition-layer-transition': componentTransitions.layer,
+      '--composition-shape-transition': componentTransitions.shape,
+      '--composition-path-transition': componentTransitions.path,
+    } as React.CSSProperties}>
       <div
-        className={'artboard' + (dragging ? ' is-dragging' : '')}
+        ref={artboardRef}
+        className={'artboard' + (dragging && !preview ? ' is-dragging' : '')}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
@@ -597,22 +593,30 @@ export function CanvasStage({
           )}
         </div>
 
+        {!preview && layers.length === 0 && (
+          <div className="empty-board-hint" data-canvas-bg="true">
+            <p data-canvas-bg="true">Empty drawing board</p>
+            <span data-canvas-bg="true">
+              Add a Shape, Material Icon, or SVG to begin designing states and interactions.
+            </span>
+          </div>
+        )}
+
         {preview ? (
           <button
             type="button"
-            className="preview-hit"
+            className={'preview-hit' + (motionEngine !== 'css' ? ' is-js-engine' : '')}
+            style={{ ...computeStageBounds({ layers, states }), maxWidth: '100%', touchAction: 'none' }}
             aria-label="Interact with component preview"
             aria-pressed={selectedInPreview}
-            onPointerEnter={e => onPreviewPointerEnter(e.pointerType === 'touch')}
-            onPointerLeave={onPreviewPointerLeave}
-            onFocus={onPreviewFocus}
-            onBlur={onPreviewBlur}
-            onClick={onPreviewToggleSelected}
+            {...previewHandlers}
           >
-            <ComponentComposition
+            <LiveAnimatedComposition
               layers={layers}
               states={states}
               stateIndex={previewStateIndex}
+              motionEngine={motionEngine}
+              activeTransition={activeTransition}
             />
           </button>
         ) : (
@@ -631,39 +635,53 @@ export function CanvasStage({
       </div>
 
       <div className="state-strip" role="group" aria-label="Component states">
-        {states.map((item, i) => (
-          <div key={item.id} className="state-pill-wrap">
-            <button
-              type="button"
-              className="state-option"
-              aria-pressed={preview ? i === previewStateIndex : i === stateIndex}
-              disabled={preview}
-              onClick={() => onSelectState(i)}
-            >
-              <span className="state-mini" aria-hidden="true">
-                <span className="state-mini-scale">
-                  <ComponentComposition
-                    layers={layers}
-                    states={states}
-                    stateIndex={i}
-                  />
-                </span>
-              </span>
-              <span>{item.name}</span>
-            </button>
-            {!item.isBase && states.length > 1 && !preview && (
+        {states.map((item, i) => {
+          const triggerCount = resolveStateInteractions(item, states).filter(r => r.trigger !== 'none').length;
+          return (
+            <div key={item.id} className="state-pill-wrap">
               <button
                 type="button"
-                className="state-delete-btn"
-                aria-label={`Delete ${item.name} state`}
-                title={`Delete ${item.name}`}
-                onClick={() => onDeleteState(item.id)}
+                className="state-option"
+                aria-pressed={preview ? i === previewStateIndex : i === stateIndex}
+                disabled={preview}
+                onClick={() => onSelectState(i)}
               >
-                <EditorGlyph name="close" size={11} />
+                <span className="state-mini" aria-hidden="true">
+                  <span className="state-mini-scale">
+                    <ComponentComposition
+                      layers={layers}
+                      states={states}
+                      stateIndex={i}
+                    />
+                  </span>
+                </span>
+                <span>{item.name}</span>
               </button>
-            )}
-          </div>
-        ))}
+              {!preview && (
+                <button
+                  type="button"
+                  className="state-trigger-badge"
+                  aria-label={`Edit ${item.name} interactions (${triggerCount})`}
+                  title={`Configure interactions & delays for ${item.name}`}
+                  onClick={() => onEditStatePrototype(i)}
+                >
+                  {triggerCount > 0 ? `${triggerCount}×` : '+'}
+                </button>
+              )}
+              {!item.isBase && states.length > 1 && !preview && (
+                <button
+                  type="button"
+                  className="state-delete-btn"
+                  aria-label={`Delete ${item.name} state`}
+                  title={`Delete ${item.name}`}
+                  onClick={() => onDeleteState(item.id)}
+                >
+                  <EditorGlyph name="close" size={11} />
+                </button>
+              )}
+            </div>
+          );
+        })}
 
         <button
           type="button"

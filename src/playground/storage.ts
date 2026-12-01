@@ -1,0 +1,193 @@
+import { createInitialProject } from './defaults';
+import type { ComponentProject } from './types';
+
+const SAVED_COMPONENTS_KEY = 'cac.saved-components.v1';
+const ACTIVE_COMPONENT_KEY = 'cac.active-component-id.v1';
+
+export type SavedComponentEntry = {
+  id: string;
+  updatedAt: number;
+  exportedAt?: number;
+  lastExportFormat?: 'tsx' | 'jsx';
+  stateIndex?: number;
+  project: ComponentProject;
+};
+
+export function createComponentId(): string {
+  return `comp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function normalizeProject(raw: unknown): ComponentProject | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as Partial<ComponentProject>;
+  if (!Array.isArray(candidate.layers) || !Array.isArray(candidate.states) || candidate.states.length === 0) {
+    return null;
+  }
+  const states = candidate.states.map((st, idx) => ({
+    ...st,
+    isBase: idx === 0 ? true : Boolean(st.isBase),
+    entryDelayMs: typeof st.entryDelayMs === 'number' ? Math.max(0, st.entryDelayMs) : 0,
+    exitDelayMs: typeof st.exitDelayMs === 'number' ? Math.max(0, st.exitDelayMs) : 0,
+    interactions: Array.isArray(st.interactions) ? st.interactions : [],
+    root: st.root && typeof st.root === 'object' ? st.root : {},
+    layers: st.layers && typeof st.layers === 'object' ? st.layers : {},
+  }));
+  return {
+    fileName: typeof candidate.fileName === 'string' && candidate.fileName.trim() ? candidate.fileName : 'Untitled',
+    motionEngine:
+      candidate.motionEngine === 'framer-motion' ||
+      candidate.motionEngine === 'animejs' ||
+      candidate.motionEngine === 'css'
+        ? candidate.motionEngine
+        : 'framer-motion',
+    layers: candidate.layers,
+    states,
+  };
+}
+
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): boolean {
+  try {
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadSavedComponents(): SavedComponentEntry[] {
+  const raw = readStorage(SAVED_COMPONENTS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const list: SavedComponentEntry[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+      const project = normalizeProject((item as SavedComponentEntry).project);
+      if (!project) continue;
+      list.push({
+        id: item.id,
+        updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+        exportedAt: typeof item.exportedAt === 'number' ? item.exportedAt : undefined,
+        lastExportFormat:
+          item.lastExportFormat === 'tsx' || item.lastExportFormat === 'jsx'
+            ? item.lastExportFormat
+            : undefined,
+        stateIndex: typeof item.stateIndex === 'number' ? Math.max(0, item.stateIndex) : 0,
+        project,
+      });
+    }
+    return list.sort((a, b) => b.updatedAt - a.updatedAt);
+  } catch {
+    return [];
+  }
+}
+
+export function hasProjectProgress(project: ComponentProject): boolean {
+  if (project.layers.length > 0 || project.states.length > 1) return true;
+  if ((project.fileName || 'Untitled').trim() !== 'Untitled') return true;
+  const base = project.states[0];
+  if (!base) return false;
+  if ((base.interactions?.length ?? 0) > 0) return true;
+  if ((base.entryDelayMs ?? 0) > 0 || (base.exitDelayMs ?? 0) > 0) return true;
+  return (
+    (base.root.x ?? 0) !== 0 ||
+    (base.root.y ?? 0) !== 0 ||
+    (base.root.rotation ?? 0) !== 0 ||
+    (base.root.scale ?? 1) !== 1
+  );
+}
+
+export function loadInitialWorkspace(): {
+  activeId: string;
+  project: ComponentProject;
+  stateIndex: number;
+  saved: SavedComponentEntry[];
+} {
+  const saved = loadSavedComponents();
+  const storedActiveId = readStorage(ACTIVE_COMPONENT_KEY);
+  const matched = storedActiveId ? saved.find(item => item.id === storedActiveId) : undefined;
+  if (matched) {
+    const safeIdx = Math.min(matched.stateIndex ?? 0, matched.project.states.length - 1);
+    return {
+      activeId: matched.id,
+      project: matched.project,
+      stateIndex: Math.max(0, safeIdx),
+      saved,
+    };
+  }
+  const freshId = storedActiveId || createComponentId();
+  writeStorage(ACTIVE_COMPONENT_KEY, freshId);
+  return {
+    activeId: freshId,
+    project: createInitialProject(),
+    stateIndex: 0,
+    saved,
+  };
+}
+
+export function persistActiveComponent(
+  activeId: string,
+  project: ComponentProject,
+  stateIndex: number,
+  options: { forceSave?: boolean; exportedFormat?: 'tsx' | 'jsx' } = {},
+): SavedComponentEntry[] {
+  writeStorage(ACTIVE_COMPONENT_KEY, activeId);
+  const existing = loadSavedComponents();
+  const prev = existing.find(item => item.id === activeId);
+  if (!prev && !options.forceSave && !hasProjectProgress(project)) {
+    return existing;
+  }
+
+  const now = Date.now();
+  const nextEntry: SavedComponentEntry = {
+    id: activeId,
+    updatedAt: now,
+    exportedAt: options.exportedFormat ? now : prev?.exportedAt,
+    lastExportFormat: options.exportedFormat ?? prev?.lastExportFormat,
+    stateIndex,
+    project,
+  };
+
+  const nextList = [nextEntry, ...existing.filter(item => item.id !== activeId)].slice(0, 50);
+  writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(nextList));
+  return nextList;
+}
+
+export function setActiveComponentId(id: string): void {
+  writeStorage(ACTIVE_COMPONENT_KEY, id);
+}
+
+export function deleteSavedComponentEntry(id: string): SavedComponentEntry[] {
+  const nextList = loadSavedComponents().filter(item => item.id !== id);
+  writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(nextList));
+  return nextList;
+}
+
+export function duplicateSavedComponentEntry(id: string): {
+  saved: SavedComponentEntry[];
+  created?: SavedComponentEntry;
+} {
+  const list = loadSavedComponents();
+  const source = list.find(item => item.id === id);
+  if (!source) return { saved: list };
+  const clonedProject: ComponentProject = JSON.parse(JSON.stringify(source.project));
+  clonedProject.fileName = `${source.project.fileName || 'Untitled'} Copy`;
+  const created: SavedComponentEntry = {
+    id: createComponentId(),
+    updatedAt: Date.now(),
+    stateIndex: 0,
+    project: clonedProject,
+  };
+  const nextList = [created, ...list].slice(0, 50);
+  writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(nextList));
+  return { saved: nextList, created };
+}

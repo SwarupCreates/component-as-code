@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { renderGraphicNodes } from './renderGraphicNodes';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { EditorGlyph } from './EditorIcons';
 import { convertSvgToReactComponent, parseSvgToGraphic } from './svgToReact';
-import type { SvgGraphic, SvgNode } from './types';
+import type { SvgGraphic } from './types';
 
 type SvgImportModalProps = {
   open: boolean;
@@ -15,9 +16,10 @@ const SAMPLE_SVG = `<svg width="64" height="64" viewBox="0 0 64 64" fill="none" 
 </svg>`;
 
 export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps) {
+  const instance = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState('CustomSvg');
+  const [name, setName] = useState('ReactComponent');
   const [markup, setMarkup] = useState(SAMPLE_SVG);
   const [preserveColors, setPreserveColors] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -110,7 +112,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
-              placeholder="CustomSvg"
+              placeholder="ReactComponent"
             />
           </label>
 
@@ -173,10 +175,8 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
           <div className="svg-live-preview-chip">
             <span className="svg-preview-box" aria-hidden="true">
               {parsed ? (
-                <svg viewBox={parsed.graphic.viewBox}>
-                  {(parsed.graphic.nodes ?? []).map((n, i) => (
-                    <SvgNodePreview key={i} node={n} />
-                  ))}
+                <svg viewBox={parsed.graphic.viewBox} preserveAspectRatio={parsed.graphic.preserveAspectRatio}>
+                  {renderGraphicNodes(parsed.graphic.nodes ?? [], instance + '-')}
                 </svg>
               ) : (
                 '!'
@@ -210,21 +210,5 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
         </div>
       </div>
     </dialog>
-  );
-}
-
-function SvgNodePreview({
-  node,
-}: {
-  node: SvgNode;
-}): React.ReactElement {
-  const props: Record<string, unknown> = { ...node.attrs };
-  if (typeof props.style === 'string') delete props.style;
-  return React.createElement(
-    node.tag,
-    props,
-    ...node.children.map((child, idx) =>
-      React.createElement(SvgNodePreview, { key: idx, node: child }),
-    ),
   );
 }

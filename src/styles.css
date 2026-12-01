@@ -131,6 +131,7 @@ main:focus { outline: none; }
 .topbar { border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 10; }
 .nav-shell, .page, footer { width: min(100% - clamp(2rem, 8vw, 8rem), 86rem); margin-inline: auto; }
 .nav-shell { min-height: 5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.nav-brand { display: flex; align-items: center; }
 .nav-right { display: flex; align-items: center; gap: .65rem; }
 .brand, .nav-link, .action, .text-button, .chip, .card-arrow, .icon-button, .card-foot small, .search-box, .dialog-foot span, footer a { display: inline-flex; align-items: center; }
 .brand { gap: .68rem; font-size: 1.2rem; font-weight: 670; letter-spacing: -.06rem; white-space: nowrap; color: var(--ink); }
