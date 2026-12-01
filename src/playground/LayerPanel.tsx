@@ -8,9 +8,6 @@ type LayerPanelProps = {
   selection: Selection;
   preview: boolean;
   onSelect: (selection: Selection) => void;
-  onAddShape: () => void;
-  onOpenIcons: () => void;
-  onOpenSvgImport: () => void;
   onToggleVisibility: (layerId: string) => void;
   onDeleteLayer: (layerId: string) => void;
   onRenameLayer: (layerId: string, name: string) => void;
@@ -22,9 +19,6 @@ export function LayerPanel({
   selection,
   preview,
   onSelect,
-  onAddShape,
-  onOpenIcons,
-  onOpenSvgImport,
   onToggleVisibility,
   onDeleteLayer,
   onRenameLayer,
@@ -42,38 +36,6 @@ export function LayerPanel({
     <aside className="layer-panel" aria-label="Layers">
       <div className="panel-head">
         <h3>Layers</h3>
-        <div className="panel-head-actions">
-          <button
-            type="button"
-            className="tool-chip"
-            disabled={preview}
-            title="Add rectangle shape layer"
-            onClick={onAddShape}
-          >
-            <EditorGlyph name="add" size={14} />
-            Shape
-          </button>
-          <button
-            type="button"
-            className="tool-chip"
-            disabled={preview}
-            title="Open Google Material Symbols modal"
-            onClick={onOpenIcons}
-          >
-            <EditorGlyph name="interests" size={14} />
-            Icons
-          </button>
-          <button
-            type="button"
-            className="tool-chip"
-            disabled={preview}
-            title="Import custom SVG or convert SVG to React"
-            onClick={onOpenSvgImport}
-          >
-            <EditorGlyph name="upload" size={14} />
-            SVG
-          </button>
-        </div>
       </div>
 
       <div className="layer-list">

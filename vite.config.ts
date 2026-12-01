@@ -1,5 +1,7 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 const file = 'export-preview.html';
@@ -61,4 +63,82 @@ function isolatedPreview(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [isolatedPreview()] });
+const TECH_STACK_VIRTUAL_ID = 'virtual:tech-stack-icons';
+const TECH_STACK_RESOLVED_ID = '\0' + TECH_STACK_VIRTUAL_ID;
+const SELECTED_TECH_ICONS = ['react', 'typescript', 'motion', 'css3'] as const;
+
+function selectiveTechStackIcons(): Plugin {
+  return {
+    name: 'selective-tech-stack-icons',
+    resolveId(id) {
+      return id === TECH_STACK_VIRTUAL_ID ? TECH_STACK_RESOLVED_ID : null;
+    },
+    load(id) {
+      if (id !== TECH_STACK_RESOLVED_ID) return null;
+      const iconsPath = path.resolve(process.cwd(), 'node_modules/tech-stack-icons/icons.json');
+      const rawCatalog = JSON.parse(readFileSync(iconsPath, 'utf8')) as Record<
+        string,
+        { svg?: Record<'light' | 'dark' | 'grayscale', string> } | Record<'light' | 'dark' | 'grayscale', string>
+      >;
+      const picked: Record<string, { light: string; dark: string; grayscale: string }> = {};
+      for (const key of SELECTED_TECH_ICONS) {
+        const entry = rawCatalog[key];
+        const variants = entry && 'svg' in entry && entry.svg ? entry.svg : entry;
+        picked[key] = {
+          light: String((variants as Record<string, string>)?.light ?? ''),
+          dark: String((variants as Record<string, string>)?.dark ?? ''),
+          grayscale: String((variants as Record<string, string>)?.grayscale ?? ''),
+        };
+      }
+      return `export const TECH_STACK_SVGS = ${JSON.stringify(picked)};`;
+    },
+  };
+}
+
+async function buildPreinitScript(): Promise<string> {
+  const bundle = await build({
+    entryPoints: ['src/personalization/preinit.ts'],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2020',
+    minify: true,
+    legalComments: 'none',
+  });
+  return bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').trim();
+}
+
+function personalizePreinit(): Plugin {
+  let cachedScript: Promise<string> | undefined;
+  const getScript = () => {
+    cachedScript ??= buildPreinitScript().catch(error => {
+      cachedScript = undefined;
+      throw error;
+    });
+    return cachedScript;
+  };
+  return {
+    name: 'cac-personalize-preinit',
+    configureServer(server) {
+      server.watcher.on('change', changedPath => {
+        if (changedPath.replaceAll('\\', '/').includes('/src/personalization/')) {
+          cachedScript = undefined;
+        }
+      });
+    },
+    buildStart() {
+      cachedScript = undefined;
+    },
+    async transformIndexHtml(html) {
+      const marker = '<script data-cac-theme-init></script>';
+      if (!html.includes(marker)) return html;
+      const script = await getScript();
+      return html.replace(marker, `<script data-cac-theme-init>${script}</script>`);
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [selectiveTechStackIcons(), personalizePreinit(), isolatedPreview()],
+});

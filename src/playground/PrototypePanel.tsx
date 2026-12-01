@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { TechStackLogo } from '../components/TechStackLogo';
 import { CurveEditor } from './CurveEditor';
 import { EditorGlyph } from './EditorIcons';
 import {
@@ -228,7 +229,8 @@ export function PrototypePanel({
               aria-pressed={motionEngine === id}
               onClick={() => onChangeMotionEngine(id)}
             >
-              {label}
+              <TechStackLogo id={id} size={14} inverted={motionEngine === id} />
+              <span>{label}</span>
             </button>
           ))}
         </div>

@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LazyMotion, MotionConfig, domMax, m } from 'motion/react';
 import { layoutSpring, useLayoutMotion } from './motion';
-import { Brand, Icon, ThemeSwitcher } from './ui';
-import { useThemePreference } from './theme';
+import { Brand, HamburgerIcon, Icon } from './ui';
+import { usePersonalization } from './theme';
+import { PersonalizeLauncher } from './components/PersonalizeLauncher';
 import Library from './Library';
 import Playground from './Playground';
 import { Coffee, Contribute } from './Community';
@@ -26,7 +27,7 @@ function App() {
   const [route, setRoute] = useState(currentRoute);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const { preference, resolved, setPreference } = useThemePreference();
+  const personalization = usePersonalization();
   const animateLayout = useLayoutMotion();
 
   useEffect(() => {
@@ -52,13 +53,13 @@ function App() {
               href={'#' + key} aria-current={route === key ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
               <Icon name={icon} />{title}</a>)}
           </nav>
-          <ThemeSwitcher preference={preference} resolved={resolved} onChange={setPreference} />
-          <button ref={menuButton} className="mobile-menu icon-button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-controls="navigation" onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? 'close' : 'menu'} /></button>
+          <button ref={menuButton} className="mobile-menu icon-button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-controls="navigation" onClick={() => setMenuOpen(!menuOpen)}><HamburgerIcon open={menuOpen} /></button>
         </m.div>
       </m.div>
     </m.header>
     <Page />
     {!isPlayground && <footer><span>Component as Code</span><a href="#contribute">Contribute <Icon name="arrow_outward" /></a></footer>}
+    <PersonalizeLauncher personalization={personalization} />
   </div>;
 }
 

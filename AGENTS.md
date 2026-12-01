@@ -4,7 +4,7 @@ Read [handoff.md](handoff.md) first when starting or resuming work. Check the cu
 
 Use this file and the handoff as the shared entry point for Codex and Antigravity. Follow the handoff's links to the active caller and its dependencies. Search for call sites before creating a helper or replacing an implementation. Inspect only files relevant to the current task to conserve tokens; read [the Material 3 references](skills/material-3/SKILL.md) only when changing UI tokens or components. Make one independently reviewable change at a time, run `npm run build`, `npm run check:exports`, and `npm run check:browser` as applicable, and record checks actually run.
 
-Read [the product plan](docs/product.md) for scope and [the design guidelines](docs/design.md) for interface decisions. Use TypeScript, preserve the existing CAC brand mark, and preserve the HTTP sandbox isolation in `vite.config.ts` and `src/preview/` for standalone export previews. Keep workflow rules here, enduring decisions in the relevant product or design guide, and checkpoint-specific status in the handoff.
+Read [the product plan](docs/product.md) for scope, [the design guidelines](docs/design.md) for interface decisions, [the improvement backlog](docs/improvements.md) for active sprint tasks, and [the working rules](docs/rules.md) alongside this file for UI, motion, and safety conventions. Use TypeScript, preserve the existing CAC brand mark, and preserve the HTTP sandbox isolation in `vite.config.ts` and `src/preview/` for standalone export previews. Keep workflow rules here, enduring decisions in the relevant product or design guide, and checkpoint-specific status in the handoff.
 
 ## Handoff for every push and release
 

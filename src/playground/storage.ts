@@ -4,6 +4,8 @@ import type { ComponentProject } from './types';
 const SAVED_COMPONENTS_KEY = 'cac.saved-components.v1';
 const ACTIVE_COMPONENT_KEY = 'cac.active-component-id.v1';
 
+export type SaveStatus = 'saving' | 'saved' | 'unsaved' | 'error';
+
 export type SavedComponentEntry = {
   id: string;
   updatedAt: number;
@@ -111,6 +113,7 @@ export function loadInitialWorkspace(): {
   project: ComponentProject;
   stateIndex: number;
   saved: SavedComponentEntry[];
+  saveStatus: Exclude<SaveStatus, 'saving'>;
 } {
   const saved = loadSavedComponents();
   const storedActiveId = readStorage(ACTIVE_COMPONENT_KEY);
@@ -122,15 +125,17 @@ export function loadInitialWorkspace(): {
       project: matched.project,
       stateIndex: Math.max(0, safeIdx),
       saved,
+      saveStatus: 'saved',
     };
   }
   const freshId = storedActiveId || createComponentId();
-  writeStorage(ACTIVE_COMPONENT_KEY, freshId);
+  const activeOk = writeStorage(ACTIVE_COMPONENT_KEY, freshId);
   return {
     activeId: freshId,
     project: createInitialProject(),
     stateIndex: 0,
     saved,
+    saveStatus: activeOk ? 'unsaved' : 'error',
   };
 }
 
@@ -139,12 +144,12 @@ export function persistActiveComponent(
   project: ComponentProject,
   stateIndex: number,
   options: { forceSave?: boolean; exportedFormat?: 'tsx' | 'jsx' } = {},
-): SavedComponentEntry[] {
-  writeStorage(ACTIVE_COMPONENT_KEY, activeId);
+): { entries: SavedComponentEntry[]; status: Exclude<SaveStatus, 'saving'> } {
+  const activeOk = writeStorage(ACTIVE_COMPONENT_KEY, activeId);
   const existing = loadSavedComponents();
   const prev = existing.find(item => item.id === activeId);
   if (!prev && !options.forceSave && !hasProjectProgress(project)) {
-    return existing;
+    return { entries: existing, status: activeOk ? 'unsaved' : 'error' };
   }
 
   const now = Date.now();
@@ -158,8 +163,11 @@ export function persistActiveComponent(
   };
 
   const nextList = [nextEntry, ...existing.filter(item => item.id !== activeId)].slice(0, 50);
-  writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(nextList));
-  return nextList;
+  const listOk = writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(nextList));
+  if (!activeOk || !listOk) {
+    return { entries: existing, status: 'error' };
+  }
+  return { entries: nextList, status: 'saved' };
 }
 
 export function setActiveComponentId(id: string): void {

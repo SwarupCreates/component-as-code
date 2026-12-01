@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check:exports": "node scripts/check-exports.mjs",
+    "check:personalize": "node scripts/check-personalize.mjs",
     "check:browser": "node scripts/check-browser.mjs",
     "dev": "vite --host 127.0.0.1 --port 4317 --strictPort",
     "build": "tsc --noEmit && vite build",
@@ -12,6 +13,7 @@
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
+    "@material/material-color-utilities": "^0.4.0",
     "animejs": "^4.5.0",
     "motion": "^12.43.0",
     "react": "^19.2.0",
@@ -23,8 +25,8 @@
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.65.1",
+    "tech-stack-icons": "^3.7.10",
     "typescript": "~5.9.3",
     "vite": "^7.3.0"
   }
-  
 }

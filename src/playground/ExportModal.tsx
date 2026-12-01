@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { TechStackLogo } from '../components/TechStackLogo';
 import { EditorGlyph } from './EditorIcons';
 import { generateComponentCode, generateSvgLayerModule } from './codegen';
 import type { ComponentProject, MotionEngine } from './types';
@@ -105,7 +106,10 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
       <div className="icons-modal-inner">
         <div className="icons-modal-head">
           <div>
-            <h2 id="export-modal-title">Export React Code</h2>
+            <h2 id="export-modal-title" className="export-modal-title-row">
+              <TechStackLogo id="react" size={20} />
+              <span>Export React Code</span>
+            </h2>
             <p className="icons-modal-subtitle">
               Self-contained {format.toUpperCase()} component matching your current layers, Cartesian layout, and states.
             </p>
@@ -155,7 +159,8 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
                   aria-pressed={engine === id}
                   onClick={() => onChangeMotionEngine(id)}
                 >
-                  {label}
+                  <TechStackLogo id={id} size={14} inverted={engine === id} />
+                  <span>{label}</span>
                 </button>
               ))}
             </div>
@@ -167,14 +172,16 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
               aria-pressed={format === 'tsx'}
               onClick={() => setFormat('tsx')}
             >
-              TSX
+              <TechStackLogo id="typescript" size={13} inverted={format === 'tsx'} />
+              <span>TSX</span>
             </button>
             <button
               type="button"
               aria-pressed={format === 'jsx'}
               onClick={() => setFormat('jsx')}
             >
-              JSX
+              <TechStackLogo id="react" size={13} inverted={format === 'jsx'} />
+              <span>JSX</span>
             </button>
           </div>
         </div>

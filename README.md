@@ -2,9 +2,9 @@
 
 Component as Code is a free, React-first visual editor. Combine shapes, Material icons and uploaded SVGs, design the component's states, and export the interaction into a React project.
 
-The Playground opens with a card that tilts on hover and turns green on selection. Use **Export code** to copy or download the component, download a runnable starter ZIP, or open the generated component in its own browser tab. TSX is the default and JSX is also available.
+The Playground opens with an empty drawing board (`Default` state) and saves drafts and exports locally in your browser so reloads resume where you left off. Use **Export code** to copy or download the component, download a runnable starter ZIP, or open the generated component in its own browser tab. TSX is the default and JSX is also available.
 
-The first review build has four destinations: a library of six interactive studies, a playground for Sam's tilt card, a GitHub contribution guide, and a support page. The interface uses React, TypeScript (TSX), and Vite. The component artwork is rendered in the browser.
+The application has four destinations: a library of six interactive studies, the Component Playground, a GitHub contribution guide, and a support page. The interface uses React, TypeScript (TSX), and Vite. The component artwork is rendered in the browser.
 
 ## Run locally
 

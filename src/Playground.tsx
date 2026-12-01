@@ -11,9 +11,11 @@ import {
   createComponentId,
   deleteSavedComponentEntry,
   duplicateSavedComponentEntry,
+  hasProjectProgress,
   loadInitialWorkspace,
   persistActiveComponent,
   setActiveComponentId,
+  type SaveStatus,
   type SavedComponentEntry,
 } from './playground/storage';
 import { SvgImportModal } from './playground/SvgImportModal';
@@ -55,15 +57,67 @@ export default function Playground() {
   const [svgModalOpen, setSvgModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>(initialWorkspace.saveStatus);
+  const [enteringLayerIds, setEnteringLayerIds] = useState<string[]>([]);
 
   const idCounter = useRef(1);
+  const mountedSaveRef = useRef(false);
+  const pendingSaveRef = useRef<{
+    activeId: string;
+    project: ComponentProject;
+    stateIndex: number;
+  } | null>(null);
+
   function nextId(prefix: string): string {
     idCounter.current += 1;
     return `${prefix}-${Date.now().toString(36)}-${idCounter.current}`;
   }
 
+  function flushPendingSave() {
+    const snap = pendingSaveRef.current;
+    if (!snap) return;
+    pendingSaveRef.current = null;
+    const result = persistActiveComponent(snap.activeId, snap.project, snap.stateIndex);
+    setSavedEntries(result.entries);
+    setSaveStatus(result.status);
+  }
+
   useEffect(() => {
-    setSavedEntries(persistActiveComponent(activeId, project, stateIndex));
+    const onUnload = () => {
+      const snap = pendingSaveRef.current;
+      if (!snap) return;
+      pendingSaveRef.current = null;
+      persistActiveComponent(snap.activeId, snap.project, snap.stateIndex);
+    };
+    window.addEventListener('pagehide', onUnload);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.removeEventListener('pagehide', onUnload);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mountedSaveRef.current) {
+      mountedSaveRef.current = true;
+      return;
+    }
+    pendingSaveRef.current = { activeId, project, stateIndex };
+    const isTracked = savedEntries.some(entry => entry.id === activeId);
+    if (!isTracked && !hasProjectProgress(project)) {
+      pendingSaveRef.current = null;
+      const result = persistActiveComponent(activeId, project, stateIndex);
+      setSavedEntries(result.entries);
+      setSaveStatus(result.status);
+      return;
+    }
+    setSaveStatus('saving');
+    const rafId = window.requestAnimationFrame(() => {
+      flushPendingSave();
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
   }, [activeId, project, stateIndex]);
 
   const motionEngine: MotionEngine = project.motionEngine ?? 'framer-motion';
@@ -202,6 +256,9 @@ export default function Playground() {
           : s,
       ),
     }));
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setEnteringLayerIds(prev => [...prev, id]);
+    }
     setSelection({ type: 'layer', id });
   }
 
@@ -400,20 +457,27 @@ export default function Playground() {
     }));
   }
 
-  function loadComponentSnapshot(id: string, nextProject: ComponentProject, nextStateIndex: number) {
+  function loadComponentSnapshot(
+    id: string,
+    nextProject: ComponentProject,
+    nextStateIndex: number,
+    initialStatus?: SaveStatus,
+  ) {
     const safeIdx = Math.max(0, Math.min(nextStateIndex, nextProject.states.length - 1));
-    setActiveComponentId(id);
-    setActiveId(id);
+    setActiveComponentIdState(id);
+    if (initialStatus) setSaveStatus(initialStatus);
     setProject(nextProject);
     setStateIndex(safeIdx);
     setTitleDraft(nextProject.fileName);
     setEditingTitle(false);
     setPreview(false);
+    setEnteringLayerIds([]);
     setSelection(nextProject.layers[0] ? { type: 'layer', id: nextProject.layers[0].id } : { type: 'root' });
   }
 
   function handleNewComponent() {
-    loadComponentSnapshot(createComponentId(), createInitialProject(), 0);
+    flushPendingSave();
+    loadComponentSnapshot(createComponentId(), createInitialProject(), 0, 'unsaved');
   }
 
   function handleDuplicateSaved(id: string) {
@@ -432,8 +496,18 @@ export default function Playground() {
     }
   }
 
+  function setActiveComponentIdState(id: string) {
+    setActiveComponentId(id);
+    setActiveId(id);
+  }
+
   function setMode(value: boolean) {
+    if (value) setEnteringLayerIds([]);
     setPreview(value);
+  }
+
+  function handleLayerEnterComplete(layerId: string) {
+    setEnteringLayerIds(prev => (prev.includes(layerId) ? prev.filter(id => id !== layerId) : prev));
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLElement>) {
@@ -474,6 +548,34 @@ export default function Playground() {
     iconsModal.open && iconsModal.mode === 'replace'
       ? project.layers.find(l => l.id === iconsModal.layerId)
       : undefined;
+
+  const hasDraftTitleEdit = editingTitle && (titleDraft.trim() || 'Untitled') !== project.fileName;
+  const effectiveSaveStatus: SaveStatus =
+    hasDraftTitleEdit && saveStatus !== 'error' ? 'unsaved' : saveStatus;
+
+  const saveStatusMeta: Record<SaveStatus, { text: string; a11y: string; title: string }> = {
+    saved: {
+      text: 'Saved',
+      a11y: `Saved components (${savedEntries.length}), saved`,
+      title: 'All changes saved locally — open Saved Components',
+    },
+    saving: {
+      text: 'Saving',
+      a11y: `Saved components (${savedEntries.length}), saving`,
+      title: 'Saving changes locally…',
+    },
+    unsaved: {
+      text: 'Unsaved',
+      a11y: `Saved components (${savedEntries.length}), unsaved`,
+      title: 'Not yet saved locally — open Saved Components',
+    },
+    error: {
+      text: 'Save failed',
+      a11y: `Saved components (${savedEntries.length}), save failed`,
+      title: 'Could not save to browser storage — open Saved Components',
+    },
+  };
+  const currentSaveMeta = saveStatusMeta[effectiveSaveStatus];
 
   return (
     <main
@@ -523,17 +625,7 @@ export default function Playground() {
             )}
             <button
               type="button"
-              className="tool-chip"
-              aria-label={`Saved components (${savedEntries.length})`}
-              title="Open saved components or switch workspaces"
-              onClick={() => setSavedModalOpen(true)}
-            >
-              <EditorGlyph name="layers" size={13} />
-              <span>Saved{savedEntries.length > 0 ? ` (${savedEntries.length})` : ''}</span>
-            </button>
-            <button
-              type="button"
-              className="tool-chip"
+              className="tool-chip workbar-new-btn"
               aria-label="New component"
               title="Start a fresh empty drawing board"
               onClick={handleNewComponent}
@@ -541,9 +633,36 @@ export default function Playground() {
               <EditorGlyph name="add" size={13} />
               <span>New</span>
             </button>
+            <button
+              type="button"
+              className="tool-chip save-status-btn"
+              data-save-status={effectiveSaveStatus}
+              aria-label={currentSaveMeta.a11y}
+              title={currentSaveMeta.title}
+              onClick={() => {
+                flushPendingSave();
+                setSavedModalOpen(true);
+              }}
+            >
+              {effectiveSaveStatus === 'saving' ? (
+                <span className="save-spinner" aria-hidden="true" />
+              ) : (
+                <EditorGlyph
+                  name={
+                    effectiveSaveStatus === 'saved'
+                      ? 'check'
+                      : effectiveSaveStatus === 'error'
+                        ? 'error'
+                        : 'draft'
+                  }
+                  size={14}
+                />
+              )}
+              <span>{currentSaveMeta.text}</span>
+            </button>
           </div>
 
-          <div className="workbar-actions">
+          <div className="workbar-center">
             {!preview && (
               <>
                 <button
@@ -575,7 +694,9 @@ export default function Playground() {
                 </button>
               </>
             )}
+          </div>
 
+          <div className="workbar-actions">
             <div className="mode-switch" role="group" aria-label="Editor mode">
               <button
                 type="button"
@@ -599,7 +720,10 @@ export default function Playground() {
               type="button"
               className="export-code-btn"
               aria-label="Export code"
-              onClick={() => setExportModalOpen(true)}
+              onClick={() => {
+                flushPendingSave();
+                setExportModalOpen(true);
+              }}
             >
               <EditorGlyph name="code" size={16} />
               <span>Export code</span>
@@ -614,9 +738,6 @@ export default function Playground() {
             selection={selection}
             preview={preview}
             onSelect={setSelection}
-            onAddShape={handleAddShape}
-            onOpenIcons={() => setIconsModal({ open: true, mode: 'add' })}
-            onOpenSvgImport={() => setSvgModalOpen(true)}
             onToggleVisibility={handleToggleVisibility}
             onDeleteLayer={handleDeleteLayer}
             onRenameLayer={handleRenameLayer}
@@ -633,6 +754,8 @@ export default function Playground() {
             motionEngine={motionEngine}
             activeTransition={machine.activeTransition}
             previewHandlers={machine.handlers}
+            enteringLayerIds={enteringLayerIds}
+            onLayerEnterComplete={handleLayerEnterComplete}
             onSelect={setSelection}
             onSelectState={setStateIndex}
             onEditStatePrototype={idx => {
@@ -704,14 +827,15 @@ export default function Playground() {
         open
         project={project}
         onChangeMotionEngine={handleChangeMotionEngine}
-        onExport={format =>
-          setSavedEntries(
-            persistActiveComponent(activeId, project, stateIndex, {
-              forceSave: true,
-              exportedFormat: format,
-            }),
-          )
-        }
+        onExport={format => {
+          pendingSaveRef.current = null;
+          const result = persistActiveComponent(activeId, project, stateIndex, {
+            forceSave: true,
+            exportedFormat: format,
+          });
+          setSavedEntries(result.entries);
+          setSaveStatus(result.status);
+        }}
         onClose={() => setExportModalOpen(false)}
       />}
     </main>

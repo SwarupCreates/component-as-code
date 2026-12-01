@@ -6,6 +6,11 @@ export const layoutSpring = {
   type: 'spring', stiffness: 330, damping: 34, mass: 0.9,
 } satisfies Transition;
 
+// Editor-only entrance spring with restrained classical overshoot and quick settle.
+export const shapeEnterSpring = {
+  type: 'spring', stiffness: 460, damping: 22, mass: 0.72,
+} satisfies Transition;
+
 const query = '(prefers-reduced-motion: reduce)';
 function subscribe(notify: () => void) {
   const media = window.matchMedia(query);

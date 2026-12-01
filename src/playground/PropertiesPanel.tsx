@@ -501,6 +501,7 @@ export function PropertiesPanel({
   }
 
   const props = resolveLayerProps(states, stateIndex, layer.id);
+  const rootProps = resolveRootProps(states, stateIndex);
   const layerIdx = layers.findIndex(l => l.id === layer.id);
   const maxCornerRadius = Math.max(40, Math.round(Math.min(props.width, props.height) / 2));
 
@@ -617,6 +618,23 @@ export function PropertiesPanel({
               onChange={v => onUpdateLayer(layer.id, 'height', v)}
             />
           </div>
+          {(rootProps.x !== 0 || rootProps.y !== 0) && (
+            <div className="prop-group-head">
+              <p className="coord-hint">
+                Root offset: ({rootProps.x}, {rootProps.y})
+              </p>
+              <button
+                type="button"
+                className="text-mini-btn"
+                onClick={() => {
+                  onUpdateRoot('x', 0);
+                  onUpdateRoot('y', 0);
+                }}
+              >
+                Center Root
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="prop-group">

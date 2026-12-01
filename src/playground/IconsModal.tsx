@@ -73,11 +73,36 @@ function IconTile({
   );
 }
 
-const STYLES: { id: SymbolStyle; label: string }[] = [
-  { id: 'outlined', label: 'Outlined' },
-  { id: 'rounded', label: 'Rounded' },
-  { id: 'sharp', label: 'Sharp' },
+const STYLES: { id: SymbolStyle; label: string; description: string }[] = [
+  { id: 'outlined', label: 'Outlined', description: 'Crisp uniform stroke with subtle corner radius' },
+  { id: 'rounded', label: 'Rounded', description: 'Softly rounded terminals and corners' },
+  { id: 'sharp', label: 'Sharp', description: 'Crisp 90-degree corners with zero radius' },
 ];
+
+function FamilySpecimen({ family }: { family: SymbolStyle }) {
+  if (family === 'rounded') {
+    return (
+      <svg className="icons-family-preview" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <rect x="3" y="3" width="14" height="14" rx="4.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M7.5 10.2 9.4 12.1 13 8.2" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (family === 'sharp') {
+    return (
+      <svg className="icons-family-preview" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <rect x="3" y="3" width="14" height="14" rx="0" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="miter" />
+        <path d="M7.2 10.3 9.3 12.4 13.2 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" strokeLinejoin="miter" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="icons-family-preview" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="3" y="3" width="14" height="14" rx="2" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M7.4 10.2 9.4 12.2 13 8.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="butt" strokeLinejoin="miter" />
+    </svg>
+  );
+}
 
 export function IconsModal({
   open,
@@ -174,26 +199,34 @@ export function IconsModal({
           </label>
 
           <div className="icons-modal-filters">
-            <div className="segmented-pills" role="group" aria-label="Symbol style">
+            <div className="segmented-pills icons-family-group" role="group" aria-label="Symbol family">
               {STYLES.map(option => (
                 <button
                   key={option.id}
                   type="button"
+                  className="icons-family-btn"
+                  aria-label={`${option.label} family`}
                   aria-pressed={style === option.id}
+                  title={option.description}
                   onClick={() => setStyle(option.id)}
                 >
-                  {option.label}
+                  <FamilySpecimen family={option.id} />
+                  <span>{option.label}</span>
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className={'chip' + (filled ? ' current' : '')}
-              aria-pressed={filled}
-              onClick={() => setFilled(prev => !prev)}
-            >
-              {filled ? 'Filled' : 'Outline'}
-            </button>
+            <label className="icons-fill-field">
+              <span className="visually-hidden">Fill style</span>
+              <select
+                className="icons-fill-select"
+                aria-label="Fill style"
+                value={filled ? 'filled' : 'outline'}
+                onChange={e => setFilled(e.target.value === 'filled')}
+              >
+                <option value="outline">Outline</option>
+                <option value="filled">Filled</option>
+              </select>
+            </label>
           </div>
         </div>
 

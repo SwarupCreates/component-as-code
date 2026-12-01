@@ -1,4 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { m } from 'motion/react';
+import { shapeEnterSpring, useLayoutMotion } from '../motion';
 import { componentTransitions, computeStageBounds, graphicStroke, transformStyle } from './composition';
 import { EditorGlyph } from './EditorIcons';
 import { LiveAnimatedComposition } from './LiveAnimatedComposition';
@@ -61,6 +63,8 @@ type CanvasStageProps = {
   motionEngine: MotionEngine;
   activeTransition: ActiveTransition;
   previewHandlers: ReturnType<typeof useStateInteractionMachine>['handlers'];
+  enteringLayerIds?: string[];
+  onLayerEnterComplete?: (layerId: string) => void;
   onSelect: (selection: Selection) => void;
   onSelectState: (index: number) => void;
   onEditStatePrototype: (index: number) => void;
@@ -80,6 +84,8 @@ export function ComponentComposition({
   onPointerDownRoot,
   onPointerDownLayer,
   onPointerDownHandle,
+  enteringLayerIds,
+  onLayerEnterComplete,
 }: {
   layers: LayerBase[];
   states: ComponentState[];
@@ -87,6 +93,8 @@ export function ComponentComposition({
   interactive?: boolean;
   selectedLayerId?: string | null;
   rootSelected?: boolean;
+  enteringLayerIds?: string[];
+  onLayerEnterComplete?: (layerId: string) => void;
   onPointerDownRoot?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onPointerDownLayer?: (layerId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onPointerDownHandle?: (
@@ -97,6 +105,7 @@ export function ComponentComposition({
 }) {
   const root = resolveRootProps(states, stateIndex);
   const instance = useId();
+  const allowMotion = useLayoutMotion();
   const visibleLayers = layers.filter(l => l.visible);
 
   // Compute component root bounding box across visible layers when root is selected.
@@ -132,7 +141,7 @@ export function ComponentComposition({
       }}
       onPointerDown={interactive ? onPointerDownRoot : undefined}
     >
-      {interactive && rootSelected && (
+      {interactive && rootSelected && visibleLayers.length > 0 && (
         <div
           className="root-selection-box"
           aria-hidden="true"
@@ -179,19 +188,36 @@ export function ComponentComposition({
                 : undefined
             }
           >
-            {layer.kind === 'shape' ? (
-              <div
-                className="shape-surface"
-                style={{
-                  backgroundColor: fillColor,
-                  borderRadius: `${props.cornerRadius}px`,
-                  border:
-                    props.strokeWidth > 0
-                      ? `${props.strokeWidth}px solid ${strokeColor}`
-                      : 'none',
-                }}
-              />
-            ) : layer.graphic ? (
+            {layer.kind === 'shape' ? (() => {
+              const shapeSurface = (
+                <div
+                  className="shape-surface"
+                  style={{
+                    backgroundColor: fillColor,
+                    borderRadius: `${props.cornerRadius}px`,
+                    border:
+                      props.strokeWidth > 0
+                        ? `${props.strokeWidth}px solid ${strokeColor}`
+                        : 'none',
+                  }}
+                />
+              );
+              if (!interactive || !allowMotion) {
+                return <div className="shape-insert-wrap">{shapeSurface}</div>;
+              }
+              const isEntering = Boolean(enteringLayerIds?.includes(layer.id));
+              return (
+                <m.div
+                  className="shape-insert-wrap"
+                  initial={isEntering ? { scale: 0.24, opacity: 0.35 } : false}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={isEntering ? shapeEnterSpring : { duration: 0 }}
+                  onAnimationComplete={isEntering ? () => onLayerEnterComplete?.(layer.id) : undefined}
+                >
+                  {shapeSurface}
+                </m.div>
+              );
+            })() : layer.graphic ? (
               <svg
                 className="icon-surface"
                 viewBox={layer.graphic.viewBox}
@@ -243,7 +269,7 @@ export function ComponentComposition({
         );
       })}
 
-      {interactive && rootSelected && (
+      {interactive && rootSelected && visibleLayers.length > 0 && (
         <div
           className="root-selection-tag-anchor"
           aria-hidden="true"
@@ -299,6 +325,8 @@ export function CanvasStage({
   motionEngine,
   activeTransition,
   previewHandlers,
+  enteringLayerIds,
+  onLayerEnterComplete,
   onSelect,
   onSelectState,
   onEditStatePrototype,
@@ -349,6 +377,7 @@ export function CanvasStage({
   const activeCoords = selectedLayerProps
     ? { x: selectedLayerProps.x, y: selectedLayerProps.y }
     : { x: rootProps.x, y: rootProps.y };
+  const hasRootOffset = rootProps.x !== 0 || rootProps.y !== 0;
 
   function handlePointerDownRoot(e: React.PointerEvent<HTMLDivElement>) {
     if (preview) return;
@@ -588,7 +617,9 @@ export function CanvasStage({
           </span>
           {!preview && (
             <span className="coord-pill" aria-live="polite">
-              X: {activeCoords.x} · Y: {activeCoords.y}
+              {selectedLayerProps && hasRootOffset
+                ? `X: ${activeCoords.x} · Y: ${activeCoords.y} (Root ${rootProps.x}, ${rootProps.y})`
+                : `X: ${activeCoords.x} · Y: ${activeCoords.y}`}
             </span>
           )}
         </div>
@@ -627,6 +658,8 @@ export function CanvasStage({
             interactive
             selectedLayerId={selection.type === 'layer' ? selection.id : null}
             rootSelected={selection.type === 'root'}
+            enteringLayerIds={enteringLayerIds}
+            onLayerEnterComplete={onLayerEnterComplete}
             onPointerDownRoot={handlePointerDownRoot}
             onPointerDownLayer={handlePointerDownLayer}
             onPointerDownHandle={handlePointerDownHandle}
@@ -690,7 +723,9 @@ export function CanvasStage({
           title="Add new component state"
           onClick={onAddState}
         >
-          <EditorGlyph name="add" size={16} />
+          <span className="state-add-mini" aria-hidden="true">
+            <EditorGlyph name="add" size={18} />
+          </span>
           <span>Add state</span>
         </button>
       </div>

@@ -7,20 +7,7 @@
     <meta name="description" content="Explore interactive component studies and design visual states in the Component as Code playground.">
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg">
     <title>Component Library · Component as Code</title>
-    <script>
-      (function () {
-        try {
-          var pref = localStorage.getItem('cac-theme-preference');
-          var mode = pref === 'light' || pref === 'dark' ? pref : 'system';
-          var dark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          var theme = dark ? 'dark' : 'light';
-          document.documentElement.dataset.theme = theme;
-          document.documentElement.dataset.themePreference = mode;
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', dark ? '#151411' : '#faf9f6');
-        } catch (e) {}
-      })();
-    </script>
+    <script data-cac-theme-init></script>
   </head>
   <body>
     <div id="root"></div>

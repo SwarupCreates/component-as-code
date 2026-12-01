@@ -1,5 +1,6 @@
 import { renderGraphicNodes } from './renderGraphicNodes';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { TechStackLogo } from '../components/TechStackLogo';
 import { EditorGlyph } from './EditorIcons';
 import { convertSvgToReactComponent, parseSvgToGraphic } from './svgToReact';
 import type { SvgGraphic } from './types';
@@ -155,7 +156,11 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
 
           <div className="svg-import-pane">
             <div className="svg-pane-head">
-              <span className="svg-pane-label">React TSX (named export · zero SVGO strip)</span>
+              <span className="svg-pane-label">
+                <TechStackLogo id="react" size={13} />
+                <TechStackLogo id="typescript" size={13} />
+                <span>React TSX (named export · zero SVGO strip)</span>
+              </span>
               <button
                 type="button"
                 className="tool-chip"
