@@ -10,6 +10,7 @@ type LayerPanelProps = {
   onSelect: (selection: Selection) => void;
   onAddShape: () => void;
   onOpenIcons: () => void;
+  onOpenSvgImport: () => void;
   onToggleVisibility: (layerId: string) => void;
   onDeleteLayer: (layerId: string) => void;
   onRenameLayer: (layerId: string, name: string) => void;
@@ -23,6 +24,7 @@ export function LayerPanel({
   onSelect,
   onAddShape,
   onOpenIcons,
+  onOpenSvgImport,
   onToggleVisibility,
   onDeleteLayer,
   onRenameLayer,
@@ -60,6 +62,16 @@ export function LayerPanel({
           >
             <EditorGlyph name="interests" size={14} />
             Icons
+          </button>
+          <button
+            type="button"
+            className="tool-chip"
+            disabled={preview}
+            title="Import custom SVG or convert SVG to React"
+            onClick={onOpenSvgImport}
+          >
+            <EditorGlyph name="upload" size={14} />
+            SVG
           </button>
         </div>
       </div>

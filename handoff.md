@@ -1,39 +1,44 @@
 # Component as Code handoff
 
-**Checkpoint:** 2026-12-01 (Kolkata) · `feature/firstcommit-v1.0` · first local UI, pre-release.
+**Checkpoint:** 2026-12-01 (Kolkata) · `feature/firstcommit-v1.0` · functional full-screen playground, Material 3 dark theme, brand mark/favicon, SVG import & React code export.
 
-**Resume here:** Review the first React + TypeScript UI. On Windows, [Start-Component-as-Code.cmd](Start-Component-as-Code.cmd) starts Vite and opens the app on port 4317. The terminal equivalent from the clone is `npm run dev -- --open`. Start in the library, then open Playground to review Sam's card in **Hover**.
+**Resume here:** Open [http://127.0.0.1:4317/#playground](http://127.0.0.1:4317/#playground) (`Start-Component-as-Code.cmd` or `npm run dev`) to visually review the full-screen editor, Light/Dark/System theme switching, theme-aware favicon, Material Symbols & SVG import modals, Cartesian dragging, and exported TSX/JSX code.
 
 ## The story
 
-Component as Code is a planned free, React-first playground for designers who want to use the interaction they design in a real project. Sam's example is the reference journey. He places a custom SVG icon on a white rounded card, aligns it with snapping guides, and creates **Default**, **Hover**, and **Selected** states. On hover the whole card tilts 30° and grows slightly. On click or tap it settles back and turns green while the icon keeps its color. Sam tunes each transition with a spring or Bézier curve, tries it live, then copies TSX or JSX or downloads a runnable starter ZIP.
+Component as Code is a free, React-first playground for designers who want to build interactive animated components visually and extract production React code. Sam's reference journey places a vector icon on a rounded card, aligns layers with magnetic snapping guides, authors **Default**, **Hover**, and **Selected** states (with inherited base properties and explicit per-state overrides), previews live pointer/touch interactions, and exports self-contained TSX/JSX or a runnable starter ZIP.
 
 ## What exists and what works
 
 | Area | State at this checkpoint |
 | --- | --- |
-| Product and design | The [product plan](docs/product.md) captures the journey, authoring model, open decisions, and milestones. The [design guidelines](docs/design.md) specify typography, icon behavior, theme roles, and first-screen review criteria. |
-| Design references | The repository includes the Material 3 guide, six local reference documents, and the upstream license. A new collaborator can read them directly from the checkout. |
-| Library | Six bundled sample studies with category filters, search, interactive detail previews, and a CSS card arrangement that can switch between Stack, Fan, and Spread. |
-| Playground | Sam's fixed three-state card, component and child selection, rotation, scale, card and icon color controls, and an interactive hover/click preview. Edits last while the playground stays mounted. SVG import, arbitrary layers or states, spring/Bézier editing, saved projects, and code/ZIP export are future work. |
-| Community | Contribute describes the review process and links to GitHub's pull-request comparison page. Buy me a coffee displays its pending state until Swarup supplies a valid HTTPS destination in `VITE_SUPPORT_URL`. Marketplace purchases are planned. |
+| App shell, branding & theming | Hash router across Library, Playground, Contribute, and Buy me a coffee ([src/main.tsx](src/main.tsx)). Uses Swarup's custom brand logo ([src/reactComponents/brandLogo.tsx](src/reactComponents/brandLogo.tsx)) in the navbar and a theme-aware SVG favicon ([public/favicon.svg](public/favicon.svg)) that switches black/white with the browser's color scheme. Includes Material Design 3 Light/Dark/System theme roles ([src/theme.ts](src/theme.ts), [src/styles.css](src/styles.css)) with zero-FOUC bootstrap in [index.html](index.html). |
+| Library | Six live CSS/markup component studies with category filters, search, interactive `<dialog>` previews, and a `Stack`/`Fan`/`Spread` hero demo ([src/Library.tsx](src/Library.tsx), [src/studies.tsx](src/studies.tsx), [src/art.css](src/art.css)). |
+| Playground (full-screen editor) | Full-viewport (`100dvh`) three-pane editor with the large intro header and footer removed on `#playground` ([src/Playground.tsx](src/Playground.tsx), [src/editor.css](src/editor.css)). Supports click-to-edit file name (`Untitled` by default), adding shapes/icons/SVGs, toggling layer visibility, deleting/renaming/reordering layers, Cartesian `(x, y)` drag-and-drop (`+Y` up, `(0, 0)` center) with inverse root rotation/scale mapping and magnetic center/sibling snapping, corner handle resizing, and arrow-key nudging ([src/playground/CanvasStage.tsx](src/playground/CanvasStage.tsx), [src/playground/LayerPanel.tsx](src/playground/LayerPanel.tsx)). |
+| Layer properties & state model | Base (`Default`) + per-state override inheritance (`Hover`, `Selected`, `+ Add state`) with `Edited` reset tags ([src/playground/types.ts](src/playground/types.ts), [src/playground/PropertiesPanel.tsx](src/playground/PropertiesPanel.tsx)). Each layer exposes Cartesian `X`/`Y`, `W`/`H`, `Rotation`, `Scale`, `Corner radius` (shapes), `Fill` + independent `Fill opacity`, `Stroke` + independent `Stroke opacity` + `Stroke thickness`, and `Preserve original SVG colors` for custom SVGs. |
+| Material Symbols & SVG-to-React | Searchable Google Material Symbols modal querying official `.codepoints` + Iconify search and fetching vector SVGs from `fonts.gstatic.com` ([src/playground/IconsModal.tsx](src/playground/IconsModal.tsx), [src/playground/materialSymbols.ts](src/playground/materialSymbols.ts)). Browser-native `DOMParser` SVG-to-React converter preserving SVG structure (`svgoConfig: { plugins: [] }` style) with upload/paste modal ([src/playground/svgToReact.ts](src/playground/svgToReact.ts), [src/playground/SvgImportModal.tsx](src/playground/SvgImportModal.tsx)). |
+| Code & ZIP export | **Export code** modal generating self-contained React `TSX` / `JSX`, standalone named-export SVG components, copy-to-clipboard, single-file download, and runnable Vite + React starter ZIP ([src/playground/codegen.ts](src/playground/codegen.ts), [src/playground/ExportModal.tsx](src/playground/ExportModal.tsx), [src/playground/zip.ts](src/playground/zip.ts)). |
+| Community | Contribute PR guide and `Buy me a coffee` gated on HTTPS `VITE_SUPPORT_URL` ([src/Community.tsx](src/Community.tsx)). |
 
-**Changes in this checkpoint.** Built the four screens in TSX, bundled Google Sans Flex and Material Symbols, and added a Windows localhost launcher. The replaceable logo is the `widgets` symbol in [the shared UI](src/ui.tsx). Preview artwork uses live markup and CSS.
+**Changes in this checkpoint.** Wired `ExportModal` and `SvgImportModal` into [src/Playground.tsx](src/Playground.tsx), [src/playground/LayerPanel.tsx](src/playground/LayerPanel.tsx), [src/playground/CanvasStage.tsx](src/playground/CanvasStage.tsx), [src/playground/PropertiesPanel.tsx](src/playground/PropertiesPanel.tsx), and [src/editor.css](src/editor.css); added recursive `SvgNode` rendering with optional original-color preservation; fixed strict recursive return types in [src/playground/SvgImportModal.tsx](src/playground/SvgImportModal.tsx); updated `handoff.md`.
 
-**Verification.** `npm run build` passed strict TypeScript checking and the Vite production build. All four screens rendered in a React smoke check. The running Vite process returned HTTP 200 for the entry page, TSX entry module, and both fonts. Chrome on the Windows desktop could not reach the isolated server. Desktop visual and interaction checks remain pending until the app runs in the user's terminal.
+**Verification.**
+- `npm run build` (`tsc --noEmit && vite build`): passed after code edits (`50` modules transformed; `dist/assets/index-CrP6vtV0.js` `309.31 kB`, `dist/assets/index-DmW9yciF.css` `41.48 kB`).
+- Export validation (`typescript.createProgram` with `strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `jsx: ReactJSX`): `0` diagnostics across generated `Untitled.tsx`, `Component2ndCard.tsx`, `ClassComponent.tsx`, and SVGR-style `BrandMark.tsx`; JSX transpilation passed with `0` diagnostics; React 19 `renderToString` executed exported `Untitled` and `Component2ndCard` cleanly across `Default`, `Hover`, and `Selected` states; ZIP archive emitted valid `PK` headers.
+- Browser/SSR checks: `dist/favicon.svg` verified with `#000000` light / `#ffffff` `@media (prefers-color-scheme: dark)` strokes; `Brand` confirmed rendering `brandLogo.tsx`.
+- **Unverified / pending:** Interactive browser visual review (pointer dragging, resize handles, modals, light/dark toggle, and browser tab favicon rendering) could not be automated because the IDE webview browser reported no connected browser window; verify in Chrome on localhost. Note: an unused draft module [src/playground/exportCode.ts](src/playground/exportCode.ts) from commit `903e377` remains in the tree alongside active [src/playground/codegen.ts](src/playground/codegen.ts).
 
 ## Design decisions to carry forward
 
-- Use Google Sans Flex throughout the app UI with optical sizing on and `slnt 0`, `wdth 100`, `ROND 0`. Use Material Symbols Outlined. Hovering a button smoothly changes its icon's fill from 0 to 1. Keyboard focus gets the same fill and a visible focus ring.
-- Use Material Design 3 semantic roles so the editor can be rebranded later. Keep canvas artwork colors independent of the editor theme. The palette and panel proportions are open.
-- Give whole-component and individual-layer selection distinct treatments in the design. Shared layer identity with per-state overrides is a **proposal** to review. First-release SVG editing granularity, local saving, and the animation library remain open.
+- Keep Google Sans Flex (`slnt 0`, `wdth 100`, `ROND 0`) and Material Symbols Outlined with smooth hover/focus `FILL` transitions, plus inline SVG glyphs for core editor controls so subsetted fonts never render fallback text.
+- Use `--md-sys-color-*` Material 3 semantic roles for Light/Dark/System UI surfaces while keeping component colors and the `#eeede7` artboard backdrop independent of editor theme.
+- Keep SVG-to-React conversion client-side via `DOMParser` (preserving structure like `svgoConfig: { plugins: [] }`) instead of bundling Babel/`@svgr/core` in the browser.
 
-## Next review
+## Next actions
 
-1. Open the existing playground with **Hover** active and the component root selected. Review the tilted card, layer hierarchy, and state controls at desktop and mobile sizes.
-2. Ask Swarup to identify where he would rotate the whole component, recolor just the card, and reset only the Hover rotation. Use those answers to revise the visual hierarchy.
-3. After visual review, map the remaining screens and state transitions. Confirm the selection and touch behavior before implementation.
+1. Visually review `#playground`, `#library`, `#contribute`, and `#coffee` on `http://127.0.0.1:4317/` in both Light and Dark themes.
+2. Decide on local-first project saving (`localStorage` / `.json` export), spring/Bézier transition graph editing (**Animate** mode), and cleaning up unused `src/playground/exportCode.ts`.
 
 ## Continuing in another chat
 
-Open [the repository](https://github.com/SwarupCreates/component-as-code) on the checkpoint branch, or send this file to the new assistant. Have it compare the handoff with the current checkout and read [the contributor instructions](AGENTS.md) before editing. For **each push or release**, update this file against the outgoing changes, record actual verification and outstanding issues, and include it in the pushed or tagged commit. Confirm the remote revision after publication.
+Open [the repository](https://github.com/SwarupCreates/component-as-code) on `feature/firstcommit-v1.0` and read [AGENTS.md](AGENTS.md) before editing. For every push or release, refresh `handoff.md` against the outgoing commit and verify the remote tree afterward.

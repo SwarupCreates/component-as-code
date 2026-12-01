@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { EditorGlyph } from './EditorIcons';
+import { parseInlineStyleString } from './svgToReact';
 import {
   colorWithOpacity,
   resolveLayerProps,
@@ -9,6 +10,7 @@ import {
   type LayerProps,
   type RootProps,
   type Selection,
+  type SvgNode,
 } from './types';
 
 type HandleCorner = 'nw' | 'ne' | 'se' | 'sw';
@@ -73,6 +75,40 @@ function parseViewBoxSize(viewBox: string): { w: number; h: number } {
     w: parts[2] > 0 ? parts[2] : 24,
     h: parts[3] > 0 ? parts[3] : 24,
   };
+}
+
+function renderGraphicNodes(
+  nodes: SvgNode[],
+  overrideColors?: { fill: string; stroke: string; strokeWidth: number },
+): React.ReactNode {
+  const shapeTags = new Set([
+    'path',
+    'circle',
+    'rect',
+    'ellipse',
+    'polygon',
+    'polyline',
+    'line',
+  ]);
+  return nodes.map((node, index) => {
+    const reactProps: Record<string, unknown> = { key: index };
+    for (const [k, v] of Object.entries(node.attrs)) {
+      if (k === 'style') {
+        reactProps.style = parseInlineStyleString(v);
+      } else {
+        reactProps[k] = v;
+      }
+    }
+    if (overrideColors && shapeTags.has(node.tag)) {
+      reactProps.fill = overrideColors.fill;
+      reactProps.stroke = overrideColors.stroke;
+      reactProps.strokeWidth = overrideColors.strokeWidth;
+    }
+    const children = node.children.length
+      ? renderGraphicNodes(node.children, overrideColors)
+      : undefined;
+    return React.createElement(node.tag, reactProps, children);
+  });
 }
 
 function ComponentComposition({
@@ -203,17 +239,28 @@ function ComponentComposition({
                 viewBox={layer.graphic.viewBox}
                 aria-hidden="true"
               >
-                {layer.graphic.paths.map((d, i) => (
-                  <path
-                    key={i}
-                    d={d}
-                    fill={fillColor}
-                    stroke={props.strokeWidth > 0 ? strokeColor : 'none'}
-                    strokeWidth={svgStrokeWidth}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                ))}
+                {layer.graphic.nodes?.length
+                  ? renderGraphicNodes(
+                      layer.graphic.nodes,
+                      layer.graphic.preserveColors
+                        ? undefined
+                        : {
+                            fill: fillColor,
+                            stroke: props.strokeWidth > 0 ? strokeColor : 'none',
+                            strokeWidth: svgStrokeWidth,
+                          },
+                    )
+                  : layer.graphic.paths.map((d, i) => (
+                      <path
+                        key={i}
+                        d={d}
+                        fill={fillColor}
+                        stroke={props.strokeWidth > 0 ? strokeColor : 'none'}
+                        strokeWidth={svgStrokeWidth}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                    ))}
               </svg>
             ) : null}
 

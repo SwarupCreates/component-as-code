@@ -31,6 +31,7 @@ type PropertiesPanelProps = {
   onResetLayer: <K extends keyof LayerProps>(layerId: string, prop: K) => void;
   onMoveOrder: (layerId: string, direction: -1 | 1) => void;
   onOpenIconsForLayer: (layerId: string) => void;
+  onTogglePreserveSvgColors: (layerId: string) => void;
 };
 
 function OverrideTag({
@@ -287,6 +288,7 @@ export function PropertiesPanel({
   onResetLayer,
   onMoveOrder,
   onOpenIconsForLayer,
+  onTogglePreserveSvgColors,
 }: PropertiesPanelProps) {
   const currentState = states[stateIndex] ?? states[0];
 
@@ -458,6 +460,16 @@ export function PropertiesPanel({
               <EditorGlyph name="interests" size={16} />
               <span>Change Material Symbol</span>
             </button>
+            {layer.graphic?.nodes?.length ? (
+              <label className="svg-preserve-toggle">
+                <input
+                  type="checkbox"
+                  checked={Boolean(layer.graphic.preserveColors)}
+                  onChange={() => onTogglePreserveSvgColors(layer.id)}
+                />
+                <span>Preserve original SVG colors</span>
+              </label>
+            ) : null}
           </div>
         )}
 

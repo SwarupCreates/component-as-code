@@ -2,9 +2,11 @@ import React, { useRef, useState } from 'react';
 import { CanvasStage } from './playground/CanvasStage';
 import { createIconDefaults, createInitialProject } from './playground/defaults';
 import { EditorGlyph } from './playground/EditorIcons';
+import { ExportModal } from './playground/ExportModal';
 import { IconsModal } from './playground/IconsModal';
 import { LayerPanel } from './playground/LayerPanel';
 import { PropertiesPanel } from './playground/PropertiesPanel';
+import { SvgImportModal } from './playground/SvgImportModal';
 import {
   type ComponentProject,
   type LayerBase,
@@ -31,6 +33,8 @@ export default function Playground() {
   const [iconsModal, setIconsModal] = useState<
     { open: false } | { open: true; mode: 'add' } | { open: true; mode: 'replace'; layerId: string }
   >({ open: false });
+  const [svgModalOpen, setSvgModalOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const idCounter = useRef(1);
   function nextId(prefix: string): string {
@@ -214,6 +218,42 @@ export default function Playground() {
     setSelection({ type: 'layer', id });
   }
 
+  function handleImportSvg(graphic: SvgGraphic) {
+    const id = nextId('svg');
+    const newLayer: LayerBase = {
+      id,
+      name: formatSymbolLabel(graphic.name),
+      kind: 'icon',
+      visible: true,
+      graphic,
+    };
+    const defaults = createIconDefaults();
+    setProject(prev => ({
+      ...prev,
+      layers: [...prev.layers, newLayer],
+      states: prev.states.map(s =>
+        s.isBase ? { ...s, layers: { ...s.layers, [id]: defaults } } : s,
+      ),
+    }));
+    setSelection({ type: 'layer', id });
+  }
+
+  function handleTogglePreserveSvgColors(layerId: string) {
+    setProject(prev => ({
+      ...prev,
+      layers: prev.layers.map(l => {
+        if (l.id !== layerId || !l.graphic) return l;
+        return {
+          ...l,
+          graphic: {
+            ...l.graphic,
+            preserveColors: !l.graphic.preserveColors,
+          },
+        };
+      }),
+    }));
+  }
+
   function handleToggleVisibility(layerId: string) {
     setProject(prev => ({
       ...prev,
@@ -297,7 +337,7 @@ export default function Playground() {
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLElement>) {
-    if (preview || iconsModal.open) return;
+    if (preview || iconsModal.open || svgModalOpen || exportModalOpen) return;
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -402,6 +442,14 @@ export default function Playground() {
                   <EditorGlyph name="interests" size={15} />
                   <span>Icons</span>
                 </button>
+                <button
+                  type="button"
+                  className="workbar-tool-btn"
+                  onClick={() => setSvgModalOpen(true)}
+                >
+                  <EditorGlyph name="upload" size={15} />
+                  <span>Import SVG</span>
+                </button>
               </>
             )}
 
@@ -423,6 +471,15 @@ export default function Playground() {
                 <span>Preview</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              className="export-code-btn"
+              onClick={() => setExportModalOpen(true)}
+            >
+              <EditorGlyph name="code" size={16} />
+              <span>Export code</span>
+            </button>
           </div>
         </div>
 
@@ -435,6 +492,7 @@ export default function Playground() {
             onSelect={setSelection}
             onAddShape={handleAddShape}
             onOpenIcons={() => setIconsModal({ open: true, mode: 'add' })}
+            onOpenSvgImport={() => setSvgModalOpen(true)}
             onToggleVisibility={handleToggleVisibility}
             onDeleteLayer={handleDeleteLayer}
             onRenameLayer={handleRenameLayer}
@@ -479,6 +537,7 @@ export default function Playground() {
             onOpenIconsForLayer={layerId =>
               setIconsModal({ open: true, mode: 'replace', layerId })
             }
+            onTogglePreserveSvgColors={handleTogglePreserveSvgColors}
           />
         </div>
       </section>
@@ -489,6 +548,18 @@ export default function Playground() {
         currentIconName={replacingLayer?.graphic?.name}
         onSelect={handleSelectSymbol}
         onClose={() => setIconsModal({ open: false })}
+      />
+
+      <SvgImportModal
+        open={svgModalOpen}
+        onImport={handleImportSvg}
+        onClose={() => setSvgModalOpen(false)}
+      />
+
+      <ExportModal
+        open={exportModalOpen}
+        project={project}
+        onClose={() => setExportModalOpen(false)}
       />
     </main>
   );

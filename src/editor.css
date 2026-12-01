@@ -176,9 +176,10 @@
 .panel-head {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.45rem;
   padding: 0.85rem 0.9rem;
   border-bottom: 1px solid var(--line);
 }
@@ -1238,4 +1239,194 @@
   .community-hero { grid-template-columns: 1fr; gap: 1rem; }
   .community-art { min-height: 9rem; }
   .community-art b,.community-art i { width: 6.5rem; }
+}
+
+
+/* Export Code & SVG Import Modals */
+.export-code-btn,
+.export-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.46rem 0.9rem;
+  border-radius: 2rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  transition: opacity var(--motion), transform var(--motion);
+}
+
+.export-code-btn:hover:enabled,
+.export-primary-btn:hover:enabled {
+  opacity: 0.92;
+}
+
+.export-modal,
+.svg-import-modal {
+  width: min(56rem, calc(100% - 2rem));
+  max-height: min(86dvh, 48rem);
+}
+
+.export-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.export-code-box,
+.code-preview-block {
+  flex: 1 1 auto;
+  min-height: 16rem;
+  margin: 0;
+  padding: 0.95rem 1.05rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--line);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.52;
+  overflow: auto;
+  tab-size: 2;
+}
+
+.export-foot,
+.svg-import-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+}
+
+.svg-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.svg-import-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.svg-name-field {
+  flex: 1 1 12rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.svg-name-field input {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.42rem 0.65rem;
+  background: var(--surface);
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.svg-preserve-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--ink);
+  padding: 0.35rem 0;
+  cursor: pointer;
+}
+
+.svg-preserve-toggle input {
+  accent-color: var(--primary);
+}
+
+.svg-import-split {
+  flex: 1 1 auto;
+  min-height: 15rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.svg-import-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0.4rem;
+}
+
+.svg-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.svg-pane-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.svg-import-pane textarea {
+  flex: 1 1 auto;
+  min-height: 13rem;
+  resize: none;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  padding: 0.85rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  outline: none;
+}
+
+.svg-import-pane textarea:focus {
+  border-color: var(--primary);
+}
+
+.svg-live-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.svg-preview-box {
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: #eeede7;
+  color: #22231e;
+  display: grid;
+  place-items: center;
+  padding: 0.25rem;
+}
+
+.svg-preview-box svg {
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 720px) {
+  .svg-import-split {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .export-code-btn span {
+    display: none;
+  }
 }

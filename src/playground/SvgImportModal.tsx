@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorGlyph } from './EditorIcons';
 import { convertSvgToReactComponent, parseSvgToGraphic } from './svgToReact';
-import type { SvgGraphic } from './types';
+import type { SvgGraphic, SvgNode } from './types';
 
 type SvgImportModalProps = {
   open: boolean;
@@ -216,8 +216,8 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
 function SvgNodePreview({
   node,
 }: {
-  node: { tag: string; attrs: Record<string, string>; children: any[] };
-}) {
+  node: SvgNode;
+}): React.ReactElement {
   const props: Record<string, unknown> = { ...node.attrs };
   if (typeof props.style === 'string') delete props.style;
   return React.createElement(
