@@ -57,17 +57,20 @@ Baseline: user-reported successful independent React ZIP test with Default, Hove
 
 ### Batch 2 — Nested Groups, Selection System & Editor Toolbar
 - [x] **Batch 2A — Nested Groups & Multi-Selection:** Introduced native `GroupLayer` (`kind: 'group'`, `parentId`, `childrenIds`, `schemaVersion: 2`), arbitrary nesting, exact 2D SRT composition (`transforms.ts`, `hierarchy.ts`), world-space preserving group/ungroup/reparent across all states with cycle & zero-scale guards, `selection.ts` (`'none' | 'root' | 'layers'`, `Shift+Click`, marquee drag, double-click enter / `Ctrl+Click` deep select, overlapping group+child normalization, honest `Mixed` multi-select inspector), recursive 3-engine runtime/export rendering, and non-destructive v1->v2 migration.
-- [x] **Batch 2B — Commands, Duplication, Clipboard & Undo/Redo:** Added centralized shortcut registry (`commands.ts`) with input/dialog/slider/dropdown/Preview isolation and reserved `P` (Pen) disabled until Batch 3, `Alt+Drag` + `Ctrl+D` step-and-repeat displacement (`duplication.ts`), internal + `CAC_LAYERS_V1` clipboard with deterministic cross-project state matching (unmatched source states omitted cleanly), arrow nudges (`1px`/`10px`), and `history.ts` Undo/Redo (`MAX_HISTORY_ENTRIES = 100`) for Batch 2 structural and canvas/inspector edits.
+- [x] **Batch 2B — Commands, Duplication, Clipboard & Undo/Redo:** Added centralized shortcut registry (`commands.ts`) with input/dialog/slider/dropdown/Preview isolation with `P` (Pen) enabled in Batch 3, `Alt+Drag` + `Ctrl+D` step-and-repeat displacement (`duplication.ts`), internal + `CAC_LAYERS_V1` clipboard with deterministic cross-project state matching (unmatched source states omitted cleanly), arrow nudges (`1px`/`10px`), and `history.ts` Undo/Redo (`MAX_HISTORY_ENTRIES = 100`) for Batch 2 structural and canvas/inspector edits.
 - [x] **Batch 2C — Floating Bottom Editor Toolbar & Viewport Zoom/Pan:** Relocated `Shape`, `Icons`, and `Import SVG` out of `.workbar-center` into a frosted floating bottom `EditorToolbar` above the state dock with Framer Motion active tool pills (`Select V`, `Hand H`, expandable `Shape tools` flyout with `Rectangle R`/`Ellipse O`/`Line L`/`All 27 shapes…`, `Group`/`Ungroup`, `Undo`/`Redo`), plus independent `{ zoom, panX, panY }` (`0.1–8x`) cursor-centered `Ctrl+Scroll` zoom, `Space+Drag`/`Hand` pan, `Fit artwork` (`Shift+1`), and `Zoom to selection` (`Shift+2`) HUD controls with zero leak into Previews or exports.
 
 ### Batch 2.2 - Global Iconography & Cursor Standardization
-- [x] Consolidated application controls onto the local official Material Symbols Outlined subset and shared typed registry. Verified Select, Pan, Group, Ungroup and the reserved fountain nib. Reused the approved menu animation, official family specimens and the independent artwork renderers. Documented cursor hotspots and adoption rules in the [visual review sheet](iconography-review.html) and [design guide](design.md#button-icons).
+- [x] Consolidated application controls onto the local official Material Symbols Outlined subset and shared typed registry. Verified Select, Pan, Group, Ungroup and the fountain nib. Reused the approved menu animation, official family specimens and the independent artwork renderers. Documented cursor hotspots and adoption rules in the [visual review sheet](iconography-review.html) and [design guide](design.md#button-icons).
 
 ### Batch 3 - Pen Tool & Bézier Editing
 - [x] Added the Design-only Pen tool (`P`), native `VectorPathLayer` with stable anchors/subpaths, click and Bézier drag drawing, open finish and close-on-start, point editing, four handle modes, exact segment subdivision, geometry history, and standard SVG paths in all three React exporters. See the [manual fixtures](vector-architecture.md#batch-3-manual-acceptance).
 
 ### Batch 4 — Per-Layer Timing, Opacity & Vector Animation
-- [ ] Support per-layer/per-group timing overrides (`delayMs`, `durationMs`, easing/spring) and `opacity` / `strokeDasharray` / `strokeDashoffset` keyframes plus editable `GradientDef` stop storage across `Framer Motion`, `Anime.js`, and `CSS` (enabling withheld gradient sphere and surface honest engine capability warnings where topological morphs or CSS gradient interpolation cannot run seamlessly).
+- [x] 4A — Interaction timing inheritance, per-layer overrides, group staggering and independent opacity. [Timing semantics](vector-architecture.md#4-per-layer-timing--multi-engine-compatibility-matrix)
+- [x] 4B — Native path stroke start, end, offset and direction across preview and exports. The browser benchmark authors and animates two Pen strokes sequentially.
+- [x] 4C — State geometry overrides and compatible Bézier morphs with topology diagnostics. CSS and incompatible paths switch geometry between states.
+- [x] 4D — Native gradient and paint integration, four authored fixtures in Chromium and WebKit, three-engine exports, and six starter-project builds. [Manual acceptance](vector-architecture.md#batch-4-manual-acceptance)
 
 ### Batch 5 — Full CloudStack Fidelity Reconciliation
 - [ ] Upgrade `createCloudStackProject()` to nested card + icon groups with separate collapsed outline (`#131317` / `#5A5D7B`) and expanded brand-color layers, state opacity crossfades (`100ms` exit / `400ms + 100ms` delay enter), per-card staggers (`0s` GCP, `0.05s` AWS, `0.10s` Azure), Azure SVG linear gradients, `stiffness: 400`, `damping: 35`, and side-by-side parity tests against [CloudStack.tsx](../src/library/fixtures/CloudStack.tsx).
@@ -75,7 +78,12 @@ Baseline: user-reported successful independent React ZIP test with Default, Hove
 ### Batch 6 — Advanced Vector Editing & Animated CAC Logo
 - [ ] Implement `"Convert to editable layers"` decomposing supported `<g>` and vector shapes (converting `logo.svg` into a `logo` Group containing `A`, `C1`, `C2`, `eye1`, `eye2` `VectorPathLayer`s with `bevel` join & `16px` stroke) while wrapping unsupported SVG features cleanly with explicit limitation badges; author the animated CAC brand logo study as an editable Library template.
 
-## Independent workstream — CAC Desktop ([desktop.md](desktop.md))
+## Independent workstream - CAC Cloud & Community
+
+- [x] Record the product direction, proposed technical design, provider constraints and independent C1–C10 milestones. [Cloud architecture](cloud.md) · [Registry and publication](registry.md)
+- [ ] Implement C1–C10 on the separate CAC Cloud schedule.
+
+## Independent workstream - CAC Desktop ([desktop.md](desktop.md))
 *Maintained independently of web sprint phases without duplicating the shared React/TypeScript frontend, breaking browser compatibility, or altering GitHub Pages builds. Do not install desktop runtime dependencies without explicit milestone approval.*
 - [ ] **D1:** Evaluate PWA, Electron (preferred Chromium desktop candidate), and Tauri; record runtime, sandbox preview, and packaging decision.
 - [ ] **D2:** Standalone Chromium application shell, offline operation, bundled assets, persistent local storage, and isolated preview child window.
@@ -83,7 +91,6 @@ Baseline: user-reported successful independent React ZIP test with Default, Hove
 - [ ] **D4:** Windows executable installer, application branding, GitHub Releases distribution, and future automatic update architecture.
 
 ## Future roadmap — do not implement in this sprint
-- Pen Tool: custom vector paths, anchor points, straight and Bézier segments, handles, open/closed paths, editing and export parity. Build on shape/path model after stabilization.
 - Evaluate GSAP for timeline animation, Lottie for prebuilt animation playback, Three.js for 3D. These have different capabilities; do not present them as interchangeable export engines. Review licensing and architecture first.
 - Expressive CAC letter-face brand character: blink, anticipation, squash/stretch, follow-through, contextual reactions and eventual AI design assistant identity.
 - AI design assistant/chatbot for component ideation; existing roadmap items such as registry, project persistence/accounts and community publishing remain deferred unless already implemented.

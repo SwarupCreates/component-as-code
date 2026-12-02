@@ -1,4 +1,4 @@
-import type { BezierAnchor, BezierHandle, HandleMode, VectorGeometry, VectorSubpath } from './types';
+import type { BezierAnchor, BezierHandle, ComponentState, HandleMode, VectorGeometry, VectorSubpath } from './types';
 
 export type PathPoint = { x: number; y: number };
 export type PathSegment = {
@@ -26,28 +26,39 @@ export function pathSegments(subpath: VectorSubpath): PathSegment[] {
 const format = (value: number) => String(Number(value.toFixed(8)));
 const svgPoint = ({ x, y }: PathPoint) => format(x) + ' ' + format(-y);
 
-export function compileSubpath(subpath: VectorSubpath): string {
+export function compileSubpath(subpath: VectorSubpath, normalizeCubics = false): string {
   if (!subpath.anchors.length) return '';
   const parts = ['M ' + svgPoint(subpath.anchors[0])];
-  for (const { index, to, p1, p2, cubic } of pathSegments(subpath)) {
+  for (const { index, from, to, p1, p2, cubic } of pathSegments(subpath)) {
     if (cubic) parts.push('C ' + [p1, p2, to].map(svgPoint).join(' '));
+    else if (normalizeCubics) parts.push('C ' + [lerp(from, to, 1 / 3), lerp(from, to, 2 / 3), to].map(svgPoint).join(' '));
     else if (!subpath.closed || index < subpath.anchors.length - 1) parts.push('L ' + svgPoint(to));
   }
   if (subpath.closed) parts.push('Z');
   return parts.join(' ');
 }
 
-export function compileVectorPath(geometry: VectorGeometry) {
+export function compileVectorPath(geometry: VectorGeometry, normalizeCubics = false) {
   const closed = geometry.subpaths.filter(path => path.closed);
   const open = geometry.subpaths.filter(path => !path.closed);
   const primary = closed.length ? closed : open;
   return {
     viewBox: [-geometry.width / 2, -geometry.height / 2, geometry.width, geometry.height].map(format).join(' '),
-    d: primary.map(compileSubpath).join(' '),
-    openD: closed.length ? open.map(compileSubpath).join(' ') : '',
+    d: primary.map(path => compileSubpath(path, normalizeCubics)).join(' '),
+    openD: closed.length ? open.map(path => compileSubpath(path, normalizeCubics)).join(' ') : '',
     isOpen: closed.length === 0,
     fillRule: geometry.fillRule,
   };
+}
+
+export function pathTopology(geometry: VectorGeometry): string {
+  return JSON.stringify([geometry.width, geometry.height, geometry.subpaths.map(path => [
+    path.id, path.closed, path.anchors.map(anchor => anchor.id),
+  ])]);
+}
+
+export function hasStatePathGeometry(states: ComponentState[], layerId: string) {
+  return states.some(state => Boolean(state.layers[layerId]?.pathGeometry));
 }
 
 export function splitSegment(path: VectorSubpath, index: number, t: number, id: string): VectorSubpath {
@@ -145,13 +156,27 @@ export function frameSubpath(path: VectorSubpath) {
 }
 
 export function rekeyVectorGeometry(geometry: VectorGeometry, id: string): VectorGeometry {
-  geometry = normalizeVectorGeometry(geometry);
-  return {
-    ...geometry,
-    subpaths: geometry.subpaths.map((path, i) => ({
-      ...path, id: `${id}-subpath-${i}`,
-      anchors: path.anchors.map((anchor, j) => ({ ...anchor, id: `${id}-subpath-${i}-point-${j}` })),
-    })),
+  return createVectorGeometryRekeyer(id)(geometry);
+}
+
+export function createVectorGeometryRekeyer(layerId: string) {
+  const ids = new Map<string, string>();
+  const key = (original: string) => {
+    const existing = ids.get(original);
+    if (existing) return existing;
+    const next = layerId + '-vector-' + ids.size;
+    ids.set(original, next);
+    return next;
+  };
+  return (value: VectorGeometry): VectorGeometry => {
+    const geometry = normalizeVectorGeometry(value);
+    return {
+      ...geometry,
+      subpaths: geometry.subpaths.map(path => ({
+        ...path, id: key(path.id),
+        anchors: path.anchors.map(anchor => ({ ...anchor, id: key(anchor.id) })),
+      })),
+    };
   };
 }
 

@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { isLayerEffectivelyVisible } from './hierarchy';
 import { generateComponentCode, generateSvgLayerModule } from './codegen';
 import type { ComponentProject, MotionEngine } from './types';
+import { hasStatePathGeometry } from './vectorPath';
 import { createStarterZip, triggerBlobDownload } from './starterZip';
 import { launchPreview } from '../preview/launch';
 
@@ -141,6 +142,10 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
               ariaLabel="Export animation engine"
               compact
             />
+          )}
+          {!showSvg && engine === 'css' && project.layers.some(layer =>
+            layer.kind === 'path' && hasStatePathGeometry(project.states, layer.id)) && (
+            <p className="coord-hint">CSS switches path geometry between states. Framer Motion and Anime.js morph compatible paths.</p>
           )}
 
           <AnimatedSegmentedControl<'tsx' | 'jsx'>

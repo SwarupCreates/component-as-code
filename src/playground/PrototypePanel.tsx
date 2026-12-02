@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimationEngineSelector } from '../components/AnimationEngineSelector';
 import { CurveEditor } from './CurveEditor';
 import { Icon } from '../components/Icon';
+import { resolveTimingOverride } from './layerTiming';
 import {
   ACTION_OPTIONS,
   ANIMATION_OPTIONS,
@@ -23,12 +24,15 @@ import {
   type EasingPreset,
   type InteractionAction,
   type InteractionTrigger,
+  type LayerBase,
+  type LayerTimingOverride,
   type MotionEngine,
   type StateInteraction,
   type StateNameValidation,
   type TransitionAnimation,
   type TransitionConfig,
   type TransitionDirection,
+  type TimingOverride,
 } from './types';
 
 function createRule(states: ComponentState[], currentState: ComponentState): StateInteraction {
@@ -141,9 +145,122 @@ function KeyGamepadCapture({
   );
 }
 
+function LayerTimingFields({ label, inherited, value, onChange }: {
+  label: string;
+  inherited: TransitionConfig;
+  value: TimingOverride;
+  onChange: (value: TimingOverride) => void;
+}) {
+  const resolved = resolveTimingOverride(inherited, value);
+  return (
+    <fieldset className="proto-timing-fields">
+      <legend>{label}</legend>
+      {(['durationMs', 'delayMs'] as const).map(key => {
+        const name = key === 'durationMs' ? 'duration' : 'delay';
+        return (
+          <label className="proto-row" key={key}>
+            <span className="proto-row-label">{name === 'duration' ? 'Duration' : 'Delay'}</span>
+            <div className="num-input-wrap">
+              <input
+                type="number"
+                min={0}
+                step={25}
+                aria-label={label + ' ' + name + ' ms'}
+                value={value[key] ?? ''}
+                placeholder={String(inherited[key] ?? 0)}
+                disabled={key === 'durationMs' && isSpringEasing(resolved.easing)}
+                onChange={e => onChange({
+                  ...value,
+                  [key]: e.target.value === '' ? undefined : Math.max(0, e.target.valueAsNumber || 0),
+                })}
+              />
+              <span className="num-unit">ms</span>
+            </div>
+          </label>
+        );
+      })}
+      <label className="proto-row">
+        <span className="proto-row-label">Easing</span>
+        <select className="proto-select"
+          aria-label={label + ' easing'}
+          value={value.easing ?? ''}
+          onChange={e => onChange({
+            ...value,
+            easing: (e.target.value || undefined) as EasingPreset | undefined,
+            bezier: undefined,
+            spring: undefined,
+          })}
+        >
+          <option value="">Inherited</option>
+          {[...BEZIER_EASING_OPTIONS, ...SPRING_EASING_OPTIONS].map(option =>
+            <option key={option.value} value={option.value}>{option.label}</option>,
+          )}
+        </select>
+      </label>
+      {(value.easing === 'custom-spring' || value.easing === 'custom-bezier') && (
+        <CurveEditor transition={resolved} onChange={patch => onChange({ ...value, ...patch })} />
+      )}
+    </fieldset>
+  );
+}
+
+function SelectedLayerTiming({ layer, transition, onChange }: {
+  layer: LayerBase;
+  transition: TransitionConfig;
+  onChange: (value?: LayerTimingOverride) => void;
+}) {
+  const override = transition.layerTiming?.[layer.id];
+  const { opacity, stagger, ...motion } = override ?? {};
+  const inherited = resolveTimingOverride(transition);
+  const motionInherited = { ...resolveTimingOverride(inherited, motion), delayMs: motion.delayMs };
+  return (
+    <details className="proto-layer-timing" key={layer.id}>
+      <summary>Layer timing · {layer.name}</summary>
+      <p>Empty fields inherit the interaction or layer values.</p>
+      <LayerTimingFields label="Layer motion" inherited={inherited} value={motion}
+        onChange={value => onChange({ ...value, opacity, stagger })} />
+      <LayerTimingFields label="Layer opacity" inherited={motionInherited} value={opacity ?? {}}
+        onChange={value => onChange({ ...motion, opacity: value, stagger })} />
+      {layer.kind === 'group' && (
+        <>
+          <label className="proto-row">
+            <span className="proto-row-label">Child stagger</span>
+            <div className="num-input-wrap">
+              <input type="number" min={0} step={25} aria-label="Child stagger ms"
+                value={stagger?.intervalMs ?? ''}
+                placeholder="0"
+                onChange={e => onChange({
+                  ...motion, opacity,
+                  stagger: e.target.value === '' ? undefined : {
+                    intervalMs: Math.max(0, e.target.valueAsNumber || 0),
+                    order: stagger?.order ?? 'forward',
+                  },
+                })} />
+              <span className="num-unit">ms</span>
+            </div>
+          </label>
+          <label className="proto-row">
+            <span className="proto-row-label">Order</span>
+            <select className="proto-select" aria-label="Child stagger order" value={stagger?.order ?? 'forward'}
+              onChange={e => onChange({
+                ...motion, opacity,
+                stagger: { intervalMs: stagger?.intervalMs ?? 0, order: e.target.value === 'reverse' ? 'reverse' : 'forward' },
+              })}>
+              <option value="forward">Forward</option>
+              <option value="reverse">Reverse</option>
+            </select>
+          </label>
+        </>
+      )}
+      {override && <button type="button" className="tool-chip" onClick={() => onChange()}>Reset layer timing to inherited</button>}
+    </details>
+  );
+}
+
 export function PrototypePanel({
   states,
   stateIndex,
+  selectedLayer,
   motionEngine,
   onChangeMotionEngine,
   onRenameState,
@@ -151,10 +268,11 @@ export function PrototypePanel({
 }: {
   states: ComponentState[];
   stateIndex: number;
+  selectedLayer?: LayerBase;
   motionEngine: MotionEngine;
   onChangeMotionEngine: (engine: MotionEngine) => void;
   onRenameState: (stateId: string, name: string) => StateNameValidation;
-  onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[]) => void;
+  onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[], historyLabel?: string) => void;
 }) {
   const currentState = states[stateIndex] ?? states[0];
   const interactions = currentState.interactions ?? [];
@@ -220,7 +338,7 @@ export function PrototypePanel({
     );
   }
 
-  function handlePatchTransition(id: string, patch: Partial<TransitionConfig>) {
+  function handlePatchTransition(id: string, patch: Partial<TransitionConfig>, historyLabel?: string) {
     onUpdateStateInteractions(
       currentState.id,
       interactions.map(item => {
@@ -240,6 +358,7 @@ export function PrototypePanel({
         }
         return { ...item, transition: nextTransition };
       }),
+      historyLabel,
     );
   }
 
@@ -620,6 +739,16 @@ export function PrototypePanel({
                                 </div>
                               </label>
                             </>
+                          )}
+                          {t.animation === 'smart-animate' && selectedLayer && (
+                            <SelectedLayerTiming layer={selectedLayer} transition={t} onChange={value => {
+                              const layerTiming = { ...t.layerTiming };
+                              if (value) layerTiming[selectedLayer.id] = value;
+                              else delete layerTiming[selectedLayer.id];
+                              handlePatchTransition(rule.id, {
+                                layerTiming: Object.keys(layerTiming).length ? layerTiming : undefined,
+                              }, 'Edit layer timing');
+                            }} />
                           )}
 
                           {rule.trigger !== 'after-delay' && (

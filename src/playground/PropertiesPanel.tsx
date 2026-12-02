@@ -13,6 +13,8 @@ import { transitionSummary } from './motionMath';
 import { PrototypePanel } from './PrototypePanel';
 import { SelectionColorsSection } from './SelectionColorsSection';
 import { resolveSvgAppearance } from './svgPaint';
+import { resolveStrokeTrim } from './strokeTrim';
+import { defaultGradient, type PaintChannel } from './nativePaint';
 import {
   SHAPE_CATEGORIES,
   SHAPE_DEFINITIONS,
@@ -22,7 +24,7 @@ import {
   resolveShapeType,
 } from './shapes';
 import { resolveStateInteractions } from './useStateMachine';
-import { isValidSubpath, moveBezierHandle, setHandleMode } from './vectorPath';
+import { isValidSubpath, moveBezierHandle, pathTopology, setHandleMode } from './vectorPath';
 import type { PointEditSelection } from './useVectorPointEditor';
 import {
   clamp,
@@ -37,6 +39,7 @@ import {
   type LayerBase,
   type LayerProps,
   type MotionEngine,
+  type NativeGradient,
   type RootProps,
   type Selection,
   type ShapeType,
@@ -57,6 +60,7 @@ export type InspectorTab = 'design' | 'prototype';
 type PropertiesPanelProps = {
   pointEdit: PointEditSelection | null;
   onCommitVectorGeometry: (id: string, geometry: VectorGeometry, label: string) => void;
+  onSetVectorGeometryScope: (id: string, stateSpecific: boolean) => void;
   onStartPointEdit: (id: string) => void;
   onDeleteVectorAnchors: (ids: string[]) => void;
   onRenameLayer: (id: string, name: string) => void;
@@ -92,7 +96,7 @@ type PropertiesPanelProps = {
   onResetSvgSlotPaint: (layerId: string, slotId: string) => void;
   onResetAllSvgSlotPaints: (layerId: string) => void;
   onRenameState: (stateId: string, name: string) => StateNameValidation;
-  onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[]) => void;
+  onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[], historyLabel?: string) => void;
 };
 
 function OverrideTag({
@@ -258,6 +262,70 @@ function SliderField({
       />
     </div>
   );
+}
+
+function NativeGradientEditor({ channel, paint, seed, onChange }: {
+  channel: PaintChannel;
+  paint: VectorPaint;
+  seed: string;
+  onChange: (paint: VectorPaint) => void;
+}) {
+  const title = channel === 'fill' ? 'Fill' : 'Stroke';
+  const definition = paint.kind === 'gradient' ? paint.definition : undefined;
+  const patch = (next: NativeGradient, opacity = paint.kind === 'none' ? 1 : paint.opacity) =>
+    onChange({ kind: 'gradient', gradientId: channel, opacity, definition: next });
+  const editStop = (index: number, change: Partial<NativeGradient['stops'][number]>) => {
+    if (!definition) return;
+    patch({ ...definition, stops: definition.stops.map((stop, i) => i === index ? { ...stop, ...change } : stop) });
+  };
+  return <div className="prop-group">
+    <label className="proto-row">
+      <span className="proto-row-label">{title} paint</span>
+      <select className="proto-select" aria-label={title + ' paint type'} value={definition?.kind ?? paint.kind}
+        onChange={e => {
+          const value = e.target.value;
+          if (value === 'none') onChange({ kind: 'none' });
+          else if (value === 'solid') onChange({ kind: 'solid', color: normalizeHex(seed), opacity: paint.kind === 'none' ? 1 : paint.opacity });
+          else if (value === 'linear' || value === 'radial') patch({ ...(definition ?? defaultGradient(value, seed)), kind: value });
+        }}>
+        <option value="none">None</option><option value="solid">Solid</option>
+        <option value="linear">Linear gradient</option><option value="radial">Radial gradient</option>
+      </select>
+    </label>
+    {definition && <>
+      <div className="prop-grid-2">
+        {(definition.kind === 'linear' ? ['x1', 'y1', 'x2', 'y2'] as const : ['cx', 'cy', 'r'] as const).map(key =>
+          <label className="proto-inline-field" key={key}>
+            <span className="proto-inline-label">{key === 'r' ? 'Radius' : key.toUpperCase()} %</span>
+            <input type="number" min={0} max={100} aria-label={title + ' gradient ' + key}
+              value={Math.round(definition[key] * 100)}
+              onChange={e => patch({ ...definition, [key]: clamp(Number(e.target.value) / 100, 0, 1) })} />
+          </label>,
+        )}
+      </div>
+      <SliderField label={title + ' gradient opacity'} min={0} max={100} step={1}
+        value={Math.round((paint.kind === 'gradient' ? paint.opacity : 1) * 100)}
+        display={Math.round((paint.kind === 'gradient' ? paint.opacity : 1) * 100) + '%'}
+        onChange={value => patch(definition, value / 100)} />
+      {definition.stops.map((stop, index) => <fieldset className="proto-timing-fields" key={index}>
+        <legend>{title} stop {index + 1}</legend>
+        <label className="proto-row">
+          <span className="proto-row-label">Color</span>
+          <input type="color" aria-label={title + ' stop ' + (index + 1) + ' color'}
+            value={stop.color} onChange={e => editStop(index, { color: e.target.value })} />
+        </label>
+        {(['offset', 'opacity'] as const).map(key => <SliderField key={key} label={title + ' stop ' + (index + 1) + ' ' + key}
+          min={0} max={100} step={1} value={Math.round(stop[key] * 100)} display={Math.round(stop[key] * 100) + '%'}
+          onChange={value => editStop(index, { [key]: value / 100 })} />)}
+        {definition.stops.length > 2 && <button type="button" className="tool-chip"
+          onClick={() => patch({ ...definition, stops: definition.stops.filter((_, i) => i !== index) })}>Remove {title.toLowerCase()} stop {index + 1}</button>}
+      </fieldset>)}
+      {definition.stops.length < 16 && <button type="button" className="tool-chip"
+        onClick={() => patch({ ...definition, stops: [...definition.stops, { offset: 0.5, color: '#808080', opacity: 1 }] })}>
+        Add {title.toLowerCase()} stop
+      </button>}
+    </>}
+  </div>;
 }
 
 function ColorOpacityField({
@@ -481,6 +549,7 @@ function VectorInspector({ layer, editing, onCommit, onEdit, onDelete, onRename 
 export function PropertiesPanel({
   pointEdit,
   onCommitVectorGeometry,
+  onSetVectorGeometryScope,
   onStartPointEdit,
   onDeleteVectorAnchors,
   onRenameLayer,
@@ -587,6 +656,9 @@ export function PropertiesPanel({
       <aside className="inspector" aria-label="Properties">
         {inspectorHead}
         <PrototypePanel
+          selectedLayer={selection.type === 'layers' && selection.ids.length === 1
+            ? layers.find(layer => layer.id === selection.ids[0])
+            : undefined}
           states={states}
           stateIndex={stateIndex}
           motionEngine={motionEngine}
@@ -1363,11 +1435,35 @@ export function PropertiesPanel({
           />
         )}
 
-        {layer.kind === 'path' && <VectorInspector layer={layer}
+        {layer.kind === 'path' && <div className="prop-group">
+          <label className="proto-row">
+            <span className="proto-row-label">Geometry</span>
+            <select className="proto-select" aria-label="Path geometry scope"
+              value={props.pathGeometry ? 'state' : 'shared'}
+              onChange={e => onSetVectorGeometryScope(layer.id, e.target.value === 'state')}>
+              <option value="shared">Shared across states</option>
+              <option value="state">This state only</option>
+            </select>
+          </label>
+          {(() => {
+            const shape = pathTopology(props.pathGeometry ?? layer.geometry);
+            const mismatches = states.filter(state => state.id !== currentState.id &&
+              pathTopology(state.layers[layer.id]?.pathGeometry ?? layer.geometry) !== shape);
+            return mismatches.length > 0
+              ? <p className="coord-hint" role="status">Geometry switches instantly for {mismatches.map(state => state.name).join(', ')} because contours or anchor order differ.</p>
+              : motionEngine === 'css' && states.some(state => state.layers[layer.id]?.pathGeometry)
+                ? <p className="coord-hint">CSS switches path geometry instantly. Framer Motion and Anime.js can morph matching anchors.</p>
+                : null;
+          })()}
+        </div>}
+        {layer.kind === 'path' && <VectorInspector layer={props.pathGeometry ? { ...layer, geometry: props.pathGeometry } : layer}
           editing={pointEdit?.layerId === layer.id ? pointEdit : null} onCommit={onCommitVectorGeometry}
           onEdit={() => onStartPointEdit(layer.id)} onDelete={onDeleteVectorAnchors} onRename={onRenameLayer} />}
 
-        {showUniformPaintControls && (layer.kind === 'path' ? layer.geometry.subpaths.some(path => path.closed) : layer.kind !== 'shape' || shapeDef.editable.fill) && (
+        {layer.kind === 'path' && (props.pathGeometry ?? layer.geometry).subpaths.some(path => path.closed) &&
+          <NativeGradientEditor channel="fill" paint={resolveLayerFillPaint(props)} seed={props.fill}
+            onChange={fillPaint => onPatchLayer(layer.id, { fillPaint })} />}
+        {showUniformPaintControls && (layer.kind === 'path' ? (props.pathGeometry ?? layer.geometry).subpaths.some(path => path.closed) && props.fillPaint?.kind !== 'gradient' : layer.kind !== 'shape' || shapeDef.editable.fill) && (
           <ColorOpacityField
             title="Fill"
             color={props.fill}
@@ -1412,9 +1508,39 @@ export function PropertiesPanel({
           />
         )}
 
+        {layer.kind === 'path' && (() => {
+          const trim = resolveStrokeTrim(props);
+          return (
+            <div className="prop-group stroke-thickness-group">
+              <h4>Stroke trim</h4>
+              {([
+                ['strokeTrimStart', 'Stroke start', trim.start, 0],
+                ['strokeTrimEnd', 'Stroke end', trim.end, 0],
+                ['strokeTrimOffset', 'Stroke offset', trim.offset, -100],
+              ] as const).map(([key, label, value, min]) => (
+                <SliderField key={key} label={label} value={value * 100} display={Math.round(value * 100) + '%'}
+                  min={min} max={100} step={1}
+                  overridden={isLayerOverridden(currentState, layer.id, key)}
+                  onChange={next => onUpdateLayer(layer.id, key, next / 100)}
+                  onReset={() => onResetLayer(layer.id, key)} />
+              ))}
+              <label className="proto-row">
+                <span className="proto-row-label">Direction</span>
+                <select className="proto-select" aria-label="Stroke direction" value={trim.direction}
+                  onChange={e => onUpdateLayer(layer.id, 'strokeTrimDirection', e.target.value === 'reverse' ? 'reverse' : 'forward')}>
+                  <option value="forward">Forward</option>
+                  <option value="reverse">Reverse</option>
+                </select>
+              </label>
+            </div>
+          );
+        })()}
+
         {showUniformPaintControls && (
           <>
-            <ColorOpacityField
+            {layer.kind === 'path' && <NativeGradientEditor channel="stroke" paint={resolveLayerStrokePaint(props)} seed={props.stroke}
+              onChange={strokePaint => onPatchLayer(layer.id, { strokePaint, ...(strokePaint.kind !== 'none' && !props.strokeWidth ? { strokeWidth: 2 } : {}) })} />}
+            {(layer.kind !== 'path' || props.strokePaint?.kind !== 'gradient') && <ColorOpacityField
               title="Stroke"
               color={props.stroke}
               opacity={props.strokeOpacity}
@@ -1463,7 +1589,7 @@ export function PropertiesPanel({
                 onResetLayer(layer.id, 'strokeOpacity');
                 onResetLayer(layer.id, 'strokePaint');
               }}
-            />
+            />}
 
             <div className="prop-group stroke-thickness-group">
               <SliderField

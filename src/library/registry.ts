@@ -74,7 +74,7 @@ const cloudStackEntry: LibraryComponentEntry = {
   editability: {
     level: 'partial',
     summary:
-      'Opens a 6-layer editable Playground template with spring 400/35 physics; grouped staggers and outline-to-color opacity crossfade await Phase 3 groups.',
+      'Opens an editable Playground project with nested provider groups, original SVG artwork, individual card delays and an outline-to-color crossfade.',
     limitations: CLOUD_STACK_LIMITATIONS,
   },
   preview: {

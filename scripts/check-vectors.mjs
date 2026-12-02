@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { createElement, Fragment } from 'react';
 import * as React from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
@@ -8,7 +9,29 @@ import * as AnimeJs from 'animejs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { transform } from 'esbuild';
-import { createServer } from 'vite';
+import { build, createServer } from 'vite';
+
+async function buildStarter(archive, engine, format) {
+  const cache = path.resolve('node_modules/.cache');
+  await mkdir(cache, { recursive: true });
+  const root = await mkdtemp(path.join(cache, 'cac-vector-' + engine + '-' + format + '-'));
+  let entries = 0;
+  for (let offset = 0; archive.readUInt32LE(offset) === 0x04034b50;) {
+    const size = archive.readUInt32LE(offset + 18);
+    const nameLength = archive.readUInt16LE(offset + 26);
+    const extraLength = archive.readUInt16LE(offset + 28);
+    const name = archive.toString('utf8', offset + 30, offset + 30 + nameLength);
+    const data = offset + 30 + nameLength + extraLength;
+    const target = path.resolve(root, name);
+    assert.ok(target.startsWith(root + path.sep), 'ZIP entry outside the target directory');
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, archive.subarray(data, data + size));
+    offset = data + size;
+    entries++;
+  }
+  assert.ok(entries >= 6);
+  await build({ root, logLevel: 'error' });
+}
 
 // Minimal XML DOMParser shim for Node so parseSvgToGraphic runs identically on static SVG fixtures.
 if (typeof globalThis.DOMParser === 'undefined') {
@@ -326,13 +349,18 @@ try {
   assert.ok(azureStops.length >= 4, 'Azure SVG gradients should expose stop slots');
 
   // Verify Collapsed Base resolves to override & Expanded resolves to preserve
-  const collapsedAws = resolveSvgAppearance(awsLayer, cloud.states, 0);
+  const outlineAws = cloud.layers.find(l => l.id === 'cs-aws-outline-icon');
+  const collapsedAws = resolveSvgAppearance(outlineAws, cloud.states, 0);
   const expandedAws = resolveSvgAppearance(awsLayer, cloud.states, 1);
   assert.equal(collapsedAws.mode, 'override');
   assert.equal(collapsedAws.fillCss, 'rgba(19, 19, 23, 1)');
   assert.equal(collapsedAws.strokeCss, 'rgba(90, 93, 123, 1)');
   assert.equal(expandedAws.mode, 'preserve');
-  assert.equal(expandedAws.hasMixedModesAcrossStates, true);
+  assert.equal(expandedAws.hasMixedModesAcrossStates, false);
+  assert.equal(cloud.states[0].layers['cs-outline'].opacity, 1);
+  assert.equal(cloud.states[1].layers['cs-outline'].opacity, 0);
+  assert.equal(cloud.states[0].layers['cs-brand'].opacity, 0);
+  assert.equal(cloud.states[1].layers['cs-brand'].opacity, 1);
 
   // Edit Selection Colors in Expanded state & compile across all 3 engines
   const editedCloud = structuredClone(cloud);
@@ -500,7 +528,130 @@ try {
     }
   }
 
-  console.log('Passed: SVG paint, CloudStack, v1 migration, native straight/cubic/compound paths, exact subdivision, nested bounds, IDs, state paint and three-engine TSX/JSX/ZIP.');
+  const { resolveStrokeTrim, compileStrokeContours } = await server.ssrLoadModule('/src/playground/strokeTrim.ts');
+  assert.equal(resolveStrokeTrim({}).dasharray, '1 0');
+  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.5, strokeTrimEnd: 0.5 }).opacity, 0);
+  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.75, strokeTrimEnd: 0.25 }).opacity, 0);
+  assert.equal(resolveStrokeTrim({ strokeTrimEnd: 0.25, strokeTrimDirection: 'reverse' }).dashoffset, -0.75);
+  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.25, strokeTrimEnd: 0.75, strokeTrimOffset: 1 }).dashoffset, -1.25);
+  assert.equal(compileStrokeContours(geometry).length, 2);
+  assert.equal(compileStrokeContours({
+    ...geometry, subpaths: [{ ...open, anchors: open.anchors.map(anchor => ({
+      ...anchor, x: 0, y: 0, inHandle: undefined, outHandle: undefined,
+    })) }],
+  }).length, 0);
+  const inkId = native.layers.find(layer => layer.kind === 'path').id;
+  const trimmed = {
+    ...native,
+    states: native.states.map((state, index) => ({
+      ...state, layers: {
+        ...state.layers,
+        [inkId]: { ...state.layers[inkId], strokeTrimEnd: index === 0 ? 0 : 0.5, strokeTrimDirection: 'reverse' },
+      },
+    })),
+  };
+  const { pathTopology } = await server.ssrLoadModule('/src/playground/vectorPath.ts');
+  const { resolveLayerProps } = await server.ssrLoadModule('/src/playground/types.ts');
+  const override = {
+    ...geometry, subpaths: geometry.subpaths.map(path => ({
+      ...path, anchors: path.anchors.map((anchor, i) => i === 0 ? { ...anchor, x: anchor.x + 8 } : anchor),
+    })),
+  };
+  assert.equal(pathTopology(override), pathTopology(geometry));
+  assert.notEqual(pathTopology({ ...geometry, subpaths: geometry.subpaths.slice(1) }), pathTopology(geometry));
+  assert.notEqual(pathTopology({ ...geometry, subpaths: [...geometry.subpaths].reverse() }), pathTopology(geometry));
+  const morph = {
+    ...trimmed,
+    states: trimmed.states.map((state, i) => ({
+      ...state, layers: { ...state.layers, [inkId]: { ...state.layers[inkId], ...(i === 0 ? {} : { pathGeometry: override }) } },
+    })),
+  };
+  assert.equal(resolveLayerProps(morph.states, 0, inkId).pathGeometry, undefined);
+  assert.deepEqual(resolveLayerProps(morph.states, 1, inkId).pathGeometry, override);
+  const pastedMorph = pasteClipboardIntoProject(morph, buildClipboardPayload(morph, ['outer'], 'morph-source'), makeId).project;
+  const pastedMorphPath = pastedMorph.layers.filter(layer => layer.kind === 'path').at(-1);
+  assert.equal(pathTopology(pastedMorphPath.geometry), pathTopology(resolveLayerProps(pastedMorph.states, 1, pastedMorphPath.id).pathGeometry));
+  for (const engine of ['framer-motion', 'animejs', 'css']) {
+    for (const format of ['tsx', 'jsx']) {
+      const output = generateComponentCode({ ...morph, motionEngine: engine }, format);
+      if (format === 'tsx') assert.deepEqual(checkStrictTsx(output.code, 'TrimmedInk.tsx'), [], engine);
+      const id = 'virtual:trimmed-' + engine + '.' + format;
+      modules.set(id, format === 'jsx' ? (await transform(output.code, { loader: 'jsx', jsx: 'automatic' })).code : output.code);
+      const { NativeInk } = await server.ssrLoadModule(id);
+      const html = renderToStaticMarkup(createElement(NativeInk, { stateOverride: 'Hover' }));
+      assert.equal((html.match(/pathLength="1"/g) ?? []).length, 2);
+      assert.match(html, /stroke-dasharray(?::|=")0\.5[ ,]+0\.5/);
+      assert.match(html, /stroke-dashoffset(?::|=")-0\.5/);
+      assert.ok(Buffer.from(createStarterZip(output, format)).includes(Buffer.from(output.code)));
+    }
+  }
+
+  const { defaultGradient, nativePaintFrames } = await server.ssrLoadModule('/src/playground/nativePaint.ts');
+  const ink = morph.layers.find(layer => layer.id === inkId);
+  const painted = {
+    ...morph,
+    states: morph.states.map((state, i) => ({
+      ...state,
+      layers: {
+        ...state.layers,
+        [inkId]: {
+          ...state.layers[inkId],
+          fillPaint: { kind: 'gradient', gradientId: 'fill', opacity: 0.7,
+            definition: { ...defaultGradient(i ? 'radial' : 'linear', '#a53372'), cx: 0.3 } },
+          strokePaint: { kind: 'gradient', gradientId: 'stroke', opacity: 0.6,
+            definition: { ...defaultGradient('linear', '#996611'), y2: 0.2 } },
+        },
+      },
+    })),
+  };
+  const frames = nativePaintFrames(painted.states, ink);
+  assert.equal(frames[0].find(track => track.key === 'fill-linear-2').opacity, 0.7);
+  assert.equal(frames[1].find(track => track.key === 'fill-linear-2').opacity, 0);
+  assert.equal(frames[0].find(track => track.key === 'fill-radial-2').opacity, 0);
+  assert.equal(frames[1].find(track => track.key === 'fill-radial-2').opacity, 0.7);
+  const paintVariant = (name, paint) => ({ id: name, name, root: {}, layers: { [inkId]: { fillPaint: paint } } });
+  const threeStops = defaultGradient('linear', '#a53372');
+  threeStops.stops.splice(1, 0, { offset: 0.5, color: '#bb88cc', opacity: 0.5 });
+  const compatibility = nativePaintFrames([
+    painted.states[0],
+    paintVariant('three-stops', { kind: 'gradient', gradientId: 'fill', opacity: 1, definition: threeStops }),
+    paintVariant('solid', { kind: 'solid', color: '#010203', opacity: 0.4 }),
+    paintVariant('none', { kind: 'none' }),
+  ], ink);
+  assert.deepEqual(compatibility.map(frame => frame.filter(track => track.channel === 'fill' && track.opacity > 0).map(track => track.key)),
+    [['fill-linear-2'], ['fill-linear-3'], ['fill-solid'], []]);
+  const target = {
+    ...painted, layers: [],
+    states: painted.states.map(state => ({ ...state, id: 'target-' + state.id, layers: {} })),
+  };
+  const pastedPaint = pasteClipboardIntoProject(target, buildClipboardPayload(painted, ['outer'], 'paint-origin'), makeId).project;
+  const pastedInk = pastedPaint.layers.find(layer => layer.kind === 'path');
+  assert.deepEqual(pastedPaint.states[1].layers[pastedInk.id].fillPaint, painted.states[1].layers[inkId].fillPaint);
+  for (const engine of ['framer-motion', 'animejs', 'css']) {
+    for (const format of ['tsx', 'jsx']) {
+      const output = generateComponentCode({ ...painted, motionEngine: engine }, format);
+      if (format === 'tsx') assert.deepEqual(checkStrictTsx(output.code, 'PaintedInk.tsx'), [], engine);
+      const id = 'virtual:painted-' + engine + '.' + format;
+      modules.set(id, format === 'jsx' ? (await transform(output.code, { loader: 'jsx', jsx: 'automatic' })).code : output.code);
+      const { NativeInk } = await server.ssrLoadModule(id);
+      const html = renderToStaticMarkup(createElement(Fragment, null,
+        createElement(NativeInk, { stateOverride: 'Default' }),
+        createElement(NativeInk, { stateOverride: 'Hover' })));
+      const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+      assert.equal(new Set(ids).size, ids.length);
+      for (const reference of html.matchAll(/(?:href="#|url\(#)([^"\)]+)["\)]/g)) {
+        assert.ok(ids.includes(reference[1]), 'Missing SVG definition ' + reference[1]);
+      }
+      assert.match(html, /<linearGradient/);
+      assert.match(html, /<radialGradient/);
+      assert.match(html, /gradientUnits="userSpaceOnUse"/);
+      const archive = Buffer.from(createStarterZip(output, format));
+      assert.ok(archive.includes(Buffer.from(output.code)));
+      await buildStarter(archive, engine, format);
+    }
+  }
+
+  console.log('Passed: SVG paint, v1 migration, native geometry and paint, SVG ID isolation, clipboard correspondence, compound trim, nesting and three-engine TSX/JSX/ZIP.');
 } finally {
   await server.close();
 }

@@ -42,6 +42,7 @@ try {
     transitionSummary,
   } = await server.ssrLoadModule('/src/playground/motionMath.ts');
   const { serializeStatesMetadata } = await server.ssrLoadModule('/src/playground/codegenRuntime.ts');
+  const { resolveLayerTimings } = await server.ssrLoadModule('/src/playground/layerTiming.ts');
   const { generateComponentCode } = await server.ssrLoadModule('/src/playground/codegen.ts');
   const { createShapeDefaults, createInitialProject } = await server.ssrLoadModule('/src/playground/defaults.ts');
   const { hasProjectProgress } = await server.ssrLoadModule('/src/playground/storage.ts');
@@ -270,7 +271,55 @@ try {
     }
   }
 
-  console.log('Passed: Batch 2 legacy delay migration, metadata serialization, and TSX/JSX codegen across all engines.');
+  // Nested offsets accumulate in visible child order and reverse for a temporary interaction return.
+  const timingLayers = [
+    { id: 'outer', kind: 'group', name: 'Outer', visible: true, childrenIds: ['first', 'inner', 'hidden'] },
+    { id: 'first', kind: 'shape', name: 'First', visible: true, parentId: 'outer' },
+    { id: 'inner', kind: 'group', name: 'Inner', visible: true, parentId: 'outer', childrenIds: ['a', 'b'] },
+    { id: 'a', kind: 'shape', name: 'A', visible: true, parentId: 'inner' },
+    { id: 'b', kind: 'shape', name: 'B', visible: true, parentId: 'inner' },
+    { id: 'hidden', kind: 'shape', name: 'Hidden', visible: false, parentId: 'outer' },
+  ];
+  const transition = createDefaultTransition({
+    easing: 'linear',
+    durationMs: 300,
+    delayMs: 125,
+    layerTiming: {
+      outer: { stagger: { intervalMs: 80, order: 'forward' } },
+      inner: { stagger: { intervalMs: 35, order: 'reverse' } },
+      a: { delayMs: 10, durationMs: 240, opacity: { delayMs: 2, durationMs: 75 } },
+    },
+  });
+  const forward = resolveLayerTimings(timingLayers, transition, 1);
+  assert.equal(forward.get('a').motion.delayMs, 125);
+  assert.equal(forward.get('a').motion.config.durationMs, 240);
+  assert.equal(forward.get('a').opacity.delayMs, 117);
+  assert.equal(forward.get('a').opacity.config.durationMs, 75);
+  assert.equal(forward.get('b').motion.delayMs, 80);
+  assert.equal(forward.get('b').motion.config.durationMs, 300);
+  assert.equal(forward.get('hidden'), undefined);
+  const reverse = resolveLayerTimings(timingLayers, transition, -1);
+  assert.equal(reverse.get('a').motion.delayMs, 10);
+  assert.equal(reverse.get('first').motion.delayMs, 80);
+  assert.equal(reverse.get('b').motion.delayMs, 35);
+  assert.equal(resolveLayerTimings(timingLayers, { ...transition, animation: 'instant' }, 1).size, 0);
+  assert.equal(resolveLayerTimings(timingLayers, { ...transition, layerTiming: undefined }, 1).size, 0);
+
+  const advanced = {
+    ...project,
+    layers: timingLayers,
+    states: [{ ...project.states[0], interactions: [{ ...project.states[0].interactions[0], transition }] }, project.states[1]],
+  };
+  const serialized = JSON.parse(serializeStatesMetadata(advanced))[0].interactions[0].transition;
+  assert.equal(serialized.delayMs, 125);
+  assert.equal(serialized.layerTiming.forward.a.opacity.delayMs, 117);
+  assert.equal(serialized.layerTiming.reverse.a.motion.delayMs, 10);
+  for (const engine of ['framer-motion', 'animejs', 'css']) {
+    const artifact = generateComponentCode({ ...advanced, motionEngine: engine }, 'tsx');
+    assert.deepEqual(checkStrictTsx(artifact.code, 'LayerTiming-' + engine + '.tsx'), []);
+  }
+
+  console.log('Passed: legacy delays, per-layer timing and opacity inheritance, nested stagger, reverse order and three-engine codegen.');
 } finally {
   await server.close();
 }

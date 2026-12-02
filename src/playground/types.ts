@@ -52,7 +52,19 @@ export type SymbolStyle = 'outlined' | 'rounded' | 'sharp';
 export type VectorPaint =
   | { kind: 'none' }
   | { kind: 'solid'; color: string; opacity: number }
-  | { kind: 'gradient'; gradientId: string; opacity: number };
+  | { kind: 'gradient'; gradientId: string; opacity: number; definition?: NativeGradient };
+
+export type NativeGradient = {
+  kind: 'linear' | 'radial';
+  stops: { offset: number; color: string; opacity: number }[];
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  cx: number;
+  cy: number;
+  r: number;
+};
 
 export type StrokeLinecap = 'butt' | 'round' | 'square';
 export type StrokeLinejoin = 'miter' | 'round' | 'bevel';
@@ -114,6 +126,12 @@ export type LayerProps = {
   strokeWidth: number;
   strokeLinecap?: StrokeLinecap;
   strokeLinejoin?: StrokeLinejoin;
+  strokeTrimStart?: number;
+  strokeTrimEnd?: number;
+  strokeTrimOffset?: number;
+  strokeTrimDirection?: 'forward' | 'reverse';
+  /** Native geometry for just this state. Other states resolve the layer's shared geometry. */
+  pathGeometry?: VectorGeometry;
   cornerRadius: number;
   sides?: number;
   points?: number;
@@ -211,6 +229,19 @@ export type SpringConfig = {
   mass: number;
 };
 
+export type TimingOverride = {
+  easing?: EasingPreset;
+  bezier?: BezierTuple;
+  spring?: SpringConfig;
+  durationMs?: number;
+  delayMs?: number;
+};
+
+export type LayerTimingOverride = TimingOverride & {
+  opacity?: TimingOverride;
+  stagger?: { intervalMs: number; order: 'forward' | 'reverse' };
+};
+
 export type TransitionConfig = {
   animation: TransitionAnimation;
   direction?: TransitionDirection;
@@ -220,6 +251,7 @@ export type TransitionConfig = {
   durationMs: number;
   /** Wait time in milliseconds before the transition animation begins. */
   delayMs?: number;
+  layerTiming?: Record<string, LayerTimingOverride>;
 };
 
 export type StateInteraction = {
@@ -328,6 +360,9 @@ export function resolveLayerProps(
     ...stateLayer,
     ...(mergedSlotOverrides ? { svgPaintOverrides: mergedSlotOverrides } : {}),
   };
+  if (baseLayer.pathGeometry !== undefined || stateLayer.pathGeometry !== undefined) {
+    merged.pathGeometry = current?.layers[layerId]?.pathGeometry;
+  }
   if (
     current &&
     base &&
@@ -379,6 +414,7 @@ export function resolveLayerFillPaint(props: LayerProps): VectorPaint {
       return {
         kind: 'gradient',
         gradientId: props.fillPaint.gradientId,
+        ...(props.fillPaint.definition ? { definition: props.fillPaint.definition } : {}),
         opacity: clamp(props.fillPaint.opacity, 0, 1),
       };
     }
@@ -402,6 +438,7 @@ export function resolveLayerStrokePaint(props: LayerProps): VectorPaint {
       return {
         kind: 'gradient',
         gradientId: props.strokePaint.gradientId,
+        ...(props.strokePaint.definition ? { definition: props.strokePaint.definition } : {}),
         opacity: clamp(props.strokePaint.opacity, 0, 1),
       };
     }

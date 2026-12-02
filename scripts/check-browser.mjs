@@ -1441,7 +1441,7 @@ try {
 
   assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /CloudStack/);
   const layerNames = await libPage.locator('.layer-item .layer-name').allTextContents();
-  assert.deepEqual(layerNames, ['Azure Card', 'Azure Icon', 'AWS Card', 'AWS Icon', 'GCP Card', 'GCP Icon']);
+  assert.deepEqual(layerNames, ['Collapsed artwork', 'Azure Outline Group', 'Azure Outline Card', 'Azure Outline Icon', 'AWS Outline Group', 'AWS Outline Card', 'AWS Outline Icon', 'GCP Outline Group', 'GCP Outline Card', 'GCP Outline Icon', 'Expanded artwork', 'Azure Group', 'Azure Card', 'Azure Icon', 'AWS Group', 'AWS Card', 'AWS Icon', 'GCP Group', 'GCP Card', 'GCP Icon']);
   const stateNames = await libPage.locator('.state-option').allTextContents();
   assert.deepEqual(stateNames, ['Collapsed', 'Expanded']);
 
@@ -1488,7 +1488,7 @@ try {
   await libPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
   await libPage.reload();
   await libPage.locator('.artboard').waitFor();
-  assert.equal(await libPage.locator('.layer-item').count(), 6);
+  assert.equal(await libPage.locator('.layer-item').count(), 20);
   assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /CloudStack/);
 
   // Rename copy to MyCloud and move a layer; verify Library Cloud Stack remains isolated and Tilt Card adds cleanly to Saved Components.
@@ -1548,7 +1548,7 @@ try {
   await guardPage.waitForFunction(() => location.hash === '#playground');
   await guardPage.locator('.artboard').waitFor();
   assert.match(await guardPage.getByRole('button', { name: /File name:/ }).textContent(), /CloudStack/);
-  assert.equal(await guardPage.locator('.layer-item').count(), 6);
+  assert.equal(await guardPage.locator('.layer-item').count(), 20);
   await guardCtx.close();
 
   // Verify Phase 2 Batch 5: Sliding segmented pills, rapid retargeting, layoutId isolation, reduced motion, state renaming (double-click, F2, pencil, contextmenu), duplicate/empty guards & persistence.
@@ -1947,12 +1947,13 @@ try {
   await vecPage.waitForFunction(() => location.hash === '#playground');
   await vecPage.locator('.artboard').waitFor();
 
-  await vecPage.locator('.layer-item').filter({ hasText: 'Azure Icon' }).locator('.layer-row').click();
+  await vecPage.locator('.layer-item').filter({ hasText: 'Azure Outline Icon' }).locator('.layer-row').click();
   assert.equal(await vecPage.locator('.inspector').getByLabel('Preserve original SVG colors').isChecked(), false);
   assert.equal(await vecPage.getByLabel('Fill hex value', { exact: true }).inputValue(), '#131317');
   assert.equal(await vecPage.getByLabel('Stroke hex value', { exact: true }).inputValue(), '#5a5d7b');
 
   await vecPage.getByRole('button', { name: 'Expanded', exact: true }).click();
+  await vecPage.locator('.layer-item[data-layer-id="cs-azure-icon"] .layer-row').click();
   assert.equal(await vecPage.locator('.inspector').getByLabel('Preserve original SVG colors').isChecked(), true);
   assert.ok((await vecPage.locator('.artboard .canvas-layer svg linearGradient stop').count()) >= 4);
 
@@ -1967,6 +1968,7 @@ try {
 
   // Switch back to Collapsed & verify Preview hover toggles Collapsed (#131317) <-> Expanded (#7c4dff)
   await vecPage.getByRole('button', { name: 'Collapsed', exact: true }).click();
+  await vecPage.locator('.layer-item').filter({ hasText: 'AWS Outline Icon' }).locator('.layer-row').click();
   assert.equal(await vecPage.locator('.inspector').getByLabel('Preserve original SVG colors').isChecked(), false);
   await vecPage.getByRole('button', { name: 'Preview', exact: true }).click();
   const cloudPreviewHit = vecPage.getByRole('button', { name: 'Interact with component preview', exact: true });
@@ -1976,12 +1978,14 @@ try {
   assert.equal(await cloudPreviewHit.locator('path[fill="rgba(124, 77, 255, 1)"]').count(), 3);
   await vecPage.waitForFunction(() => {
     const editedPath = document.querySelector('.preview-hit path[fill="rgba(124, 77, 255, 1)"]');
-    const preserveGroup = editedPath?.closest('g');
-    return preserveGroup && Number(getComputedStyle(preserveGroup).opacity) > 0.9;
+    const artwork = editedPath?.closest('svg')?.parentElement?.parentElement?.parentElement;
+    return artwork && Number(getComputedStyle(artwork).opacity) > 0.9 &&
+      Number(getComputedStyle(artwork.previousElementSibling).opacity) < 0.1;
   });
 
   await vecPage.getByRole('button', { name: 'Design', exact: true }).click();
   await vecPage.getByRole('button', { name: 'Expanded', exact: true }).click();
+  await vecPage.locator('.layer-item').filter({ hasText: 'AWS Icon' }).locator('.layer-row').click();
   await vecPage.getByRole('button', { name: 'Reset all', exact: true }).click();
   await vecPage.waitForFunction(
     () => document.querySelectorAll('.artboard .canvas-layer svg path[fill="#434343"]').length === 3,

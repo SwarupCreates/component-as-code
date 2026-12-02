@@ -12,6 +12,8 @@
     "check:vectors": "node scripts/check-vectors.mjs",
     "check:grouping": "node scripts/check-grouping.mjs",
     "check:browser": "node scripts/check-browser.mjs",
+    "check:batch4-browser": "node scripts/check-batch4-browser.mjs",
+    "check:cloudstack": "node scripts/check-cloudstack-browser.mjs",
     "dev": "vite --host 127.0.0.1 --port 4317 --strictPort",
     "build": "tsc --noEmit && vite build",
     "build:pages": "tsc --noEmit && vite build --base=/component-as-code/",

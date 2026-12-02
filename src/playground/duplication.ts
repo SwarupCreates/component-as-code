@@ -1,4 +1,4 @@
-import { rekeyVectorGeometry } from './vectorPath';
+import { createVectorGeometryRekeyer } from './vectorPath';
 import {
   expandIdsWithDescendants,
   getLayerMap,
@@ -40,6 +40,12 @@ export type CacClipboardPayload = {
 
 const CLIPBOARD_STORAGE_KEY = 'cac.clipboard.v1';
 const CLIPBOARD_TEXT_PREFIX = 'CAC_LAYERS_V1:';
+type GeometryRekeyers = Map<string, ReturnType<typeof createVectorGeometryRekeyer>>;
+
+function rekeyLayerProps(props: Partial<LayerProps>, rekey: ReturnType<typeof createVectorGeometryRekeyer> | undefined) {
+  if (rekey && props.pathGeometry) props.pathGeometry = rekey(props.pathGeometry);
+  return props;
+}
 let memoryClipboard: CacClipboardPayload | null = null;
 
 function deepCloneValue<T>(value: T): T {
@@ -114,6 +120,10 @@ export function duplicateSelectionInProject(
 
   const topmostSet = new Set(topmostIds);
   const existingNames = new Set(layers.map(l => l.name.toLowerCase()));
+  const geometryRekeyers: GeometryRekeyers = new Map();
+  for (const [oldId, newId] of idMap) {
+    if (map.get(oldId)?.kind === 'path') geometryRekeyers.set(oldId, createVectorGeometryRekeyer(newId));
+  }
 
   const clonedLayers: LayerBase[] = allSubtreeIds.map(oldId => {
     const src = deepCloneValue(map.get(oldId)!);
@@ -127,7 +137,7 @@ export function duplicateSelectionInProject(
     return {
       ...src,
       id: newId,
-      ...(src.kind === 'path' ? { geometry: rekeyVectorGeometry(src.geometry, newId) } : {}),
+      ...(src.kind === 'path' ? { geometry: geometryRekeyers.get(oldId)!(src.geometry) } : {}),
       name: isTop ? makeCopyLabel(src.name, existingNames) : src.name,
       ...(mappedParentId ? { parentId: mappedParentId } : { parentId: undefined }),
       ...(src.kind === 'group'
@@ -175,6 +185,7 @@ export function duplicateSelectionInProject(
       } else if (srcProps) {
         nextLayerMap[newId] = deepCloneValue(srcProps);
       }
+      rekeyLayerProps(nextLayerMap[newId], geometryRekeyers.get(oldId));
     }
     return { ...st, layers: nextLayerMap };
   });
@@ -339,6 +350,10 @@ export function pasteClipboardIntoProject(
 
   const rootSet = new Set(rootIds);
   const targetParentId = options.targetParentId;
+  const geometryRekeyers: GeometryRekeyers = new Map();
+  for (const [oldId, newId] of idMap) {
+    if (srcMap.get(oldId)?.kind === 'path') geometryRekeyers.set(oldId, createVectorGeometryRekeyer(newId));
+  }
   const pastedLayers: LayerBase[] = allSrcIds.map(oldId => {
     const src = deepCloneValue(srcMap.get(oldId)!);
     const newId = idMap.get(oldId)!;
@@ -350,7 +365,7 @@ export function pasteClipboardIntoProject(
     return {
       ...src,
       id: newId,
-      ...(src.kind === 'path' ? { geometry: rekeyVectorGeometry(src.geometry, newId) } : {}),
+      ...(src.kind === 'path' ? { geometry: geometryRekeyers.get(oldId)!(src.geometry) } : {}),
       ...(mappedParent ? { parentId: mappedParent } : { parentId: undefined }),
       ...(src.kind === 'group'
         ? {
@@ -418,6 +433,7 @@ export function pasteClipboardIntoProject(
       } else if (srcProps) {
         nextLayerMap[newId] = deepCloneValue(srcProps);
       }
+      rekeyLayerProps(nextLayerMap[newId], geometryRekeyers.get(oldId));
     }
     return { ...st, layers: nextLayerMap };
   });

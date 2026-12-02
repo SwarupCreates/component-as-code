@@ -1,13 +1,12 @@
-import { createShapeDefaults, createIconDefaults } from '../../playground/defaults';
+import { createIconDefaults } from '../../playground/defaults';
 import { createDefaultTransition } from '../../playground/motionMath';
 import { extractSvgPaintSlots } from '../../playground/svgPaint';
-import type { ComponentProject, MotionEngine, SvgGraphic } from '../../playground/types';
+import type { ComponentProject, ComponentState, LayerBase, LayerProps, MotionEngine, StateInteraction, SvgGraphic, TransitionConfig } from '../../playground/types';
 
 export const CLOUD_STACK_LIMITATIONS: readonly string[] = [
-  'Flat sibling layers replace grouped <motion.g> card+icon parent-child nesting (pending Phase 3 Batch 2 Nested Groups).',
-  'Per-layer transition staggers (0s GCP, 0.05s AWS, 0.10s Azure) and independent 100ms/400ms icon crossfade delays flatten to state-level transition timing (pending Phase 3 Batch 4–5).',
-  'State-specific uniform dark outline (Collapsed) and original multicolored / gradient SVG crossfades are active via Phase 3 Batch 1, while interactive stop-level gradient animations remain planned.',
-  'Combined hover || focus || click toggle + Escape reset is modeled as standard While hovering + On click state rules.',
+  'The editable template uses Playground hover, focus and click rules. The reference combines hover, focus and a click latch independently, and also supports Escape reset.',
+  'Framer Motion and Anime.js use spring physics. CSS approximates the spring with a sampled curve.',
+  'The provider marks and card artwork remain SVG layers with editable transforms and Selection Colors.',
 ];
 
 const AZURE_PATHS = [
@@ -131,226 +130,154 @@ const GCP_GRAPHIC: SvgGraphic = {
   paintSlots: extractSvgPaintSlots(GCP_NODES),
 };
 
-const CLOUD_STACK_SPRING = createDefaultTransition({
-  animation: 'smart-animate',
-  easing: 'custom-spring',
-  spring: { stiffness: 400, damping: 35, mass: 1 },
-  durationMs: 380,
-  delayMs: 0,
-});
+type Frame = 'collapsed' | 'expanded';
+type Bounds = readonly [x: number, y: number, width: number, height: number];
+type Pose = readonly [x: number, y: number, rotation: number, scale: number];
+
+const PROVIDERS = [
+  {
+    id: 'azure', name: 'Azure', mark: AZURE_GRAPHIC, delayMs: 100,
+    outline: [147, 7.5, 89, 108],
+    cover: [131.995743, -0.004395, 99.586517, 115.663651],
+    icon: [156.788345, 35.924484, 44.081985, 45.563423],
+    coverPath: "M143.347 12.8449C144.536 4.64636 152.146 -1.03607 160.344 0.152827L218.733 8.62003C226.932 9.80893 232.614 17.4189 231.425 25.6174L220.232 102.81C219.043 111.009 211.433 116.691 203.234 115.502L144.845 107.035C136.646 105.846 130.964 98.236 132.153 90.0375L143.347 12.8449Z",
+    color: '#b6ddff',
+    cardPose: { collapsed: [-40, 1, 11.4, 0.95], expanded: [1, 2, -0.4, 1] },
+    iconPose: { collapsed: [14, 0, -7.5, 1.05], expanded: [0, 0, 0, 1] },
+  },
+  {
+    id: 'aws', name: 'AWS', mark: AWS_GRAPHIC, delayMs: 50,
+    outline: [73.5, 7.5, 89, 108],
+    cover: [70, 13, 89, 108],
+    icon: [82.999985, 50, 62.000366, 33.704102],
+    coverPath: "M70 28C70 19.7157 76.7157 13 85 13H144C152.284 13 159 19.7157 159 28V106C159 114.284 152.284 121 144 121H85C76.7157 121 70 114.284 70 106V28Z",
+    color: '#f59e0b',
+    cardPose: { collapsed: [2, -7, 0.4, 0.95], expanded: [8, 0, 0, 1] },
+    iconPose: { collapsed: [3, -4, 0.2, 0.95], expanded: [0, 0, 0, 1] },
+  },
+  {
+    id: 'gcp', name: 'GCP', mark: GCP_GRAPHIC, delayMs: 0,
+    outline: [0, 7.5, 89, 108],
+    cover: [0.208008, 2.208011, 100.743217, 116.452217],
+    icon: [24.752087, 36.532547, 52.215519, 43.726715],
+    coverPath: "M0.404176 29.0703C-0.923549 20.8931 4.62903 13.1879 12.8062 11.8601L71.0435 2.40418C79.2207 1.07645 86.926 6.62903 88.2537 14.8062L100.755 91.7979C102.083 99.9751 96.5299 107.68 88.3527 109.008L30.1154 118.464C21.9383 119.792 14.233 114.239 12.9053 106.062L0.404176 29.0703Z",
+    color: '#ffffff',
+    cardPose: { collapsed: [44, 2, -12.5, 0.95], expanded: [5, 1, -2, 1] },
+    iconPose: { collapsed: [-6, 2, 7.3, 1], expanded: [0, 0, 0, 1] },
+  },
+] satisfies {
+  id: string; name: string; mark: SvgGraphic; delayMs: number;
+  outline: Bounds; cover: Bounds; icon: Bounds; coverPath: string; color: string;
+  cardPose: Record<Frame, Pose>; iconPose: Record<Frame, Pose>;
+}[];
+
+type Provider = (typeof PROVIDERS)[number];
+const SCENES = [
+  { id: 'cs-outline', name: 'Collapsed artwork', frame: 'collapsed' },
+  { id: 'cs-brand', name: 'Expanded artwork', frame: 'expanded' },
+] as const;
+
+function graphic(name: string, bounds: Bounds, nodes: NonNullable<SvgGraphic['nodes']>, paths: string[]): SvgGraphic {
+  return {
+    name, style: 'outlined', filled: true, sourceKind: 'svg',
+    viewBox: bounds.join(' '), rawWidth: bounds[2], rawHeight: bounds[3],
+    preserveAspectRatio: 'xMidYMid meet', preserveColors: true, nodes, paths,
+    paintSlots: extractSvgPaintSlots(nodes),
+  };
+}
+
+function providerArtwork(provider: Provider, frame: Frame) {
+  if (frame === 'expanded') {
+    const nodes = [{ tag: 'path', attrs: { d: provider.coverPath, fill: provider.color }, children: [] }];
+    return [
+      graphic(provider.name + ' Card', provider.cover, nodes, [provider.coverPath]),
+      graphic(provider.name + ' Icon', provider.icon, structuredClone(provider.mark.nodes!), [...provider.mark.paths]),
+    ];
+  }
+  const [x, y, w, h] = provider.outline;
+  const outline = { fill: '#131317', stroke: '#5a5d7b', strokeWidth: '1' };
+  const rect = { tag: 'rect', attrs: { x: String(x), y: String(y), width: String(w), height: String(h), rx: '15', ...outline }, children: [] };
+  const paths = provider.mark.paths.map((d, i) => provider.id === 'azure' && i === 0
+    ? d.replace('C193.487 38.8849 192.778 38.2014 191.888 38.0722L177.29', 'L193.487 38.8849C192.778 38.2014 191.888 38.0722 191.002 38.2343L177.29') : d);
+  return [
+    graphic(provider.name + ' Outline Card', provider.outline, [rect], []),
+    graphic(provider.name + ' Outline Icon', provider.icon, paths.map(d => ({ tag: 'path', attrs: { d, ...outline }, children: [] })), paths),
+  ];
+}
+
+function layerIds(scene: typeof SCENES[number], provider: Provider) {
+  const base = scene.frame === 'collapsed' ? 'cs-' + provider.id + '-outline' : 'cs-' + provider.id;
+  return { group: base + '-group', card: base + '-card', icon: base + '-icon' };
+}
+
+function transitionTo(frame: Frame): TransitionConfig {
+  const layerTiming: NonNullable<TransitionConfig['layerTiming']> = {};
+  for (const scene of SCENES) {
+    const entering = scene.frame === frame;
+    layerTiming[scene.id] = { opacity: { easing: 'ease-out', durationMs: entering ? 400 : 100, delayMs: entering ? 100 : 0 } };
+    for (const provider of PROVIDERS) {
+      layerTiming[layerIds(scene, provider).group] = { delayMs: provider.delayMs };
+    }
+  }
+  return createDefaultTransition({
+    animation: 'smart-animate', easing: 'custom-spring',
+    spring: { stiffness: 400, damping: 35, mass: 1 }, durationMs: 380, layerTiming,
+  });
+}
+
+function state(frame: Frame): ComponentState {
+  const isBase = frame === 'collapsed';
+  const next: Frame = isBase ? 'expanded' : 'collapsed';
+  const triggers: StateInteraction['trigger'][] = isBase ? ['while-hovering', 'on-click'] : ['on-click', 'mouse-leave'];
+  const layers: Record<string, Partial<LayerProps>> = {};
+  for (const scene of SCENES) {
+    layers[scene.id] = { width: 236, height: 123, opacity: frame === scene.frame ? 1 : 0 };
+    for (const provider of PROVIDERS) {
+      const ids = layerIds(scene, provider);
+      const [left, top, width, height] = scene.frame === 'collapsed' ? provider.outline : provider.cover;
+      const [x, y, rotation, scale] = provider.cardPose[frame];
+      const [iconLeft, iconTop, iconWidth, iconHeight] = provider.icon;
+      const [iconX, iconY, iconRotation, iconScale] = provider.iconPose[frame];
+      const cx = left + width / 2;
+      const cy = top + height / 2;
+      layers[ids.group] = { width, height, x: cx + x - 118, y: 61.5 - cy - y, rotation, scale };
+      layers[ids.card] = { ...createIconDefaults(), width, height, fill: scene.frame === 'collapsed' ? '#131317' : provider.color, svgEditMode: 'preserve' };
+      layers[ids.icon] = {
+        ...createIconDefaults(), width: iconWidth, height: iconHeight,
+        x: iconLeft + iconWidth / 2 - cx + iconX, y: cy - iconTop - iconHeight / 2 - iconY,
+        rotation: iconRotation, scale: iconScale,
+        ...(scene.frame === 'collapsed'
+          ? {
+            fill: '#131317', fillPaint: { kind: 'solid' as const, color: '#131317', opacity: 1 },
+            stroke: '#5a5d7b', strokePaint: { kind: 'solid' as const, color: '#5a5d7b', opacity: 1 },
+            strokeWidth: 1, strokeLinecap: 'butt' as const, strokeLinejoin: 'miter' as const, svgEditMode: 'override' as const,
+          }
+          : { svgEditMode: 'preserve' as const }),
+      };
+    }
+  }
+  return {
+    id: 'state-' + frame, name: isBase ? 'Collapsed' : 'Expanded', isBase, root: {}, layers,
+    interactions: triggers.map(trigger => ({
+      id: 'int-cs-' + frame + '-' + trigger, trigger, action: 'change-to',
+      destinationStateId: 'state-' + next, transition: transitionTo(next),
+    })),
+  };
+}
 
 export function createCloudStackProject(engine: MotionEngine = 'framer-motion'): ComponentProject {
-  const cardBase = createShapeDefaults();
-  const iconBase = createIconDefaults();
-
-  return {
-    fileName: 'CloudStack',
-    motionEngine: engine,
-    layers: [
-      { id: 'cs-azure-card', name: 'Azure Card', kind: 'shape', shapeType: 'rounded-rectangle', visible: true },
-      { id: 'cs-azure-icon', name: 'Azure Icon', kind: 'icon', visible: true, graphic: structuredClone(AZURE_GRAPHIC) },
-      { id: 'cs-aws-card', name: 'AWS Card', kind: 'shape', shapeType: 'rounded-rectangle', visible: true },
-      { id: 'cs-aws-icon', name: 'AWS Icon', kind: 'icon', visible: true, graphic: structuredClone(AWS_GRAPHIC) },
-      { id: 'cs-gcp-card', name: 'GCP Card', kind: 'shape', shapeType: 'rounded-rectangle', visible: true },
-      { id: 'cs-gcp-icon', name: 'GCP Icon', kind: 'icon', visible: true, graphic: structuredClone(GCP_GRAPHIC) },
-    ],
-    states: [
-      {
-        id: 'state-collapsed',
-        name: 'Collapsed',
-        isBase: true,
-        interactions: [
-          {
-            id: 'int-cs-hover',
-            trigger: 'while-hovering',
-            action: 'change-to',
-            destinationStateId: 'state-expanded',
-            transition: { ...CLOUD_STACK_SPRING, spring: { ...CLOUD_STACK_SPRING.spring! } },
-          },
-          {
-            id: 'int-cs-click',
-            trigger: 'on-click',
-            action: 'change-to',
-            destinationStateId: 'state-expanded',
-            transition: { ...CLOUD_STACK_SPRING, spring: { ...CLOUD_STACK_SPRING.spring! } },
-          },
-        ],
-        root: { x: 0, y: 0, rotation: 0, scale: 1 },
-        layers: {
-          'cs-azure-card': {
-            ...cardBase,
-            x: 33.5,
-            y: -1,
-            width: 89,
-            height: 108,
-            rotation: 11.4,
-            scale: 0.95,
-            fill: '#131317',
-            fillOpacity: 1,
-            stroke: '#5a5d7b',
-            strokeOpacity: 1,
-            strokeWidth: 1,
-            cornerRadius: 15,
-          },
-          'cs-azure-icon': {
-            ...iconBase,
-            x: 35.4,
-            y: 1.3,
-            width: 45,
-            height: 46.5,
-            rotation: 3.9,
-            scale: 1,
-            opacity: 1,
-            fill: '#131317',
-            fillOpacity: 1,
-            fillPaint: { kind: 'solid', color: '#131317', opacity: 1 },
-            stroke: '#5a5d7b',
-            strokeOpacity: 1,
-            strokePaint: { kind: 'solid', color: '#5a5d7b', opacity: 1 },
-            strokeWidth: 1,
-            strokeLinecap: 'butt',
-            strokeLinejoin: 'miter',
-            cornerRadius: 0,
-            svgEditMode: 'override',
-          },
-          'cs-aws-card': {
-            ...cardBase,
-            x: 2,
-            y: 7,
-            width: 89,
-            height: 108,
-            rotation: 0.4,
-            scale: 0.95,
-            fill: '#131317',
-            fillOpacity: 1,
-            stroke: '#5a5d7b',
-            strokeOpacity: 1,
-            strokeWidth: 1,
-            cornerRadius: 15,
-          },
-          'cs-aws-icon': {
-            ...iconBase,
-            x: 1.1,
-            y: 5.8,
-            width: 63,
-            height: 34.5,
-            rotation: 0.6,
-            scale: 0.9,
-            opacity: 1,
-            fill: '#131317',
-            fillOpacity: 1,
-            fillPaint: { kind: 'solid', color: '#131317', opacity: 1 },
-            stroke: '#5a5d7b',
-            strokeOpacity: 1,
-            strokePaint: { kind: 'solid', color: '#5a5d7b', opacity: 1 },
-            strokeWidth: 1,
-            strokeLinecap: 'butt',
-            strokeLinejoin: 'miter',
-            cornerRadius: 0,
-            svgEditMode: 'override',
-          },
-          'cs-gcp-card': {
-            ...cardBase,
-            x: -29.5,
-            y: -2,
-            width: 89,
-            height: 108,
-            rotation: -12.5,
-            scale: 0.95,
-            fill: '#131317',
-            fillOpacity: 1,
-            stroke: '#5a5d7b',
-            strokeOpacity: 1,
-            strokeWidth: 1,
-            cornerRadius: 15,
-          },
-          'cs-gcp-icon': {
-            ...iconBase,
-            x: -29.3,
-            y: -1.1,
-            width: 53,
-            height: 44.5,
-            rotation: -5.2,
-            scale: 0.95,
-            opacity: 1,
-            fill: '#131317',
-            fillOpacity: 1,
-            fillPaint: { kind: 'solid', color: '#131317', opacity: 1 },
-            stroke: '#5a5d7b',
-            strokeOpacity: 1,
-            strokePaint: { kind: 'solid', color: '#5a5d7b', opacity: 1 },
-            strokeWidth: 1,
-            strokeLinecap: 'butt',
-            strokeLinejoin: 'miter',
-            cornerRadius: 0,
-            svgEditMode: 'override',
-          },
-        },
-      },
-      {
-        id: 'state-expanded',
-        name: 'Expanded',
-        interactions: [
-          {
-            id: 'int-cs-click-back',
-            trigger: 'on-click',
-            action: 'change-to',
-            destinationStateId: 'state-collapsed',
-            transition: { ...CLOUD_STACK_SPRING, spring: { ...CLOUD_STACK_SPRING.spring! } },
-          },
-        ],
-        root: { x: 0, y: 0, rotation: 0, scale: 1 },
-        layers: {
-          'cs-azure-card': {
-            x: 64.8,
-            y: 1.7,
-            rotation: 7.9,
-            scale: 1,
-            fill: '#b6ddff',
-            strokeWidth: 0,
-          },
-          'cs-azure-icon': {
-            x: 62,
-            y: 0.8,
-            rotation: -0.4,
-            scale: 1,
-            svgEditMode: 'preserve',
-            strokeWidth: 0,
-          },
-          'cs-aws-card': {
-            x: 4.5,
-            y: -5.5,
-            rotation: 0,
-            scale: 1,
-            fill: '#f59e0b',
-            strokeWidth: 0,
-          },
-          'cs-aws-icon': {
-            x: 4,
-            y: -5.3,
-            rotation: 0,
-            scale: 1,
-            svgEditMode: 'preserve',
-            strokeWidth: 0,
-          },
-          'cs-gcp-card': {
-            x: -62.4,
-            y: 0.1,
-            rotation: -11.2,
-            scale: 1,
-            fill: '#ffffff',
-            strokeWidth: 0,
-          },
-          'cs-gcp-icon': {
-            x: -62.1,
-            y: 1.9,
-            rotation: -2,
-            scale: 1,
-            svgEditMode: 'preserve',
-            strokeWidth: 0,
-          },
-        },
-      },
-    ],
-  };
+  const layers: LayerBase[] = [];
+  for (const scene of SCENES) {
+    layers.push({ id: scene.id, name: scene.name, kind: 'group', visible: true, childrenIds: PROVIDERS.map(provider => layerIds(scene, provider).group) });
+    for (const provider of PROVIDERS) {
+      const { group, card, icon } = layerIds(scene, provider);
+      const [cover, mark] = providerArtwork(provider, scene.frame);
+      layers.push(
+        { id: group, name: provider.name + (scene.frame === 'collapsed' ? ' Outline Group' : ' Group'), kind: 'group', visible: true, parentId: scene.id, childrenIds: [card, icon] },
+        { id: card, name: cover.name, kind: 'icon', visible: true, parentId: group, graphic: cover },
+        { id: icon, name: mark.name, kind: 'icon', visible: true, parentId: group, graphic: mark },
+      );
+    }
+  }
+  return { schemaVersion: 2, fileName: 'CloudStack', motionEngine: engine, layers, states: [state('collapsed'), state('expanded')] };
 }

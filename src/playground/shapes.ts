@@ -428,9 +428,9 @@ export function isBoxShape(shapeType: ShapeType | undefined): boolean {
   return getShapeDefinition(shapeType).renderAs === 'box';
 }
 
-export function buildLayerVectorGeometry(layer: LayerBase, props: LayerProps) {
+export function buildLayerVectorGeometry(layer: LayerBase, props: LayerProps, normalizeCubics = false) {
   if (layer.kind === 'path') {
-    return { ...compileVectorPath(layer.geometry), preserveAspectRatio: 'none', minimumStroke: 0 };
+    return { ...compileVectorPath(props.pathGeometry ?? layer.geometry, normalizeCubics), preserveAspectRatio: 'none', minimumStroke: 0 };
   }
   const geometry = buildShapeSvgPath(resolveShapeType(layer), props);
   return { ...geometry, openD: '', preserveAspectRatio: undefined, minimumStroke: geometry.isOpen ? 1 : 0 };

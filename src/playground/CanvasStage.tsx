@@ -7,6 +7,11 @@ import { Icon } from '../components/Icon';
 import { usePenDraft, type PenDraftActions } from './usePenDraft';
 import { useVectorPointEditor, type PointEditSelection } from './useVectorPointEditor';
 import { VectorOverlay } from './VectorOverlay';
+import { hasStrokeTrim } from './strokeTrim';
+import { NativePaintLayers } from './NativePaintLayers';
+import { nativePaintFrames, nativePaintId, nativeStrokeIds } from './nativePaint';
+import { compileStrokeContours } from './strokeTrim';
+import { TrimmedVectorStroke } from './TrimmedVectorStroke';
 import { getGroupChildren, getLayerMap, getRootLayers, getTopmostSelectedIds } from './hierarchy';
 import { LiveAnimatedComposition } from './LiveAnimatedComposition';
 import { renderGraphicNodes } from './renderGraphicNodes';
@@ -186,6 +191,7 @@ export function ComponentComposition({
   enteredGroupId = null,
   onPointerDownRoot,
   onPointerDownLayer,
+  onDoubleClickLayer,
   onPointerDownHandle,
   enteringLayerIds,
   onLayerEnterComplete,
@@ -202,6 +208,7 @@ export function ComponentComposition({
   onLayerEnterComplete?: (layerId: string) => void;
   onPointerDownRoot?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onPointerDownLayer?: (layerId: string, e: React.PointerEvent<HTMLDivElement>) => void;
+  onDoubleClickLayer?: (layerId: string, e: React.MouseEvent<HTMLDivElement>) => void;
   onPointerDownHandle?: (
     layerId: string,
     corner: HandleCorner,
@@ -256,12 +263,14 @@ export function ComponentComposition({
             marginTop: `${-props.height / 2}px`,
             transform: transformStyle(props),
             opacity: layerOpacity,
+            visibility: layerOpacity === 0 ? 'hidden' : undefined,
           }}
           onPointerDown={
             interactive && onPointerDownLayer
               ? e => onPointerDownLayer(layer.id, e)
               : undefined
           }
+          onDoubleClick={interactive && onDoubleClickLayer ? e => onDoubleClickLayer(layer.id, e) : undefined}
         >
           {children.map(renderNode)}
 
@@ -314,6 +323,7 @@ export function ComponentComposition({
             ? e => onPointerDownLayer(layer.id, e)
             : undefined
         }
+        onDoubleClick={interactive && onDoubleClickLayer ? e => onDoubleClickLayer(layer.id, e) : undefined}
       >
         {(layer.kind === 'shape' || layer.kind === 'path') ? (() => {
           const shapeSurface = (layer.kind === 'shape' && isBoxShape(shapeType)) ? (
@@ -330,22 +340,18 @@ export function ComponentComposition({
             />
           ) : (() => {
             const geom = buildLayerVectorGeometry(layer, props);
-            return (
-              <svg
-                className={
-                  'shape-surface shape-vector-surface' +
-                  (geom.isOpen || layer.kind === 'path' ? ' is-open-path' : '')
-                }
-                viewBox={geom.viewBox}
-                preserveAspectRatio={geom.preserveAspectRatio}
-                style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
-                aria-hidden="true"
-              >
+            const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
+            const geometry = layer.kind === 'path' ? props.pathGeometry ?? layer.geometry : null;
+            const frames = layer.kind === 'path' ? nativePaintFrames(states, layer) : null;
+            const tracks = frames?.[stateIndex] ?? frames?.[0];
+            const id = tracks ? nativePaintId(instance, layer.id) : undefined;
+            const paths = <>
                 <path
+                  id={id ? id + '-path' : undefined}
                   d={geom.d}
-                  fill={geom.isOpen ? 'none' : fillCss}
-                  stroke={
-                    (geom.minimumStroke || props.strokeWidth > 0) && strokePaint.kind !== 'none'
+                  fill={id ? undefined : geom.isOpen ? 'none' : fillCss}
+                  stroke={id ? undefined :
+                    !trimmed && (geom.minimumStroke || props.strokeWidth > 0) && strokePaint.kind !== 'none'
                       ? strokeCss
                       : 'none'
                   }
@@ -356,8 +362,19 @@ export function ComponentComposition({
                   strokeLinecap={props.strokeLinecap ?? 'round'}
                   strokeLinejoin={props.strokeLinejoin ?? 'round'}
                 />
-                {geom.openD && <path d={geom.openD} fill="none" stroke={strokePaint.kind === 'none' ? 'none' : strokeCss}
+                {!trimmed && geom.openD && <path id={id ? id + '-open' : undefined} d={geom.openD} fill="none" stroke={id ? undefined : strokePaint.kind === 'none' ? 'none' : strokeCss}
                   strokeWidth={props.strokeWidth} strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'} />}
+                {trimmed && <TrimmedVectorStroke geometry={geometry!} props={props} paintId={id} />}
+              </>;
+            return (
+              <svg className={'shape-surface shape-vector-surface' + (geom.isOpen || layer.kind === 'path' ? ' is-open-path' : '')}
+                viewBox={geom.viewBox} preserveAspectRatio={geom.preserveAspectRatio}
+                style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }} aria-hidden="true">
+                {id && tracks && geometry ? <>
+                  <defs>{paths}</defs>
+                  <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
+                    strokes={nativeStrokeIds(id, trimmed ? compileStrokeContours(geometry).length : null, geom.openD)} />
+                </> : paths}
               </svg>
             );
           })();
@@ -634,7 +651,10 @@ export function CanvasStage({
   });
   penDraftRef.current = penEnabled ? { finish: () => pen.finish(), cancel: pen.cancel } : null;
   const editPath = !preview && pointEdit && activeTool === 'select' ? layerMap.get(pointEdit.layerId) : undefined;
-  const pathLayer = editPath?.kind === 'path' ? editPath : undefined;
+  const statePath = editPath && activeState.layers[editPath.id]?.pathGeometry;
+  const pathLayer = editPath?.kind === 'path'
+    ? statePath ? { ...editPath, geometry: statePath } : editPath
+    : undefined;
   const pathWorld = pathLayer ? getLayerWorldSrt(layers, states, stateIndex, pathLayer.id) : rootProps;
   const pathProps = pathLayer && resolveLayerProps(states, stateIndex, pathLayer.id);
   const fitX = pathLayer && pathProps ? pathProps.width / pathLayer.geometry.width : 1;
@@ -655,10 +675,15 @@ export function CanvasStage({
     remove: onDeleteVectorAnchors,
     commit: (geometry, label) => { if (pathLayer) onCommitVectorGeometry(pathLayer.id, geometry, label); },
   });
-  const displayLayers = editingPoints && pointEditor.geometry !== pathLayer?.geometry
+  const displayLayers = editingPoints && !statePath && pointEditor.geometry !== pathLayer?.geometry
     ? layers.map(layer => layer.id === pathLayer?.id && layer.kind === 'path' && pointEditor.geometry
       ? { ...layer, geometry: pointEditor.geometry } : layer)
     : layers;
+  const displayStates = editingPoints && statePath && pathLayer && pointEditor.geometry && pointEditor.geometry !== statePath
+    ? states.map(state => state.id === activeState.id
+      ? { ...state, layers: { ...state.layers, [pathLayer.id]: { ...state.layers[pathLayer.id], pathGeometry: pointEditor.geometry } } }
+      : state)
+    : states;
   const selectedIds = getSelectedLayerIds(selection);
   const primarySelectedId = selectedIds.length === 1 ? selectedIds[0] : null;
   const selectedLayerProps = primarySelectedId
@@ -728,6 +753,28 @@ export function CanvasStage({
     beginDragSession();
   }
 
+  function handleDoubleClickLayer(hitLayerId: string, e: React.MouseEvent<HTMLDivElement>) {
+    if (preview || activeTool !== 'select' || spacePanning || editingPoints) return;
+    e.stopPropagation();
+    if (e.shiftKey) return;
+
+    const deepSelect = e.ctrlKey || e.metaKey;
+    let effectiveEntered = enteredGroupId;
+    if (!deepSelect) {
+      const { targetId } = resolveCanvasHitTarget(layers, hitLayerId, enteredGroupId, false);
+      if (layerMap.get(targetId)?.kind === 'group') {
+        effectiveEntered = targetId;
+        onEnterGroup(targetId);
+      }
+    }
+    const { targetId, nextEnteredGroupId } = resolveCanvasHitTarget(layers, hitLayerId, effectiveEntered, deepSelect);
+    if (!e.altKey && layerMap.get(targetId)?.kind === 'path') {
+      onStartPointEdit(targetId);
+    } else if (effectiveEntered !== enteredGroupId && nextEnteredGroupId === effectiveEntered) {
+      onSelect(singleLayerSelection(targetId));
+    }
+  }
+
   function handlePointerDownLayer(hitLayerId: string, e: React.PointerEvent<HTMLDivElement>) {
     if (preview) return;
     if (activeTool === 'pan' || spacePanning || e.button === 1) {
@@ -741,24 +788,10 @@ export function CanvasStage({
     e.stopPropagation();
 
     const deepSelect = e.ctrlKey || e.metaKey;
-    let effectiveEntered = enteredGroupId;
-    if (e.detail >= 2 && !e.shiftKey && !deepSelect) {
-      const currentTarget = resolveCanvasHitTarget(layers, hitLayerId, enteredGroupId, false).targetId;
-      const targetLayer = layerMap.get(currentTarget);
-      if (targetLayer?.kind === 'group') {
-        effectiveEntered = targetLayer.id;
-        onEnterGroup(targetLayer.id);
-      }
-    }
-
-    const resolved = resolveCanvasHitTarget(layers, hitLayerId, effectiveEntered, deepSelect);
+    const resolved = resolveCanvasHitTarget(layers, hitLayerId, enteredGroupId, deepSelect);
     const targetId = resolved.targetId;
-    if (resolved.nextEnteredGroupId !== effectiveEntered) {
+    if (resolved.nextEnteredGroupId !== enteredGroupId) {
       onEnterGroup(resolved.nextEnteredGroupId);
-    }
-    if (e.detail >= 2 && !e.shiftKey && !e.altKey && layerMap.get(targetId)?.kind === 'path') {
-      onStartPointEdit(targetId);
-      return;
     }
 
     if (e.shiftKey) {
@@ -1478,7 +1511,7 @@ export function CanvasStage({
           >
             <ComponentComposition
               layers={displayLayers}
-              states={states}
+              states={displayStates}
               stateIndex={stateIndex}
               interactive
               selectedIds={editingPoints ? [] : selectedIds}
@@ -1488,6 +1521,7 @@ export function CanvasStage({
               onLayerEnterComplete={onLayerEnterComplete}
               onPointerDownRoot={handlePointerDownRoot}
               onPointerDownLayer={handlePointerDownLayer}
+              onDoubleClickLayer={handleDoubleClickLayer}
               onPointerDownHandle={handlePointerDownHandle}
             />
             {pen.worldDraft && <VectorOverlay paths={[pen.worldDraft]} zoom={viewport.zoom} tail={pen.tail} closing={pen.closing} draft />}

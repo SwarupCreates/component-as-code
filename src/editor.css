@@ -674,7 +674,7 @@
 .preview-hit.is-js-engine .composition-root,
 .preview-hit.is-js-engine .canvas-layer,
 .preview-hit.is-js-engine .shape-surface,
-.preview-hit.is-js-engine .shape-vector-surface path,
+.preview-hit.is-js-engine .shape-vector-surface path:not(.shape-trim-stroke),
 .preview-hit.is-js-engine .icon-surface path {
   transition: none !important;
 }
@@ -2159,6 +2159,30 @@
   font-size: 0.76rem;
   font-weight: 540;
   color: var(--muted);
+}
+
+.proto-layer-timing {
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+
+.proto-layer-timing summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.proto-layer-timing p {
+  color: var(--muted);
+}
+
+.proto-timing-fields {
+  display: grid;
+  min-width: 0;
+  gap: 0.45rem;
+  margin: 0 0 0.75rem;
+  padding: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
 }
 
 .proto-select,

@@ -1,0 +1,37 @@
+import { clamp, type ComponentState, type LayerProps, type VectorGeometry } from './types';
+import { compileSubpath, pathSegments } from './vectorPath';
+
+function normalized(value: number | undefined, fallback: number, min = 0) {
+  return typeof value === 'number' && Number.isFinite(value) ? clamp(value, min, 1) : fallback;
+}
+
+export function resolveStrokeTrim(props: Partial<LayerProps>) {
+  const start = normalized(props.strokeTrimStart, 0);
+  const end = normalized(props.strokeTrimEnd, 1);
+  const offset = normalized(props.strokeTrimOffset, 0, -1);
+  const direction = props.strokeTrimDirection === 'reverse' ? 'reverse' : 'forward';
+  const length = Math.max(0, end - start);
+  const position = direction === 'reverse' ? 1 - end - offset : start + offset;
+  return {
+    start, end, offset, direction,
+    dasharray: length + ' ' + (1 - length),
+    dashoffset: -position,
+    opacity: length === 0 ? 0 : 1,
+  };
+}
+
+export function hasStrokeTrim(states: ComponentState[], layerId: string) {
+  return states.some(state => {
+    const layer = state.layers[layerId];
+    return layer && (layer.strokeTrimStart !== undefined || layer.strokeTrimEnd !== undefined ||
+      layer.strokeTrimOffset !== undefined || layer.strokeTrimDirection !== undefined);
+  });
+}
+
+export function compileStrokeContours(geometry: VectorGeometry, normalizeCubics = false) {
+  return geometry.subpaths
+    .filter(path => pathSegments(path).some(({ from, to, p1, p2 }) =>
+      [to, p1, p2].some(point => point.x !== from.x || point.y !== from.y),
+    ))
+    .map(path => ({ id: path.id, d: compileSubpath(path, normalizeCubics) }));
+}

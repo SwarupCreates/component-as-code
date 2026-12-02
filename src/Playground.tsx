@@ -584,18 +584,38 @@ export default function Playground({
     commitProjectChange(label, prev => {
       const path = prev.layers.find(layer => layer.id === id && layer.kind === 'path');
       if (!path) return null;
+      const state = prev.states[stateIndexRef.current];
+      if (state?.layers[id]?.pathGeometry) {
+        return { project: { ...prev, states: prev.states.map(item => item.id === state.id
+          ? { ...item, layers: { ...item.layers, [id]: { ...item.layers[id], pathGeometry: geometry } } } : item) } };
+      }
       return { project: { ...prev, layers: prev.layers.map(layer => layer.kind === 'path' && layer.id === id ? { ...layer, geometry } : layer) } };
     });
+  }
+
+  function setVectorGeometryScope(id: string, stateSpecific: boolean) {
+    commitProjectChange(stateSpecific ? 'Use state-specific path' : 'Use shared path', prev => {
+      const path = prev.layers.find(layer => layer.id === id);
+      const state = prev.states[stateIndexRef.current];
+      if (path?.kind !== 'path' || !state) return null;
+      const props = state.layers[id] ?? {};
+      const pathGeometry = stateSpecific ? props.pathGeometry ?? path.geometry : undefined;
+      if (props.pathGeometry === pathGeometry) return null;
+      return { project: { ...prev, states: prev.states.map(item => item.id === state.id
+        ? { ...item, layers: { ...item.layers, [id]: { ...props, pathGeometry } } } : item) } };
+    });
+    setPointEdit(current => current && { ...current, anchorIds: [] });
   }
 
   function deleteVectorAnchors(ids: string[]) {
     const path = projectRef.current.layers.find(layer => layer.id === pointEdit?.layerId);
     if (path?.kind !== 'path' || !ids.length) return;
-    const subpaths = path.geometry.subpaths.map(subpath => ({
+    const geometry = projectRef.current.states[stateIndexRef.current]?.layers[path.id]?.pathGeometry ?? path.geometry;
+    const subpaths = geometry.subpaths.map(subpath => ({
       ...subpath, anchors: subpath.anchors.filter(anchor => !ids.includes(anchor.id)),
     }));
     if (!subpaths.every(isValidSubpath)) return;
-    commitVectorGeometry(path.id, { ...path.geometry, subpaths }, 'Delete anchors');
+    commitVectorGeometry(path.id, { ...geometry, subpaths }, 'Delete anchors');
     setPointEdit(current => current && { ...current, anchorIds: current.anchorIds.filter(id => !ids.includes(id)) });
   }
 
@@ -1137,11 +1157,13 @@ export default function Playground({
     return check;
   }
 
-  function handleUpdateStateInteractions(stateId: string, interactions: StateInteraction[]) {
-    setProject(prev => ({
+  function handleUpdateStateInteractions(stateId: string, interactions: StateInteraction[], historyLabel?: string) {
+    const update = (prev: ComponentProject) => ({
       ...prev,
       states: prev.states.map(s => (s.id === stateId ? { ...s, interactions } : s)),
-    }));
+    });
+    if (historyLabel) commitProjectChange(historyLabel, prev => ({ project: update(prev) }));
+    else setProject(update);
   }
 
   function loadComponentSnapshot(
@@ -1718,6 +1740,7 @@ export default function Playground({
             onRenameLayer={handleRenameLayer}
             pointEdit={pointEdit}
             onCommitVectorGeometry={commitVectorGeometry}
+            onSetVectorGeometryScope={setVectorGeometryScope}
             onStartPointEdit={id => {
               setActiveTool('select');
               setPointEdit({ layerId: id, anchorIds: [] });

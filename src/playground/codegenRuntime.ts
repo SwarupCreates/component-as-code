@@ -5,7 +5,8 @@ import {
   resolveSpringConfig,
   resolveStateInteractions,
 } from './motionMath';
-import type { ComponentProject, MotionEngine, StateInteraction, TransitionConfig } from './types';
+import { resolveLayerTimings } from './layerTiming';
+import type { ComponentProject, LayerBase, MotionEngine, StateInteraction, TransitionConfig } from './types';
 
 function compactTransition(t: TransitionConfig, includeDelay = true) {
   const spring = isSpringEasing(t.easing);
@@ -23,7 +24,16 @@ function compactTransition(t: TransitionConfig, includeDelay = true) {
   };
 }
 
-function compactInteraction(i: StateInteraction) {
+function compactInteraction(i: StateInteraction, layers: LayerBase[]) {
+  const timing = (direction: 1 | -1) => Object.fromEntries(
+    Array.from(resolveLayerTimings(layers, i.transition, direction), ([id, channels]) => [
+      id,
+      {
+        motion: compactTransition({ ...channels.motion.config, delayMs: channels.motion.delayMs }),
+        opacity: compactTransition({ ...channels.opacity.config, delayMs: channels.opacity.delayMs }),
+      },
+    ]),
+  );
   return {
     trigger: i.trigger,
     ...(i.trigger === 'after-delay' ? { delayMs: i.delayMs ?? 800 } : {}),
@@ -39,7 +49,12 @@ function compactInteraction(i: StateInteraction) {
       ? { destinationStateId: i.destinationStateId }
       : {}),
     ...(i.action === 'open-link' && i.url ? { url: i.url } : {}),
-    transition: compactTransition(i.transition, i.trigger !== 'after-delay'),
+    transition: {
+      ...compactTransition(i.transition, i.trigger !== 'after-delay'),
+      ...(i.transition.layerTiming && i.transition.animation === 'smart-animate'
+        ? { layerTiming: { forward: timing(1), reverse: timing(-1) } }
+        : {}),
+    },
   };
 }
 
@@ -49,12 +64,12 @@ export function serializeStatesMetadata(project: ComponentProject): string {
     name: st.name,
     interactions: resolveStateInteractions(st, project.states)
       .filter(i => i.trigger !== 'none')
-      .map(compactInteraction),
+      .map(rule => compactInteraction(rule, project.layers)),
   }));
   return JSON.stringify(payload, null, 2);
 }
 
-export function buildMotionHelpers(engine: MotionEngine, ts: boolean): string {
+export function buildMotionHelpers(engine: MotionEngine, ts: boolean, needsCssTiming = false): string {
   const lines: string[] = [];
 
   if (engine === 'framer-motion') {
@@ -80,7 +95,9 @@ export function buildMotionHelpers(engine: MotionEngine, ts: boolean): string {
       `}`,
       '',
     );
-  } else {
+  }
+
+  if (engine === 'css' || needsCssTiming) {
     lines.push(
       `function solveSpring(s${ts ? ': { stiffness: number; damping: number; mass: number }' : ''}, t${ts ? ': number' : ''})${ts ? ': number' : ''} {`,
       `  if (t <= 0) return 0;`,
@@ -135,6 +152,7 @@ export function buildStateMachineTypes(ts: boolean): string {
     `  spring?: { stiffness: number; damping: number; mass: number };`,
     `  durationMs: number;`,
     `  delayMs?: number;`,
+    `  layerTiming?: { forward: Record<string, { motion: TransitionSpec; opacity: TransitionSpec }>; reverse: Record<string, { motion: TransitionSpec; opacity: TransitionSpec }> };`,
     `};`,
     `type InteractionSpec = {`,
     `  trigger: string;`,

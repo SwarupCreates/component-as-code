@@ -12,7 +12,7 @@ export function VectorOverlay({ paths, zoom, tail, closing, selectedIds = [], dr
 }) {
   return (
     <svg width="1" height="1" className="vector-editor-overlay" data-vector-overlay={draft ? 'draft' : 'points'} aria-hidden="true">
-      <path className="vector-editor-outline" d={paths.map(compileSubpath).join(' ')} vectorEffect="non-scaling-stroke" />
+      <path className="vector-editor-outline" d={paths.map(path => compileSubpath(path)).join(' ')} vectorEffect="non-scaling-stroke" />
       {tail && <path className="vector-editor-tail" d={compileSubpath({ id: 'tail', closed: false, anchors: tail })} vectorEffect="non-scaling-stroke" />}
       {paths.flatMap(path => path.anchors.map((anchor, i) => {
         const selected = selectedIds.includes(anchor.id);

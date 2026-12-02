@@ -76,6 +76,15 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
       return layer;
     });
   const layers = normalizeHierarchy(rawLayers);
+  for (const state of states) {
+    for (const layer of layers) {
+      if (layer.kind !== 'path') continue;
+      const props = state.layers[layer.id];
+      if (!props?.pathGeometry) continue;
+      const geometry = normalizeVectorGeometry(props.pathGeometry);
+      state.layers[layer.id] = { ...props, pathGeometry: geometry.subpaths.length ? geometry : undefined };
+    }
+  }
 
   // Backfill v1 SVG layer paint seeds non-destructively when svgEditMode / paint unions are absent.
   const baseState = states[0];

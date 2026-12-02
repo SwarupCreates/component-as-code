@@ -194,12 +194,12 @@ export function getLayerWorldSrt(
 }
 
 export function getLayerCornersInSpace(
-  props: Pick<LayerProps, 'width' | 'height'>,
+  props: Pick<LayerProps, 'width' | 'height' | 'pathGeometry'>,
   spaceSrt: Srt2D,
   layer?: LayerBase,
 ): Array<{ x: number; y: number }> {
   if (layer?.kind === 'path') {
-    const { geometry } = layer;
+    const geometry = props.pathGeometry ?? layer.geometry;
     return vectorExtrema(geometry, p => applySrtToPoint(spaceSrt, {
       x: p.x * props.width / geometry.width,
       y: p.y * props.height / geometry.height,

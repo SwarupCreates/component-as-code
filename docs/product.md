@@ -44,6 +44,6 @@ Use [the handoff](../handoff.md) to see which outcomes have actually been delive
 ## Future scope
 
 - **Authoring and portability.** Configurable triggers and state transitions, editable spring and Bézier controls, JSON project import/export, and expanded SVG-to-React conversion with named TypeScript exports. The current SVG layer converter already exists.
-- **Components and publishing.** A separate component registry repository, community publishing, a lantern theme switcher, and a distributable animated card stack. Evaluate Motion for React, Anime.js, GSAP, or Three.js per generated component when a use case warrants it.
+- **Components and publishing.** Community Works will replace Component Library as the public discovery surface for official and user-published components. Guests can preview, remix and export. Publishing through Playground uses a GitHub repository owned by the author. Contribute remains focused on the CAC platform. The lantern theme switcher and distributable animated card stack remain product studies. [Community Works and publication](registry.md)
 - **Brand and assistance.** Explore anticipation, squash and stretch, and follow-through for contextual CAC logo reactions. A design assistant or chatbot is a later product decision.
-- **Accounts and projects.** Optional GitHub OAuth, personal workspaces, and database-backed persistence.
+- **Accounts and projects.** CAC remains free, open source and usable without an account. Projects are local-first and portable as proposed `.cac` files. GitHub is the primary identity for publishing. Connecting a user-owned Google Drive is optional and subject to provider review. D1 is proposed for community metadata. [CAC Cloud roadmap](cloud.md)

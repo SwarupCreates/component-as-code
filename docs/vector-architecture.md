@@ -1,6 +1,6 @@
 # CAC Native Vector, Grouping & Animation Architecture
 
-- **Status.** Phase 3 Batches 1–3 are implemented. SVG paint, nested grouping, selection, viewport and history support native path drawing and point editing. Batch 3 adds layer-local Bézier geometry and shares the vector rendering path across Design, Live Preview and standalone exports. Per-layer timelines and morphing, CloudStack reconciliation and SVG-to-layers decomposition remain in Batches 4–6.
+- **Status.** Phase 3 Batches 1–4 support native vector drawing, point editing, authored layer timing, trim, morphing and native paint. Batch 5 uses that architecture for CloudStack. SVG-to-layers decomposition remains in Batch 6.
 
 ## 1. Root-Cause Findings from Current SVG Pipeline
 
@@ -64,11 +64,13 @@ Batch 3 uses additive schema v2. `kind: 'path'` stores a canonical `VectorGeomet
 | Nested paths | Group two paths, rotate and scale the group, then group it again. Zoom in and choose Edit points from the child inspector. Drag an anchor, then exit point mode and duplicate or copy and paste the layer. Verify geometry on reload. |
 | State styles | Author Default and Hover with differing path paint, opacity and rotation. Add a hover interaction in Prototype. Compare Live Preview with Preview in New Tab under Motion, Anime.js and CSS. |
 
-The Pen currently creates one layer per completed drawing. The underlying model and renderers support multiple contours per layer. The vector fixture exercises that case. State-specific geometry, stroke reveal and SVG decomposition are deferred. Browser coverage starts from a blank board and uses real pointer and keyboard events. [Browser fixtures](../scripts/check-native-path-browser.mjs)
+The Pen creates one layer per completed drawing. The model and renderers support multiple contours per layer. SVG decomposition is deferred. Browser coverage starts from a blank board and uses real pointer and keyboard events. [Browser fixtures](../scripts/check-native-path-browser.mjs)
 
 ## 4. Per-Layer Timing & Multi-Engine Compatibility Matrix
 
-Add optional `layerTransitions?: Record<string, Partial<Pick<TransitionConfig, 'delayMs' | 'durationMs' | 'easing' | 'spring' | 'bezier'>>>` on `ComponentState` (or per-interaction layer timing map) so individual layers/groups (such as CloudStack's `0s` / `0.05s` / `0.10s` card staggers and `0.1s` / `0.4s` opacity fades) compose smoothly on top of the active transition rule.
+Batch 4A adds optional TransitionConfig.layerTiming keyed by layer ID on each Smart animate interaction. Existing schema v1 and v2 documents inherit their previous behavior. The rule delay remains a cancelable wait before activation. Each layer inherits the interaction curve and duration. The layer delay is an additional wait after activation. An independent opacity channel inherits the layer defaults and can override them field by field. Group opacity is applied once to the group wrapper.
+
+For each ancestor group, count visible direct children in the stored child order. The group interval times the slot is added to the delay for that child and all its descendants. Reverse order reads slots from the opposite end. The implicit return on hover or press inverts the authored order. A separately authored interaction uses its own timing. The engines retarget the current presentation on a new transition, and reduced motion skips visual delays. Framer Motion and Anime.js use physical springs. CSS samples the spring with the existing CSS curve approximation. The preview and generator use the same timing resolver. Generated code embeds compact forward and reverse timing tables.
 
 | Capability | Design & Preview | Framer Motion Export | Anime.js Export | CSS Export | Honest Handling When Unsupported |
 | --- | --- | --- | --- | --- | --- |
@@ -76,9 +78,50 @@ Add optional `layerTransitions?: Record<string, Partial<Pick<TransitionConfig, '
 | Layer/group `opacity` & stroke caps/joins/dash | Live preview | `<motion.div opacity>` / `<motion.path>` | `animate(el, { opacity, strokeDashoffset })` | CSS `opacity` + `transition` | Fully supported across all 3 engines |
 | Per-layer stagger `delayMs` / `durationMs` | Live preview | Per-element `transition` prop | Per-element `delay` / `duration` | Per-element `transition-delay` / `duration` | Fully supported across all 3 engines |
 | Path geometry morphing (`d`) | Live preview | Interpolated `d` when command topology matches; snap otherwise | Topologically matched `animate({ d })`; `setAttribute` fallback | Not natively interpolatable across arbitrary strings | Inspector + Export note states instant snap on mismatched topology or CSS target |
-| Linear / radial gradient stops & transitions | Live preview + Inspector stops | `useId()` `<linearGradient>`; interpolated stops if stop counts match | `useId()` defs; Anime stop attribute animation | `useId()` defs; discrete swap on gradient states | Documented badge in Export when CSS swaps gradient stops discretely |
+| Native gradient stop color and opacity | Inspector, thumbnail and live preview | CSS transitions on SVG stops | CSS transitions on SVG stops | CSS transitions on SVG stops | Different gradient kinds or stop counts blend between separate paint layers |
+| Native gradient endpoints, center and radius | Editable in Design | Motion animates SVG coordinates | Anime.js animates SVG coordinates | Coordinates switch with the active state | Stop offsets switch discretely in all engines |
 
 ## 5. Selection Colors, Paint Mode Discipline & State-Specific SVG Styling (Implemented in Batch 1)
+
+### Native stroke trim (Batch 4B)
+
+Keep normalized start, end, offset and direction as optional state-level layer properties in schema v2. Unset properties keep existing full strokes. The Design inspector displays percentages. A zero or inverted span is hidden. Offset is signed and wraps around each contour, so a segment crossing the seam can appear at both ends of an open path. A reversed trim mirrors the segment's position without rewriting the geometry. Each nondegenerate contour gets its own `pathLength="1"` stroke. The compound fill remains one path with its existing fill rule. Imported SVGs keep their existing paint controls.
+
+Trim uses native SVG dash properties and the same layer timing resolver on every export engine. A Framer Motion path that also morphs drives its dash, width and geometry in the same Motion transition. Other trim uses the sampled CSS curve for physical springs. The lettering fixture authors two strokes, a staggered group and separate durations entirely through Playground.
+
+### State geometry and morphing (Batch 4C)
+
+Geometry remains shared until **This state only** is selected in Design. The state copies the shared path and retains subpath and anchor IDs. Undo restores the previous state snapshot, and returning to shared geometry removes the override. Copy and paste remap the same source IDs consistently across matched states. Storage normalizes each override independently.
+
+Matching contours must keep the same viewport, open/closed status, contour order and anchor order. Line segments compile into equivalent straight cubics for morphs. Framer Motion and Anime.js interpolate the matching coordinates and handles. An incompatible topology switches immediately, as does geometry in CSS exports. The Design inspector reports affected states and the CSS fallback.
+
+A browser probe confirmed that CSS interpolates a compatible `d: path(...)` in Chromium and that the tested WebKit build does not support that property. CSS exports use a deterministic geometry switch across both browsers. A geometry crossfade would draw two silhouettes simultaneously and would not maintain one continuous trimmed contour, so the fallback keeps one path. Paint crossfades are independent of geometry changes.
+
+### Native paint integration (Batch 4D)
+
+Native paths can store an optional linear or radial definition inside the existing gradient paint variant in schema v2. The definition contains normalized coordinates and two to sixteen ordered stops. Rendering converts coordinates to the path viewport so even horizontal and vertical strokes have valid gradient coordinates. Imported SVG gradients keep using Selection Colors and the existing preserve and override renderer.
+
+| Transition | Behavior |
+| --- | --- |
+| Solid to solid | Color and opacity interpolate. |
+| Linear to linear or radial to radial with the same stop count | Ordered stop colors and opacities interpolate. Framer Motion and Anime.js animate gradient coordinates. CSS switches coordinates. Stop positions switch in all engines. |
+| Solid to gradient, linear to radial, or different stop counts | The outgoing paint fades while the incoming paint appears on the same geometry. |
+| Visible paint to or from None | The applicable paint channel fades independently. |
+
+The editor and generated component share the SVG paint renderer. Per-instance IDs scope gradient and geometry references. Fill and stroke reference the same underlying geometry, including normalized trim contours. Paint opacity, stop opacity, path opacity and group opacity each apply once at their respective levels. Generated CSS uses browser transitions without an animation library.
+
+### Batch 4 manual acceptance
+
+1. **Handwriting.** Draw two or more paths with Pen and group them in reading order. Use Stroke end 0% in Default and 100% in the destination. Set a group stagger and an independent duration for one stroke. Reverse one stroke in Design. Hover in Live Preview and in each standalone engine, then leave to verify staggered retraction.
+2. **Expressive morph.** Draw a path and create a variant using This state only. Move an anchor or handle without changing its order. Play forward and reverse with Framer Motion and Anime.js. Add an anchor to another variant and check the diagnostic and immediate geometry switch. Repeat on CSS to verify its discrete geometry behavior.
+3. **Layered entrance.** Nest groups around paths. Author stagger, group position and opacity changes and a shorter independent layer opacity. Use Reset layer timing to inherited, then reapply an override. Hover, leave before the delayed layer starts and hover again. Compare the settled state and confirm that no interrupted animation finishes late.
+4. **Paint and geometry.** Close a native path. Set a linear fill and a radial stroke. In a variant change a stop color, stop opacity, gradient coordinates, a Bézier anchor, stroke thickness and trim. Verify the thumbnail and replay in Live Preview and exported previews. Switch to a different gradient type or stop count in a third state to review the crossfade.
+
+### Batch 5 CloudStack manual acceptance
+
+Open Cloud Stack in the Library and preview the reference. Then choose **Inspect & code** and inspect the two artwork groups in Playground. Each contains Azure, AWS and GCP groups with separate card and mark layers. In Preview, hover to expand and move away to collapse. The outgoing artwork fades over 100 ms. The incoming artwork waits 100 ms and fades in over 400 ms. Provider transforms start at 0, 50 and 100 ms for GCP, AWS and Azure respectively.
+
+Compare the settled artwork with the reference, including Azure's gradient, using **Preview in New Tab** for Framer Motion, Anime.js and CSS. In Design, select the expanded Azure icon and edit a gradient stop using Selection Colors. The Playground interaction rules support hover, focus and click. The separate Library reference retains its independent click latch and Escape reset.
 
 - **Figma-inspired Selection Colors ([SelectionColorsSection.tsx](../src/playground/SelectionColorsSection.tsx), [svgPaint.ts](../src/playground/svgPaint.ts)):** When an imported SVG (`sourceKind: 'svg'`) is in `'preserve'` mode, `extractSvgPaintSlots` discovers distinct `fill`, `stroke`, and referenced `<linearGradient>`/`<radialGradient>` `stop` paint slots keyed by deterministic slot IDs (keeping shared multi-path paints grouped and isolating `fill="none"` without hijacking strokes). The Inspector renders per-slot HEX, color spectrum, eyedropper, opacity `%`, `None` toggle (for fills/strokes), per-slot reset, and `Reset all`, propagating edits cleanly across Canvas, Thumbnails, Live Preview, and TSX/JSX exports.
 - **Explicit `'preserve'` vs `'override'` separation & `logo.svg` bug fixes ([renderGraphicNodes.ts](../src/playground/renderGraphicNodes.ts), [svgToReact.ts](../src/playground/svgToReact.ts)):** When `'preserve'` is active, inert uniform Fill/Stroke inputs are hidden and `"Change Material Symbol"` is hidden for imported SVGs (`isImportedSvgGraphic`). Switching to `'override'` seeds Fill (`'none'` when absent), Stroke, proportional Thickness, Cap, and Join directly from the imported SVG (never overwriting with `#df5936`/`0` placeholders), fixes `strokeWidth: 0` so strokes hide reliably (`stroke="none" stroke-width="0"`), allows explicit Fill recoloring even when root `fill="none"` is present, eliminates duplicate `fill-opacity`/`stroke-opacity` multiplication, and preserves original multi-color/gradient metadata when toggling back to `'preserve'`.

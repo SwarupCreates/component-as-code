@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+
+export async function checkStrokeTrim(browser, origin) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  try {
+    const page = await context.newPage();
+    const button = name => page.getByRole('button', { name, exact: true });
+    const slider = name => page.getByRole('slider', { name, exact: true });
+    const board = page.locator('.artboard');
+    const rows = page.locator('.layer-panel .layer-item .layer-row');
+    const trim = 'path[pathLength="1"]';
+    await page.goto(origin + '/#playground');
+    const bounds = await board.boundingBox();
+    assert.ok(bounds);
+    const centerX = bounds.x + bounds.width / 2;
+    const centerY = bounds.y + bounds.height / 2;
+
+    // Two real Pen strokes form a handwritten "hi" mark.
+    await page.keyboard.press('p');
+    await page.mouse.click(centerX - 110, centerY - 65);
+    await page.mouse.click(centerX - 110, centerY + 45);
+    await page.mouse.move(centerX - 70, centerY);
+    await page.mouse.down();
+    await page.mouse.move(centerX - 47, centerY - 12);
+    await page.mouse.up();
+    await page.mouse.click(centerX - 36, centerY + 45);
+    await page.keyboard.press('Enter');
+    await slider('Stroke end').fill('0');
+    await page.mouse.click(centerX + 20, centerY);
+    await page.mouse.click(centerX + 16, centerY + 41);
+    await page.keyboard.press('Enter');
+    await slider('Stroke end').fill('0');
+    await button('Select tool (V)').click();
+    assert.equal(await board.locator(trim).count(), 2);
+    assert.deepEqual(await board.locator(trim).evaluateAll(paths => paths.map(path => Number(getComputedStyle(path).strokeOpacity))), [0, 0]);
+
+    await rows.first().click();
+    await rows.nth(1).click({ modifiers: ['Shift'] });
+    await page.keyboard.press('ControlOrMeta+g');
+    await rows.nth(2).click();
+    await page.getByLabel('Stroke direction').selectOption('reverse');
+    await button('Add state').click();
+    for (const row of [1, 2]) {
+      await rows.nth(row).click();
+      await slider('Stroke end').fill('100');
+    }
+    await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
+    await page.locator('.state-inline-name-btn').click();
+    await page.getByLabel('State name', { exact: true }).fill('Written');
+    await page.getByLabel('State name', { exact: true }).press('Enter');
+    await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+    await button('Add interaction').click();
+    await page.getByLabel('Interaction trigger').last().selectOption('while-hovering');
+    await page.getByLabel('Destination state').last().selectOption({ label: 'Written' });
+    await rows.first().click();
+    await page.locator('.proto-layer-timing summary').click();
+    await page.getByLabel('Child stagger ms').fill('500');
+    await rows.nth(1).click();
+    await page.locator('.proto-layer-timing summary').click();
+    await page.getByLabel('Layer motion easing').selectOption('linear');
+    await page.getByLabel('Layer motion duration ms').fill('220');
+    await rows.nth(2).click();
+    await page.locator('.proto-layer-timing summary').click();
+    await page.getByLabel('Layer motion easing').selectOption('linear');
+    await page.getByLabel('Layer motion duration ms').fill('250');
+    await button('Preview').click();
+
+    const expectTrim = (target, stage) => target.waitForFunction(({ stage, trim }) => {
+      const paths = [...document.querySelectorAll(trim)];
+      if (paths.length !== 2) return false;
+      const lengths = paths.map(path => parseFloat(getComputedStyle(path).strokeDasharray));
+      const hidden = paths.map(path => Number(getComputedStyle(path).strokeOpacity) < 0.001);
+      if (stage === 'hidden') return hidden.every(Boolean);
+      if (stage === 'partial-first') return lengths.some((length, i) => length > 0.1 && length < 0.95 && hidden[1 - i]);
+      if (stage === 'partial-reverse') return lengths[1] > 0.1 && lengths[1] < 0.95 &&
+        parseFloat(getComputedStyle(paths[1]).strokeDashoffset) < -0.02 && lengths[0] > 0.99;
+      return lengths.every(length => length > 0.99) && hidden.every(value => !value);
+    }, { stage, trim: target === page ? '.preview-hit ' + trim : 'main ' + trim }, { timeout: 3000 }).catch(async error => {
+      const samples = await target.locator(target === page ? '.preview-hit ' + trim : 'main ' + trim)
+        .evaluateAll(paths => paths.map(path => [
+          getComputedStyle(path).strokeDasharray, getComputedStyle(path).strokeOpacity,
+          getComputedStyle(path).strokeDashoffset, path.style.transition,
+        ]));
+      throw new Error('Stroke trim ' + stage + ': ' + JSON.stringify(samples), { cause: error });
+    });
+
+    await expectTrim(page, 'hidden');
+    await board.locator('.preview-hit').hover();
+    await expectTrim(page, 'partial-first');
+    await expectTrim(page, 'complete');
+    await page.mouse.move(1, 1);
+    await expectTrim(page, 'partial-reverse');
+    await expectTrim(page, 'hidden');
+    await button('Export code').click();
+    for (const engine of ['framer-motion', 'animejs', 'css']) {
+      await button('Export animation engine').click();
+      await page.locator('[data-engine-option="' + engine + '"]').click();
+      const popup = context.waitForEvent('page');
+      await button('Preview in New Tab').click();
+      const tab = await popup;
+      await tab.bringToFront();
+      await expectTrim(tab, 'hidden');
+      await tab.locator('main button').hover();
+      await expectTrim(tab, 'partial-first');
+      await expectTrim(tab, 'complete');
+      await tab.mouse.move(1, 1);
+      await expectTrim(tab, 'partial-reverse');
+      await expectTrim(tab, 'hidden');
+      await tab.close();
+    }
+    console.log('Passed authoring two Pen strokes, sequential reveal with group staggering and independent durations, reverse drawing and retraction in all three exports.');
+  } finally {
+    await context.close();
+  }
+}

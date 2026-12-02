@@ -205,8 +205,8 @@ try {
   const cloudCopyB = createEditableProjectFromEntry(cloudEntry);
   assert.equal(cloudCopyB.fileName, 'CloudStack');
   assert.deepEqual(
-    cloudCopyB.layers.map(l => l.name),
-    ['Azure Card', 'Azure Icon', 'AWS Card', 'AWS Icon', 'GCP Card', 'GCP Icon'],
+    cloudCopyB.layers.filter(layer => !layer.parentId).map(layer => layer.name),
+    ['Collapsed artwork', 'Expanded artwork'],
   );
   assert.deepEqual(
     cloudCopyB.states.map(s => s.name),
@@ -225,6 +225,22 @@ try {
   assert.deepEqual(hoverRule.transition.spring, { stiffness: 400, damping: 35, mass: 1 });
   assert.equal(hoverRule.transition.delayMs, 0);
   assert.equal(clickCloseRule.destinationStateId, collapsedState.id);
+
+  assert.equal(cloudCopyB.layers.length, 20);
+  const { resolveLayerTimings } = await server.ssrLoadModule('/src/playground/layerTiming.ts');
+  const outgoing = resolveLayerTimings(cloudCopyB.layers, hoverRule.transition, 1);
+  const incoming = resolveLayerTimings(cloudCopyB.layers, clickCloseRule.transition, 1);
+  for (const [provider, delay] of [['gcp', 0], ['aws', 50], ['azure', 100]]) {
+    assert.equal(outgoing.get('cs-' + provider + '-group').motion.delayMs, delay);
+    assert.equal(outgoing.get('cs-' + provider + '-outline-group').motion.delayMs, delay);
+  }
+  assert.equal(outgoing.get('cs-outline').opacity.config.durationMs, 100);
+  assert.equal(outgoing.get('cs-brand').opacity.config.durationMs, 400);
+  assert.equal(outgoing.get('cs-brand').opacity.delayMs, 100);
+  assert.equal(incoming.get('cs-brand').opacity.config.durationMs, 100);
+  assert.equal(incoming.get('cs-outline').opacity.config.durationMs, 400);
+  assert.equal(incoming.get('cs-outline').opacity.delayMs, 100);
+
 
   // 3. Verify reference CloudStack.tsx verbatim fidelity, strict tsc, dual-instance gradient IDs & ZIP packaging.
   const diskCloudStack = await readFile(

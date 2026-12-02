@@ -1,6 +1,12 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, m, useReducedMotion, type Transition } from 'motion/react';
 import { animate, cubicBezier, spring, type AnimationParams, type JSAnimation } from 'animejs';
+import { resolveLayerTimings } from './layerTiming';
+import { compileStrokeContours, hasStrokeTrim } from './strokeTrim';
+import { hasStatePathGeometry, pathTopology } from './vectorPath';
+import { NativePaintLayers } from './NativePaintLayers';
+import { nativePaintFrames, nativePaintId, nativeStrokeIds } from './nativePaint';
+import { TrimmedVectorStroke } from './TrimmedVectorStroke';
 import { transformStyle } from './composition';
 import { flattenVisibleInTreeOrder, getGroupChildren, getRootLayers } from './hierarchy';
 import {
@@ -86,6 +92,27 @@ function toMotionTransition(config: TransitionConfig, delayMs: number, reduceMot
     delay,
   };
 }
+
+function animeTiming(config: TransitionConfig, delayMs: number, immediate: boolean) {
+  const ease = isSpringEasing(config.easing) ? spring(resolveSpringConfig(config)) : cubicBezier(...resolveBezierTuple(config));
+  return {
+    ease,
+    duration: immediate ? 0 : typeof ease === 'function' ? Math.max(10, config.durationMs) : ease.duration,
+    delay: immediate ? 0 : delayMs,
+  };
+}
+
+function cssTimingSuffix(config: TransitionConfig, delayMs: number, reduceMotion: boolean) {
+  if (reduceMotion || config.animation === 'instant') return null;
+  const css = transitionToCssTiming(config);
+  return css.durationMs > 0 || delayMs > 0 ? css.durationMs + 'ms ' + css.timingFunction + ' ' + delayMs + 'ms' : null;
+}
+
+function cssPropertiesTransition(properties: string[], timing: string | null) {
+  return timing ? properties.map(property => property + ' ' + timing).join(', ') : 'none';
+}
+
+const trimTransitionProperties = ['stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity'];
 
 function StaticLayerArtwork({
   layer,
@@ -326,7 +353,15 @@ function FramerAnimatedComposition({
   const tx = toMotionTransition(config, delayMs, reduceMotion);
   const isSmart = config.animation === 'smart-animate' || config.animation === 'instant';
 
+  const timings = resolveLayerTimings(layers, config, directionSign, delayMs);
   const renderMotionLayer = (layer: LayerBase): React.ReactNode => {
+    const resolved = timings.get(layer.id);
+    const layerTx = resolved
+      ? toMotionTransition(resolved.motion.config, resolved.motion.delayMs, reduceMotion)
+      : isSmart ? tx : { duration: 0 };
+    const frameTx = resolved
+      ? { default: layerTx, opacity: toMotionTransition(resolved.opacity.config, resolved.opacity.delayMs, reduceMotion) }
+      : layerTx;
     const props = resolveShapeLayerProps(states, stateIndex, layer);
     const layerOpacity = clamp(props.opacity ?? 1, 0, 1);
 
@@ -349,7 +384,7 @@ function FramerAnimatedComposition({
             marginTop: -props.height / 2,
           }}
           transformTemplate={formatMotionTransform}
-          transition={isSmart ? tx : { duration: 0 }}
+          transition={frameTx}
         >
           {children.map(renderMotionLayer)}
         </m.div>
@@ -380,7 +415,7 @@ function FramerAnimatedComposition({
           marginTop: -props.height / 2,
         }}
         transformTemplate={formatMotionTransform}
-        transition={isSmart ? tx : { duration: 0 }}
+        transition={frameTx}
       >
         {(layer.kind === 'shape' || layer.kind === 'path') ? (
           (layer.kind === 'shape' && isBoxShape(shapeType)) ? (
@@ -394,12 +429,46 @@ function FramerAnimatedComposition({
                 borderRadius: resolveEffectiveCornerRadius(shapeType, props),
               }}
               style={{ borderStyle: 'solid' }}
-              transition={isSmart ? tx : { duration: 0 }}
+              transition={layerTx}
             />
           ) : (() => {
-            const geom = buildLayerVectorGeometry(layer, props);
+            const geometry = layer.kind === 'path' ? props.pathGeometry ?? layer.geometry : null;
+            const morphable = geometry && hasStatePathGeometry(states, layer.id);
+            const geom = buildLayerVectorGeometry(layer, props, Boolean(morphable));
+            const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
+            const transition = cssPropertiesTransition(trimTransitionProperties, cssTimingSuffix(
+              resolved?.motion.config ?? config, resolved?.motion.delayMs ?? delayMs, reduceMotion || !isSmart,
+            ));
+            const frames = layer.kind === 'path' ? nativePaintFrames(states, layer) : null;
+            const tracks = frames?.[stateIndex] ?? frames?.[0];
+            const id = tracks ? nativePaintId(instance, layer.id) : undefined;
+            const paths = <>
+                <m.path
+                  id={id ? id + '-path' : undefined}
+                  initial={false}
+                  animate={{
+                    d: geom.d,
+                    fill: id ? undefined : geom.isOpen ? 'none' : fillCss,
+                    stroke: id ? undefined :
+                      !trimmed && (geom.minimumStroke || props.strokeWidth > 0) && strokePaint.kind !== 'none'
+                        ? strokeCss
+                        : 'none',
+                    strokeWidth: strokePaint.kind === 'none' ? 0 : Math.max(geom.minimumStroke, props.strokeWidth),
+                  }}
+                  fillRule={geom.fillRule}
+                  strokeLinecap={props.strokeLinecap ?? 'round'}
+                  strokeLinejoin={props.strokeLinejoin ?? 'round'}
+                  transition={layerTx}
+                />
+                {!trimmed && geom.openD && <m.path id={id ? id + '-open' : undefined} d={geom.openD} fill="none" initial={false}
+                  animate={{ d: geom.openD, stroke: id ? undefined : strokePaint.kind === 'none' ? 'none' : strokeCss, strokeWidth: props.strokeWidth }}
+                  strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'}
+                  transition={layerTx} />}
+                {trimmed && <TrimmedVectorStroke paintId={id} geometry={geometry!} props={props} transition={transition} morph={morphable ? layerTx : undefined} />}
+              </>;
             return (
               <svg
+                key={morphable && !tracks ? pathTopology(geometry) : undefined}
                 className={
                   'shape-surface shape-vector-surface' +
                   (geom.isOpen || layer.kind === 'path' ? ' is-open-path' : '')
@@ -409,26 +478,12 @@ function FramerAnimatedComposition({
                 style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
                 aria-hidden="true"
               >
-                <m.path
-                  initial={false}
-                  animate={{
-                    d: geom.d,
-                    fill: geom.isOpen ? 'none' : fillCss,
-                    stroke:
-                      (geom.minimumStroke || props.strokeWidth > 0) && strokePaint.kind !== 'none'
-                        ? strokeCss
-                        : 'none',
-                    strokeWidth: strokePaint.kind === 'none' ? 0 : Math.max(geom.minimumStroke, props.strokeWidth),
-                  }}
-                  fillRule={geom.fillRule}
-                  strokeLinecap={props.strokeLinecap ?? 'round'}
-                  strokeLinejoin={props.strokeLinejoin ?? 'round'}
-                  transition={isSmart ? tx : { duration: 0 }}
-                />
-                {geom.openD && <m.path d={geom.openD} fill="none" initial={false}
-                  animate={{ stroke: strokePaint.kind === 'none' ? 'none' : strokeCss, strokeWidth: props.strokeWidth }}
-                  strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'}
-                  transition={isSmart ? tx : { duration: 0 }} />}
+                {id && tracks && geometry ? <>
+                  <defs key={morphable ? pathTopology(geometry) : undefined}>{paths}</defs>
+                  <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
+                    strokes={nativeStrokeIds(id, trimmed ? compileStrokeContours(geometry).length : null, geom.openD)}
+                    timing={cssTimingSuffix(resolved?.motion.config ?? config, resolved?.motion.delayMs ?? delayMs, reduceMotion || !isSmart) ?? undefined} motion={m} motionTiming={layerTx} />
+                </> : paths}
               </svg>
             );
           })()
@@ -438,7 +493,7 @@ function FramerAnimatedComposition({
             instance={instance}
             appearance={svgAppearance}
             animateSvgPaths={isSmart}
-            motionTransition={isSmart ? tx : { duration: 0 }}
+            motionTransition={layerTx}
           />
         ) : null}
       </m.div>
@@ -534,6 +589,9 @@ function AnimeAnimatedComposition({
     }
   }
 
+  const { config: transitionConfig, directionSign, delayMs: transitionDelay } = activeTransition;
+  const timings = resolveLayerTimings(layers, transitionConfig, directionSign, transitionDelay);
+
   useLayoutEffect(() => {
     const config = activeTransition.config;
     const immediate = reduceMotion || config.animation === 'instant';
@@ -610,23 +668,33 @@ function AnimeAnimatedComposition({
         const svgEl = vectorSvgRefs.current[layer.id];
         const pathEl = vectorPathRefs.current[layer.id];
         if ((layer.kind === 'path' || (layer.kind === 'shape' && !isBoxShape(shapeType))) && svgEl && pathEl) {
-          const geom = buildLayerVectorGeometry(layer, p);
+          const geometry = layer.kind === 'path' ? p.pathGeometry ?? layer.geometry : null;
+          const morphable = geometry && hasStatePathGeometry(states, layer.id);
+          const geom = buildLayerVectorGeometry(layer, p, Boolean(morphable));
+          const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
+          const paintTracks = layer.kind === 'path' && nativePaintFrames(states, layer);
           svgEl.setAttribute('viewBox', geom.viewBox);
           pathEl.setAttribute('d', geom.d);
-          pathEl.setAttribute('fill', geom.isOpen ? 'none' : fillCss);
-          pathEl.setAttribute(
-            'stroke',
-            (geom.minimumStroke || p.strokeWidth > 0) && strokePaint.kind !== 'none' ? strokeCss : 'none',
-          );
+          if (!paintTracks) {
+            pathEl.setAttribute('fill', geom.isOpen ? 'none' : fillCss);
+            pathEl.setAttribute('stroke', !trimmed && (geom.minimumStroke || p.strokeWidth > 0) && strokePaint.kind !== 'none' ? strokeCss : 'none');
+          }
           pathEl.setAttribute(
             'stroke-width',
             String(strokePaint.kind === 'none' ? 0 : Math.max(geom.minimumStroke, p.strokeWidth)),
           );
           pathEl.setAttribute('stroke-linecap', p.strokeLinecap ?? 'round');
           pathEl.setAttribute('stroke-linejoin', p.strokeLinejoin ?? 'round');
+          if (trimmed && morphable) {
+            const contours = compileStrokeContours(geometry, true);
+            svgEl.querySelectorAll('.shape-trim-stroke').forEach((element, index) => {
+              if (contours[index]) element.setAttribute('d', contours[index].d);
+            });
+          }
           const open = pathEl.nextElementSibling;
-          if (open && geom.openD) {
-            for (const attr of ['stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) {
+          if (!trimmed && open && geom.openD) {
+            open.setAttribute('d', geom.openD);
+            for (const attr of paintTracks ? ['stroke-width', 'stroke-linecap', 'stroke-linejoin'] : ['stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) {
               open.setAttribute(attr, pathEl.getAttribute(attr) ?? '');
             }
           }
@@ -655,16 +723,7 @@ function AnimeAnimatedComposition({
       return;
     }
 
-    const ease = isSpringEasing(config.easing)
-      ? spring(resolveSpringConfig(config))
-      : cubicBezier(...resolveBezierTuple(config));
-    const duration = immediate ? 0 : isSpringEasing(config.easing) ? undefined : Math.max(10, config.durationMs);
-    const delay = immediate ? 0 : activeTransition.delayMs;
-    const timingOpts = {
-      ease,
-      ...(duration !== undefined ? { duration } : {}),
-      delay,
-    };
+    const timingOpts = animeTiming(config, activeTransition.delayMs, immediate);
 
     if (!isSmart && sceneRef.current && !immediate) {
       const { dx, dy } = directionOffset(config, activeTransition.directionSign);
@@ -692,6 +751,9 @@ function AnimeAnimatedComposition({
     }
 
     for (const layer of visibleLayers) {
+      const resolved = timings.get(layer.id);
+      const layerTimingOpts = resolved ? animeTiming(resolved.motion.config, resolved.motion.delayMs, immediate) : timingOpts;
+      const opacity = resolved ? animeTiming(resolved.opacity.config, resolved.opacity.delayMs, immediate) : null;
       const p = resolveShapeLayerProps(states, stateIndex, layer);
       const shapeType = resolveShapeType(layer);
       const fillPaint = resolveLayerFillPaint(p);
@@ -706,12 +768,12 @@ function AnimeAnimatedComposition({
             translateY: -p.y,
             rotate: p.rotation,
             scale: p.scale,
-            opacity: clamp(p.opacity ?? 1, 0, 1),
+            opacity: opacity ? { to: clamp(p.opacity ?? 1, 0, 1), ...opacity } : clamp(p.opacity ?? 1, 0, 1),
             width: p.width,
             height: p.height,
             marginLeft: -p.width / 2,
             marginTop: -p.height / 2,
-            ...timingOpts,
+            ...layerTimingOpts,
           }),
         );
       }
@@ -723,43 +785,60 @@ function AnimeAnimatedComposition({
             borderColor: strokePaint.kind === 'none' ? 'rgba(0, 0, 0, 0)' : strokeCss,
             borderWidth: strokePaint.kind === 'none' ? 0 : p.strokeWidth,
             borderRadius: resolveEffectiveCornerRadius(shapeType, p),
-            ...timingOpts,
+            ...layerTimingOpts,
           }),
         );
       }
       const svgEl = vectorSvgRefs.current[layer.id];
       const pathEl = vectorPathRefs.current[layer.id];
       if ((layer.kind === 'path' || (layer.kind === 'shape' && !isBoxShape(shapeType))) && svgEl && pathEl) {
-        const geom = buildLayerVectorGeometry(layer, p);
+        const geometry = layer.kind === 'path' ? p.pathGeometry ?? layer.geometry : null;
+        const morphable = geometry && hasStatePathGeometry(states, layer.id);
+        const geom = buildLayerVectorGeometry(layer, p, Boolean(morphable));
+        const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
+        const paintTracks = layer.kind === 'path' && nativePaintFrames(states, layer);
         svgEl.setAttribute('viewBox', geom.viewBox);
         const prevD = pathEl.getAttribute('d') ?? '';
-        const canMorph = layer.kind !== 'path' && samePathTopology(prevD, geom.d);
+        const canMorph = (layer.kind !== 'path' || morphable) && Boolean(prevD) && samePathTopology(prevD, geom.d);
         if (!canMorph) {
           pathEl.setAttribute('d', geom.d);
         }
         const nextFill = geom.isOpen ? 'none' : fillCss;
         const nextStroke =
-          (geom.minimumStroke || p.strokeWidth > 0) && strokePaint.kind !== 'none' ? strokeCss : 'none';
+          !trimmed && (geom.minimumStroke || p.strokeWidth > 0) && strokePaint.kind !== 'none' ? strokeCss : 'none';
         const nextStrokeWidth = strokePaint.kind === 'none' ? 0 : Math.max(geom.minimumStroke, p.strokeWidth);
         const curFill = pathEl.getAttribute('fill') ?? '';
         const curStroke = pathEl.getAttribute('stroke') ?? '';
         const pathAnim: Record<string, string | number> = { strokeWidth: nextStrokeWidth };
-        if (nextFill !== 'none' && curFill !== 'none' && curFill !== '') pathAnim.fill = nextFill;
+        if (!paintTracks) {
+          if (nextFill !== 'none' && curFill !== 'none' && curFill !== '') pathAnim.fill = nextFill;
         else pathEl.setAttribute('fill', nextFill);
         if (nextStroke !== 'none' && curStroke !== 'none' && curStroke !== '') pathAnim.stroke = nextStroke;
         else pathEl.setAttribute('stroke', nextStroke);
+        }
         if (canMorph) pathAnim.d = geom.d;
         pathEl.setAttribute('stroke-linecap', p.strokeLinecap ?? 'round');
         pathEl.setAttribute('stroke-linejoin', p.strokeLinejoin ?? 'round');
-        anims.push(animate(pathEl, { ...pathAnim, ...timingOpts }));
+        anims.push(animate(pathEl, { ...pathAnim, ...layerTimingOpts }));
+        if (trimmed && morphable) {
+          const contours = compileStrokeContours(geometry, true);
+          svgEl.querySelectorAll('.shape-trim-stroke').forEach((element, index) => {
+            const next = contours[index]?.d;
+            if (!next) return;
+            if (element.hasAttribute('d')) anims.push(animate(element, { d: next, ...layerTimingOpts }));
+            else element.setAttribute('d', next);
+          });
+        }
         const open = pathEl.nextElementSibling;
-        if (open && geom.openD) {
+        if (!trimmed && open && geom.openD) {
           open.setAttribute('stroke-linecap', p.strokeLinecap ?? 'round');
           open.setAttribute('stroke-linejoin', p.strokeLinejoin ?? 'round');
           const openAnim: Record<string, string | number> = { strokeWidth: nextStrokeWidth };
-          if (pathAnim.stroke === undefined) open.setAttribute('stroke', nextStroke);
-          else openAnim.stroke = pathAnim.stroke;
-          anims.push(animate(open, { ...openAnim, ...timingOpts }));
+          if (canMorph && open.hasAttribute('d')) openAnim.d = geom.openD;
+          else open.setAttribute('d', geom.openD);
+          if (!paintTracks && pathAnim.stroke === undefined) open.setAttribute('stroke', nextStroke);
+          else if (pathAnim.stroke !== undefined) openAnim.stroke = pathAnim.stroke;
+          anims.push(animate(open, { ...openAnim, ...layerTimingOpts }));
         }
       }
       if (layer.kind === 'icon' && layer.graphic) {
@@ -767,13 +846,13 @@ function AnimeAnimatedComposition({
         const pg = svgPreserveGroupRefs.current[layer.id];
         const og = svgOverrideGroupRefs.current[layer.id];
         if (pg) {
-          anims.push(animate(pg, { opacity: app.mode === 'preserve' ? 1 : 0, ...timingOpts }));
+          anims.push(animate(pg, { opacity: app.mode === 'preserve' ? 1 : 0, ...layerTimingOpts }));
         }
         if (og) {
-          anims.push(animate(og, { opacity: app.mode === 'override' ? 1 : 0, ...timingOpts }));
+          anims.push(animate(og, { opacity: app.mode === 'override' ? 1 : 0, ...layerTimingOpts }));
         }
         for (const target of svgNodeTargetsRef.current[layer.id] ?? []) {
-          applyOrAnimateSvgTarget(target, timingOpts);
+          applyOrAnimateSvgTarget(target, layerTimingOpts);
         }
         const fStroke =
           app.svgStrokeWidth > 0 && app.strokePaint.kind !== 'none' ? app.strokeCss : 'none';
@@ -788,7 +867,7 @@ function AnimeAnimatedComposition({
           else fp.setAttribute('stroke', fStroke);
           fp.setAttribute('stroke-linecap', app.strokeLinecap);
           fp.setAttribute('stroke-linejoin', app.strokeLinejoin);
-          anims.push(animate(fp, { ...pAnim, ...timingOpts }));
+          anims.push(animate(fp, { ...pAnim, ...layerTimingOpts }));
         }
       }
     }
@@ -836,9 +915,34 @@ function AnimeAnimatedComposition({
               style={{ borderStyle: 'solid' }}
             />
           ) : (() => {
-            const geom = buildLayerVectorGeometry(layer, props);
+            const geometry = layer.kind === 'path' ? props.pathGeometry ?? layer.geometry : null;
+            const morphable = geometry && hasStatePathGeometry(states, layer.id);
+            const geom = buildLayerVectorGeometry(layer, props, Boolean(morphable));
+            const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
+            const resolved = timings.get(layer.id)?.motion;
+            const transition = cssPropertiesTransition(trimTransitionProperties, cssTimingSuffix(
+              resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion,
+            ));
+            const frames = layer.kind === 'path' ? nativePaintFrames(states, layer) : null;
+            const tracks = frames?.[stateIndex] ?? frames?.[0];
+            const id = tracks ? nativePaintId(instance, layer.id) : undefined;
+            const paths = <>
+                <path
+                  id={id ? id + '-path' : undefined}
+                  ref={el => {
+                    vectorPathRefs.current[layer.id] = el;
+                  }}
+                  d={morphable ? undefined : geom.d}
+                  fillRule={geom.fillRule}
+                  strokeLinecap={props.strokeLinecap ?? 'round'}
+                  strokeLinejoin={props.strokeLinejoin ?? 'round'}
+                />
+                {!trimmed && geom.openD && <path id={id ? id + '-open' : undefined} d={morphable ? undefined : geom.openD} fill="none" />}
+                {trimmed && <TrimmedVectorStroke paintId={id} geometry={geometry!} props={props} transition={transition} animeDriven={Boolean(morphable)} />}
+              </>;
             return (
               <svg
+                key={morphable && !tracks ? pathTopology(geometry) : undefined}
                 ref={el => {
                   vectorSvgRefs.current[layer.id] = el;
                 }}
@@ -851,16 +955,12 @@ function AnimeAnimatedComposition({
                 style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
                 aria-hidden="true"
               >
-                <path
-                  ref={el => {
-                    vectorPathRefs.current[layer.id] = el;
-                  }}
-                  d={geom.d}
-                  fillRule={geom.fillRule}
-                  strokeLinecap={props.strokeLinecap ?? 'round'}
-                  strokeLinejoin={props.strokeLinejoin ?? 'round'}
-                />
-                {geom.openD && <path d={geom.openD} fill="none" />}
+                {id && tracks && geometry ? <>
+                  <defs key={morphable ? pathTopology(geometry) : undefined}>{paths}</defs>
+                  <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
+                    strokes={nativeStrokeIds(id, trimmed ? compileStrokeContours(geometry).length : null, geom.openD)}
+                    timing={cssTimingSuffix(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion) ?? undefined} tween={(node, coords) => animate(node, { ...coords, ...animeTiming(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion || transitionConfig.animation === 'instant') })} />
+                </> : paths}
               </svg>
             );
           })()
@@ -917,28 +1017,21 @@ function CssAnimatedComposition({
   const instance = useId();
   const rootLayers = getRootLayers(layers).filter(l => l.visible);
   const { config, delayMs } = activeTransition;
-  const cssTiming = transitionToCssTiming(config);
-  const duration = reduceMotion || config.animation === 'instant' ? 0 : cssTiming.durationMs;
-  const delay = reduceMotion || config.animation === 'instant' ? 0 : delayMs;
-  const timingFn = cssTiming.timingFunction;
-
-  const rootTransition = duration === 0 ? 'none' : `transform ${duration}ms ${timingFn} ${delay}ms`;
-  const layerTransition =
-    duration === 0
-      ? 'none'
-      : `transform ${duration}ms ${timingFn} ${delay}ms, opacity ${duration}ms ${timingFn} ${delay}ms, width ${duration}ms ${timingFn} ${delay}ms, height ${duration}ms ${timingFn} ${delay}ms, margin ${duration}ms ${timingFn} ${delay}ms`;
-  const shapeTransition =
-    duration === 0
-      ? 'none'
-      : `background-color ${duration}ms ${timingFn} ${delay}ms, border-color ${duration}ms ${timingFn} ${delay}ms, border-width ${duration}ms ${timingFn} ${delay}ms, border-radius ${duration}ms ${timingFn} ${delay}ms`;
-  const vectorPathTransition =
-    duration === 0
-      ? 'none'
-      : `fill ${duration}ms ${timingFn} ${delay}ms, stroke ${duration}ms ${timingFn} ${delay}ms, stroke-width ${duration}ms ${timingFn} ${delay}ms`;
-  const cssOpacityTransition =
-    duration === 0 ? 'none' : `opacity ${duration}ms ${timingFn} ${delay}ms`;
+  const inherited = cssTimingSuffix(config, delayMs, reduceMotion);
+  const rootTransition = cssPropertiesTransition(['transform'], inherited);
+  const timings = resolveLayerTimings(layers, config, activeTransition.directionSign, delayMs);
 
   const renderCssLayer = (layer: LayerBase): React.ReactNode => {
+    const resolved = timings.get(layer.id);
+    const timing = resolved ? cssTimingSuffix(resolved.motion.config, resolved.motion.delayMs, reduceMotion) : inherited;
+    const opacity = resolved ? cssTimingSuffix(resolved.opacity.config, resolved.opacity.delayMs, reduceMotion) : inherited;
+    const cssOpacityTransition = cssPropertiesTransition(['opacity'], opacity);
+    const layerTransition = [
+      cssPropertiesTransition(['transform', 'width', 'height', 'margin'], timing),
+      cssOpacityTransition,
+    ].filter(part => part !== 'none').join(', ') || 'none';
+    const shapeTransition = cssPropertiesTransition(['background-color', 'border-color', 'border-width', 'border-radius'], timing);
+    const vectorPathTransition = cssPropertiesTransition(['fill', 'stroke', 'stroke-width'], timing);
     const props = resolveShapeLayerProps(states, stateIndex, layer);
     if (layer.kind === 'group') {
       const children = getGroupChildren(layers, layer.id).filter(c => c.visible);
@@ -999,22 +1092,18 @@ function CssAnimatedComposition({
             />
           ) : (() => {
             const geom = buildLayerVectorGeometry(layer, props);
-            return (
-              <svg
-                className={
-                  'shape-surface shape-vector-surface' +
-                  (geom.isOpen || layer.kind === 'path' ? ' is-open-path' : '')
-                }
-                viewBox={geom.viewBox}
-                preserveAspectRatio={geom.preserveAspectRatio}
-                style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
-                aria-hidden="true"
-              >
+            const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
+            const geometry = layer.kind === 'path' ? props.pathGeometry ?? layer.geometry : null;
+            const frames = layer.kind === 'path' ? nativePaintFrames(states, layer) : null;
+            const tracks = frames?.[stateIndex] ?? frames?.[0];
+            const id = tracks ? nativePaintId(instance, layer.id) : undefined;
+            const paths = <>
                 <path
+                  id={id ? id + '-path' : undefined}
                   d={geom.d}
-                  fill={geom.isOpen ? 'none' : fillCss}
-                  stroke={
-                    (geom.minimumStroke || props.strokeWidth > 0) && strokePaint.kind !== 'none'
+                  fill={id ? undefined : geom.isOpen ? 'none' : fillCss}
+                  stroke={id ? undefined :
+                    !trimmed && (geom.minimumStroke || props.strokeWidth > 0) && strokePaint.kind !== 'none'
                       ? strokeCss
                       : 'none'
                   }
@@ -1026,9 +1115,29 @@ function CssAnimatedComposition({
                   strokeLinejoin={props.strokeLinejoin ?? 'round'}
                   style={{ transition: vectorPathTransition }}
                 />
-                {geom.openD && <path d={geom.openD} fill="none" stroke={strokePaint.kind === 'none' ? 'none' : strokeCss}
+                {!trimmed && geom.openD && <path id={id ? id + '-open' : undefined} d={geom.openD} fill="none" stroke={id ? undefined : strokePaint.kind === 'none' ? 'none' : strokeCss}
                   strokeWidth={props.strokeWidth} strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'}
                   style={{ transition: vectorPathTransition }} />}
+                {trimmed && <TrimmedVectorStroke paintId={id} geometry={props.pathGeometry ?? layer.geometry} props={props}
+                  transition={cssPropertiesTransition(trimTransitionProperties, timing)} />}
+              </>;
+            return (
+              <svg
+                className={
+                  'shape-surface shape-vector-surface' +
+                  (geom.isOpen || layer.kind === 'path' ? ' is-open-path' : '')
+                }
+                viewBox={geom.viewBox}
+                preserveAspectRatio={geom.preserveAspectRatio}
+                style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
+                aria-hidden="true"
+              >
+                {id && tracks && geometry ? <>
+                  <defs>{paths}</defs>
+                  <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
+                    strokes={nativeStrokeIds(id, trimmed ? compileStrokeContours(geometry).length : null, geom.openD)}
+                    timing={timing ?? undefined} />
+                </> : paths}
               </svg>
             );
           })()
@@ -1039,7 +1148,7 @@ function CssAnimatedComposition({
             appearance={svgAppearance}
             animateSvgPaths={false}
             cssTransition={vectorPathTransition}
-            cssOpacityTransition={cssOpacityTransition}
+            cssOpacityTransition={cssPropertiesTransition(['opacity'], timing)}
           />
         ) : null}
       </div>
