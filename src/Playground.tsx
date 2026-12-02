@@ -1733,7 +1733,7 @@ export default function Playground({
               } : undefined}
             />
             <LayerPanel
-              key={activeId}
+              key={`layers-${activeId}`}
               fileName={project.fileName}
               layers={project.layers}
               selection={selection}
@@ -1749,7 +1749,7 @@ export default function Playground({
           </div>
 
           <CanvasStage
-            key={activeId}
+            key={`canvas-${activeId}`}
             layers={project.layers}
             states={project.states}
             stateIndex={stateIndex}
@@ -1827,7 +1827,7 @@ export default function Playground({
           />
 
           <PropertiesPanel
-            key={activeId}
+            key={`inspector-${activeId}`}
             onRenameLayer={handleRenameLayer}
             pointEdit={pointEdit}
             onCommitVectorGeometry={commitVectorGeometry}
