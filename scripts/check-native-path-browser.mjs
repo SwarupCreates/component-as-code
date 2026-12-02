@@ -128,9 +128,9 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     await page.keyboard.press('Escape');
 
     // C. Enter two groups, apply group transforms, and edit the child at another zoom.
-    const layerRows = page.locator('.layer-panel .layer-item .layer-row');
-    await layerRows.first().click();
-    await layerRows.nth(1).click({ modifiers: ['Shift'] });
+    const firstPathIds = await board.locator('[data-layer-kind="path"]').evaluateAll(layers => layers.slice(0, 2).map(layer => layer.dataset.layerId));
+    await page.locator(`.layer-panel [data-layer-id="${firstPathIds[0]}"] .layer-row`).click();
+    await page.locator(`.layer-panel [data-layer-id="${firstPathIds[1]}"] .layer-row`).click({ modifiers: ['Shift'] });
     await page.keyboard.press('ControlOrMeta+g');
     await page.getByLabel('Rotation', { exact: true }).fill('22');
     await page.getByLabel('Scale', { exact: true }).fill('1.25');
@@ -193,14 +193,15 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     await page.getByLabel('Destination state').last().selectOption({ label: 'Hover' });
     if (layerTiming) {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await layerRows.first().click();
+      const groupRows = page.locator('.layer-panel [data-layer-kind="group"] .layer-row');
+      await groupRows.first().click();
       await page.locator('.proto-layer-timing summary').click();
       await page.getByLabel('Child stagger ms').fill('125');
       await page.getByLabel('Child stagger order').selectOption('reverse');
       await button('Reset layer timing to inherited').click();
       assert.equal(await page.getByLabel('Child stagger ms').inputValue(), '');
       await page.getByLabel('Child stagger ms').fill('100');
-      await layerRows.nth(1).click();
+      await groupRows.nth(1).click();
       await page.locator('.proto-layer-timing summary').click();
       await page.getByLabel('Child stagger ms').fill('45');
       await page.locator('.layer-panel [data-layer-id="' + closedId + '"] .layer-row').click();

@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { webkit } from 'playwright-core';
 import ts from 'typescript';
 import { createServer } from 'vite';
+import { buildStarter } from './build-starter.mjs';
 
 function checkStrictTsx(source, fileName = 'LibraryCheck.tsx') {
   const options = {
@@ -304,6 +305,9 @@ try {
       for (const format of ['tsx', 'jsx']) {
         const exported = generateComponentCode(editable, format);
         assert.equal(exported.componentName, expectedName);
+        if (expectedName === 'CloudStack') {
+          await buildStarter(Buffer.from(createStarterZip(exported, format)), engine, format);
+        }
         if (format === 'tsx') {
           const diags = checkStrictTsx(exported.code, `${expectedName}-${engine}.tsx`);
           assert.deepEqual(diags, [], `Strict tsc errors (${expectedName}/${engine}): ${diags.join('; ')}`);

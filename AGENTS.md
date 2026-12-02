@@ -14,3 +14,7 @@ Read [the product plan](docs/product.md) for scope, [the design guidelines](docs
 4. After publishing, verify the remote branch or tag points to the intended commit and that its tree contains the updated `handoff.md`. Report publication success only after that check. A failed check or push belongs in the working handoff until resolved.
 
 Use the commits for detailed history. Keep `handoff.md` short enough to paste into a fresh chat.
+
+## Agent recovery
+
+For a planned handoff, resume from the documented checkpoint. After an interruption, reconcile the handoff with the branch, working tree and verification evidence before editing. Preserve partial changes and evidence, then update the handoff after each completed sub-batch.

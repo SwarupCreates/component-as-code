@@ -1,6 +1,9 @@
 import { clamp, type ComponentState, type LayerProps, type VectorGeometry } from './types';
 import { compileSubpath, pathSegments } from './vectorPath';
 
+export const trimTransitionProperties = ['stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'visibility'];
+const contourPeriod = 1.001;
+
 function normalized(value: number | undefined, fallback: number, min = 0) {
   return typeof value === 'number' && Number.isFinite(value) ? clamp(value, min, 1) : fallback;
 }
@@ -12,11 +15,14 @@ export function resolveStrokeTrim(props: Partial<LayerProps>) {
   const direction = props.strokeTrimDirection === 'reverse' ? 'reverse' : 'forward';
   const length = Math.max(0, end - start);
   const position = direction === 'reverse' ? 1 - end - offset : start + offset;
+  // Keep the next repeated cap beyond the endpoint. A complete span has no gap.
+  const dash = length === 1 ? contourPeriod : length;
   return {
     start, end, offset, direction,
-    dasharray: length + ' ' + (1 - length),
+    length, position,
+    dasharray: `${dash}px ${Number((contourPeriod - dash).toFixed(9))}px`,
     dashoffset: -position,
-    opacity: length === 0 ? 0 : 1,
+    visibility: length === 0 ? 'hidden' as const : 'inherit' as const,
   };
 }
 

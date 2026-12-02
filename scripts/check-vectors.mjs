@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { createElement, Fragment } from 'react';
 import * as React from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
@@ -9,29 +8,10 @@ import * as AnimeJs from 'animejs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { transform } from 'esbuild';
-import { build, createServer } from 'vite';
+import { createServer } from 'vite';
+import { buildStarter } from './build-starter.mjs';
 
-async function buildStarter(archive, engine, format) {
-  const cache = path.resolve('node_modules/.cache');
-  await mkdir(cache, { recursive: true });
-  const root = await mkdtemp(path.join(cache, 'cac-vector-' + engine + '-' + format + '-'));
-  let entries = 0;
-  for (let offset = 0; archive.readUInt32LE(offset) === 0x04034b50;) {
-    const size = archive.readUInt32LE(offset + 18);
-    const nameLength = archive.readUInt16LE(offset + 26);
-    const extraLength = archive.readUInt16LE(offset + 28);
-    const name = archive.toString('utf8', offset + 30, offset + 30 + nameLength);
-    const data = offset + 30 + nameLength + extraLength;
-    const target = path.resolve(root, name);
-    assert.ok(target.startsWith(root + path.sep), 'ZIP entry outside the target directory');
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, archive.subarray(data, data + size));
-    offset = data + size;
-    entries++;
-  }
-  assert.ok(entries >= 6);
-  await build({ root, logLevel: 'error' });
-}
+
 
 // Minimal XML DOMParser shim for Node so parseSvgToGraphic runs identically on static SVG fixtures.
 if (typeof globalThis.DOMParser === 'undefined') {
@@ -529,11 +509,11 @@ try {
   }
 
   const { resolveStrokeTrim, compileStrokeContours } = await server.ssrLoadModule('/src/playground/strokeTrim.ts');
-  assert.equal(resolveStrokeTrim({}).dasharray, '1 0');
-  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.5, strokeTrimEnd: 0.5 }).opacity, 0);
-  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.75, strokeTrimEnd: 0.25 }).opacity, 0);
-  assert.equal(resolveStrokeTrim({ strokeTrimEnd: 0.25, strokeTrimDirection: 'reverse' }).dashoffset, -0.75);
-  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.25, strokeTrimEnd: 0.75, strokeTrimOffset: 1 }).dashoffset, -1.25);
+  assert.equal(resolveStrokeTrim({}).length, 1);
+  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.5, strokeTrimEnd: 0.5 }).length, 0);
+  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.75, strokeTrimEnd: 0.25 }).length, 0);
+  assert.equal(resolveStrokeTrim({ strokeTrimEnd: 0.25, strokeTrimDirection: 'reverse' }).position, 0.75);
+  assert.equal(resolveStrokeTrim({ strokeTrimStart: 0.25, strokeTrimEnd: 0.75, strokeTrimOffset: 1 }).position, 1.25);
   assert.equal(compileStrokeContours(geometry).length, 2);
   assert.equal(compileStrokeContours({
     ...geometry, subpaths: [{ ...open, anchors: open.anchors.map(anchor => ({
@@ -580,8 +560,9 @@ try {
       const { NativeInk } = await server.ssrLoadModule(id);
       const html = renderToStaticMarkup(createElement(NativeInk, { stateOverride: 'Hover' }));
       assert.equal((html.match(/pathLength="1"/g) ?? []).length, 2);
-      assert.match(html, /stroke-dasharray(?::|=")0\.5[ ,]+0\.5/);
+      assert.match(html, /stroke-dasharray(?::|=")0\.5px[ ,]+0\.501px/);
       assert.match(html, /stroke-dashoffset(?::|=")-0\.5/);
+      assert.doesNotMatch(html, /stroke-opacity/);
       assert.ok(Buffer.from(createStarterZip(output, format)).includes(Buffer.from(output.code)));
     }
   }

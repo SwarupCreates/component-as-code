@@ -54,6 +54,7 @@ export type EditorCommandId =
   | 'edit.delete'
   | 'edit.escape'
   | 'edit.finishPath'
+  | 'edit.cancelPath'
   | 'view.fitArtwork'
   | 'view.zoomToSelection'
   | 'view.zoomIn'
@@ -120,6 +121,9 @@ export function matchEditorCommand(
 
   if (!mod && !e.altKey && ctx.penActive && e.key === 'Enter') {
     return { command: 'edit.finishPath' };
+  }
+  if (!mod && !e.altKey && ctx.penActive && e.key === 'Backspace') {
+    return { command: 'edit.cancelPath' };
   }
 
   if (mod && lower === 'z') {

@@ -5,6 +5,7 @@ import {
   getGroupChildren,
   getLayerMap,
   getRootLayers,
+  getSiblingLayers,
 } from './hierarchy';
 import { selectRangeInList, toggleLayerInSelection } from './selection';
 import {
@@ -21,9 +22,10 @@ import {
   type Selection,
 } from './types';
 
+type DropPosition = 'before' | 'inside' | 'after';
 type DropTargetState = {
-  targetId: string;
-  position: 'before' | 'inside' | 'after';
+  targetId: string | null;
+  position: DropPosition;
 } | null;
 
 type LayerPanelProps = {
@@ -43,7 +45,6 @@ type LayerPanelProps = {
 type FlattenedTreeRow = {
   layer: LayerBase;
   depth: number;
-  siblingIndex: number;
 };
 
 export function LayerPanel({
@@ -74,10 +75,11 @@ export function LayerPanel({
     const rows: FlattenedTreeRow[] = [];
     const seen = new Set<string>();
     const walk = (list: LayerBase[], depth: number) => {
-      list.forEach((layer, idx) => {
+      // The composition paints back to front. Reverse each sibling list for display only.
+      list.reverse().forEach(layer => {
         if (seen.has(layer.id)) return;
         seen.add(layer.id);
-        rows.push({ layer, depth, siblingIndex: idx });
+        rows.push({ layer, depth });
         if (layer.kind === 'group' && !collapsedGroupIds[layer.id]) {
           walk(getGroupChildren(layers, layer.id), depth + 1);
         }
@@ -91,6 +93,14 @@ export function LayerPanel({
     () => visibleRows.map(r => r.layer.id),
     [visibleRows],
   );
+  let dropIndicatorId = dropTarget?.targetId;
+  if (dropIndicatorId && dropTarget?.position === 'after') {
+    const index = visibleRows.findIndex(row => row.layer.id === dropIndicatorId);
+    const depth = visibleRows[index]?.depth;
+    for (let next = index + 1; depth !== undefined && visibleRows[next]?.depth > depth; next++) {
+      dropIndicatorId = visibleRows[next].layer.id;
+    }
+  }
 
   function commitRename(layer: LayerBase) {
     const trimmed = draftName.trim();
@@ -122,7 +132,7 @@ export function LayerPanel({
   function resolveDropIntent(
     e: React.DragEvent<HTMLDivElement>,
     targetLayer: LayerBase,
-  ): 'before' | 'inside' | 'after' {
+  ): DropPosition {
     const rect = e.currentTarget.getBoundingClientRect();
     const relY = e.clientY - rect.top;
     if (targetLayer.kind === 'group') {
@@ -133,29 +143,48 @@ export function LayerPanel({
     return relY < rect.height * 0.5 ? 'before' : 'after';
   }
 
-  function handleDropOnRow(
-    e: React.DragEvent<HTMLDivElement>,
-    targetRow: FlattenedTreeRow,
-  ) {
+  function dropDestination(sourceId: string, target: LayerBase | null, position: DropPosition) {
+    if (sourceId === target?.id) return null;
+    const parentId = position === 'inside' ? target?.id : target?.parentId;
+    if (!canReparentLayer(layers, sourceId, parentId)) return null;
+    const siblings = getSiblingLayers(layers, parentId);
+    const remaining = siblings.filter(layer => layer.id !== sourceId);
+    // Above a row in the panel means after it in paint order. The index is after removal.
+    const index = target && position !== 'inside'
+      ? remaining.findIndex(layer => layer.id === target.id) + (position === 'before' ? 1 : 0)
+      : position === 'after' ? 0 : remaining.length;
+    if (siblings.findIndex(layer => layer.id === sourceId) === index) return null;
+    return { parentId, index };
+  }
+
+  function handleDragOver(e: React.DragEvent<HTMLDivElement>, target: LayerBase | null, position: DropPosition) {
+    e.stopPropagation();
+    if (!draggedId || !dropDestination(draggedId, target, position)) {
+      setDropTarget(null);
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const targetId = target?.id ?? null;
+    setDropTarget(previous => previous?.targetId === targetId && previous.position === position
+      ? previous : { targetId, position });
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>, target: LayerBase | null, position: DropPosition) {
     e.preventDefault();
     e.stopPropagation();
     const sourceId = draggedId || e.dataTransfer.getData('text/plain');
     setDraggedId(null);
     setDropTarget(null);
     if (!sourceId || preview) return;
+    const destination = dropDestination(sourceId, target, position);
+    if (!destination) return;
+    onReparentLayer(sourceId, destination.parentId, destination.index);
+    if (position === 'inside' && target) setCollapsedGroupIds(prev => ({ ...prev, [target.id]: false }));
+  }
 
-    const intent = resolveDropIntent(e, targetRow.layer);
-    if (intent === 'inside' && targetRow.layer.kind === 'group') {
-      if (!canReparentLayer(layers, sourceId, targetRow.layer.id)) return;
-      onReparentLayer(sourceId, targetRow.layer.id);
-      setCollapsedGroupIds(prev => ({ ...prev, [targetRow.layer.id]: false }));
-      return;
-    }
-
-    const nextParentId = targetRow.layer.parentId;
-    if (!canReparentLayer(layers, sourceId, nextParentId)) return;
-    const rawIdx = intent === 'before' ? targetRow.siblingIndex : targetRow.siblingIndex + 1;
-    onReparentLayer(sourceId, nextParentId, rawIdx);
+  function rootDropPosition(e: React.DragEvent<HTMLDivElement>): DropPosition {
+    return e.target instanceof Element && e.target.closest('.root-row') ? 'before' : 'after';
   }
 
   return (
@@ -189,24 +218,16 @@ export function LayerPanel({
       </div>
 
       <div
-        className="layer-list"
-        onDragOver={e => {
-          if (draggedId) e.preventDefault();
-        }}
-        onDrop={e => {
-          if (!draggedId || preview) return;
-          e.preventDefault();
-          const sourceId = draggedId;
-          setDraggedId(null);
-          setDropTarget(null);
-          if (canReparentLayer(layers, sourceId, undefined)) {
-            onReparentLayer(sourceId, undefined);
-          }
+        className={'layer-list' + (dropTarget?.targetId === null && dropTarget.position === 'after' ? ' drop-root-end' : '')}
+        onDragOver={e => handleDragOver(e, null, rootDropPosition(e))}
+        onDrop={e => handleDrop(e, null, rootDropPosition(e))}
+        onDragLeave={e => {
+          if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropTarget(null);
         }}
       >
         <button
           type="button"
-          className="layer-row root-row"
+          className={'layer-row root-row' + (dropTarget?.targetId === null && dropTarget.position === 'before' ? ' drop-root-start' : '')}
           aria-pressed={selection.type === 'root'}
           disabled={preview}
           onClick={() => onSelect({ type: 'root' })}
@@ -223,7 +244,7 @@ export function LayerPanel({
           const isGroup = layer.kind === 'group';
           const isCollapsed = Boolean(collapsedGroupIds[layer.id]);
           const dropClass =
-            dropTarget?.targetId === layer.id ? ` drop-${dropTarget.position}` : '';
+            dropTarget && dropIndicatorId === layer.id ? ` drop-${dropTarget.position}` : '';
 
           return (
             <div
@@ -249,16 +270,8 @@ export function LayerPanel({
                 setDraggedId(null);
                 setDropTarget(null);
               }}
-              onDragOver={e => {
-                if (!draggedId || draggedId === layer.id) return;
-                const intent = resolveDropIntent(e, layer);
-                const nextParent = intent === 'inside' ? layer.id : layer.parentId;
-                if (!canReparentLayer(layers, draggedId, nextParent)) return;
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'move';
-                setDropTarget({ targetId: layer.id, position: intent });
-              }}
-              onDrop={e => handleDropOnRow(e, row)}
+              onDragOver={e => handleDragOver(e, layer, resolveDropIntent(e, layer))}
+              onDrop={e => handleDrop(e, layer, resolveDropIntent(e, layer))}
             >
               <div
                 className="layer-row-indent"

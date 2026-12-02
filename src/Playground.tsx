@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
 import { CanvasStage } from './playground/CanvasStage';
 import {
@@ -42,8 +42,8 @@ import {
 } from './playground/history';
 import { IconsModal } from './playground/IconsModal';
 import { LayerPanel } from './playground/LayerPanel';
+import { MyFiles } from './playground/MyFiles';
 import { PropertiesPanel, type InspectorTab } from './playground/PropertiesPanel';
-import { SavedComponentsModal } from './playground/SavedComponentsModal';
 import { pruneSelection, selectAllEditableLayers } from './playground/selection';
 import { ShapeModal } from './playground/ShapeModal';
 import { getShapeDefinition, resolveShapeType } from './playground/shapes';
@@ -53,6 +53,8 @@ import {
   duplicateSavedComponentEntry,
   hasProjectProgress,
   loadInitialWorkspace,
+  loadSavedComponent,
+  loadSavedComponents,
   persistActiveComponent,
   setActiveComponentId,
   type SaveStatus,
@@ -62,9 +64,9 @@ import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './playground/svg
 import { SvgImportModal } from './playground/SvgImportModal';
 import { getWorldBoundingBox } from './playground/transforms';
 import { useStateInteractionMachine } from './playground/useStateMachine';
-import type { PenDraftActions } from './playground/usePenDraft';
+import type { PenContinuation, PenDraftActions } from './playground/usePenDraft';
 import type { PointEditSelection } from './playground/useVectorPointEditor';
-import { frameSubpath, isValidSubpath } from './playground/vectorPath';
+import { frameSubpath, getOpenEndpoint, isValidSubpath } from './playground/vectorPath';
 import {
   computeFitViewport,
   INITIAL_VIEWPORT,
@@ -153,6 +155,7 @@ export default function Playground({
   const [history, setHistory] = useState<HistoryStack>(() => createEmptyHistory());
   const [activeTool, setActiveTool] = useState<EditorToolId>('select');
   const penDraftRef = useRef<PenDraftActions | null>(null);
+  const [penContinuation, setPenContinuation] = useState<PenContinuation | null>(null);
   const [pointEdit, setPointEdit] = useState<PointEditSelection | null>(null);
   const [pendingShapeType, setPendingShapeType] = useState<ShapeType | null>(null);
   const [spacePanning, setSpacePanning] = useState(false);
@@ -169,17 +172,17 @@ export default function Playground({
   const [lastShapeType, setLastShapeType] = useState<ShapeType>('rectangle');
   const [svgModalOpen, setSvgModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
-  const [savedModalOpen, setSavedModalOpen] = useState(false);
+  const [myFilesOpen, setMyFilesOpen] = useState(false);
+  const myFilesRef = useRef<HTMLElement>(null);
+  const saveTooltipId = useId();
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(initialWorkspace.saveStatus);
   const [enteringLayerIds, setEnteringLayerIds] = useState<string[]>([]);
 
   const idCounter = useRef(1);
-  const mountedSaveRef = useRef(false);
-  const pendingSaveRef = useRef<{
-    activeId: string;
-    project: ComponentProject;
-    stateIndex: number;
-  } | null>(null);
+  const activeIdRef = useRef(activeId);
+  const persistedRef = useRef<{ activeId: string; project: ComponentProject; stateIndex: number } | null>(
+    initialWorkspace.saveStatus === 'error' ? null : { activeId, project, stateIndex },
+  );
 
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -229,25 +232,30 @@ export default function Playground({
     [],
   );
 
-  function flushPendingSave() {
-    const snap = pendingSaveRef.current;
-    if (!snap) return;
-    pendingSaveRef.current = null;
-    const result = persistActiveComponent(snap.activeId, snap.project, snap.stateIndex);
-    setSavedEntries(result.entries);
-    setSaveStatus(result.status);
+  const flushPendingSave = useCallback((exportedFormat?: 'tsx' | 'jsx', report = true) => {
+    const snap = { activeId: activeIdRef.current, project: projectRef.current, stateIndex: stateIndexRef.current };
+    const previous = persistedRef.current;
+    if (!exportedFormat && previous?.activeId === snap.activeId &&
+      previous.project === snap.project && previous.stateIndex === snap.stateIndex) return true;
+    const result = persistActiveComponent(snap.activeId, snap.project, snap.stateIndex,
+      exportedFormat ? { forceSave: true, exportedFormat } : undefined);
+    if (result.status !== 'error') persistedRef.current = snap;
+    if (report) {
+      if (result.status !== 'error') setSavedEntries(result.entries);
+      setSaveStatus(result.status);
+    }
+    return result.status !== 'error';
+  }, []);
+
+  function reportWorkspaceProblem(message: string) {
+    setHandoffNotice(message);
   }
 
   useEffect(() => {
     if (initialHandoff) {
       onConsumeHandoff?.();
     }
-    const onUnload = () => {
-      const snap = pendingSaveRef.current;
-      if (!snap) return;
-      pendingSaveRef.current = null;
-      persistActiveComponent(snap.activeId, snap.project, snap.stateIndex);
-    };
+    const onUnload = () => { flushPendingSave(undefined, false); };
     window.addEventListener('pagehide', onUnload);
     window.addEventListener('beforeunload', onUnload);
     return () => {
@@ -269,32 +277,22 @@ export default function Playground({
     }
   }, [activeId, project, saveStatus, onFallbackDraftChange]);
 
-  useEffect(() => {
-    if (!mountedSaveRef.current) {
-      mountedSaveRef.current = true;
-      return;
-    }
-    pendingSaveRef.current = { activeId, project, stateIndex };
-    const isTracked = savedEntries.some(entry => entry.id === activeId);
-    if (!isTracked && !hasProjectProgress(project)) {
-      pendingSaveRef.current = null;
-      const result = persistActiveComponent(activeId, project, stateIndex);
-      setSavedEntries(result.entries);
-      setSaveStatus(result.status);
-      return;
-    }
-    setSaveStatus('saving');
+  useLayoutEffect(() => {
+    const previous = persistedRef.current;
+    if (previous?.activeId === activeId && previous.project === project && previous.stateIndex === stateIndex) return;
     const rafId = window.requestAnimationFrame(() => {
-      flushPendingSave();
+      if (activeIdRef.current === activeId && projectRef.current === project && stateIndexRef.current === stateIndex) {
+        flushPendingSave();
+      }
     });
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [activeId, project, stateIndex]);
+  }, [activeId, project, stateIndex, flushPendingSave]);
 
   const motionEngine: MotionEngine = project.motionEngine ?? 'framer-motion';
   const anyModalOpen =
-    iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || savedModalOpen;
+    iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen;
   const machine = useStateInteractionMachine(project.states, {
     enabled: preview && !anyModalOpen,
   });
@@ -304,7 +302,10 @@ export default function Playground({
   function commitFileName() {
     const trimmed = titleDraft.trim();
     const finalName = trimmed || 'Untitled';
-    setProject(prev => ({ ...prev, fileName: finalName }));
+    if (projectRef.current.fileName !== finalName) {
+      projectRef.current = { ...projectRef.current, fileName: finalName };
+      setProject(projectRef.current);
+    }
     setTitleDraft(finalName);
     setEditingTitle(false);
   }
@@ -555,6 +556,18 @@ export default function Playground({
   }
 
   function insertVectorPath(path: VectorSubpath) {
+    if (penContinuation) {
+      const layer = projectRef.current.layers.find(layer => layer.id === penContinuation.layerId);
+      if (layer?.kind === 'path') {
+        const geometry = projectRef.current.states[stateIndexRef.current]?.layers[layer.id]?.pathGeometry ?? layer.geometry;
+        commitVectorGeometry(layer.id, {
+          ...geometry, subpaths: geometry.subpaths.map(item => item.id === path.id ? path : item),
+        }, 'Continue vector path');
+      }
+      setPenContinuation(null);
+      setActiveTool('select');
+      return;
+    }
     const id = nextId('path');
     const { geometry, x, y, width, height } = frameSubpath(path);
     commitProjectChange('Draw vector path', prev => {
@@ -624,8 +637,36 @@ export default function Playground({
   }, [activeId]);
 
   useEffect(() => {
-    if (activeTool !== 'select' || preview) setPointEdit(null);
-  }, [activeTool, preview]);
+    if ((activeTool !== 'select' && !penContinuation) || preview) setPointEdit(null);
+  }, [activeTool, penContinuation, preview]);
+
+  function finishPen() {
+    penDraftRef.current?.finish();
+    setPenContinuation(null);
+  }
+
+  function cancelPen() {
+    penDraftRef.current?.cancel();
+    setPenContinuation(null);
+    setActiveTool('select');
+  }
+
+  function chooseTool(tool: 'select' | 'pan' | 'pen' | 'shape', shapeType?: ShapeType) {
+    if (activeTool === 'pen') {
+      finishPen();
+      if (tool === 'pen') tool = 'select';
+    } else if (tool === 'pen' && pointEdit) {
+      const path = projectRef.current.layers.find(layer => layer.id === pointEdit.layerId);
+      if (path?.kind !== 'path') return;
+      const geometry = projectRef.current.states[stateIndexRef.current]?.layers[path.id]?.pathGeometry ?? path.geometry;
+      const endpoint = getOpenEndpoint(geometry, pointEdit.anchorIds);
+      if (!endpoint) return;
+      setPenContinuation({ layerId: path.id, ...endpoint });
+    }
+    setActiveTool(tool);
+    setPendingShapeType(shapeType ?? null);
+    if (shapeType) setLastShapeType(shapeType);
+  }
 
   useEffect(() => {
     if (pointEdit && !getSelectedLayerIds(selection).includes(pointEdit.layerId)) setPointEdit(null);
@@ -892,7 +933,7 @@ export default function Playground({
         setHandoffNotice(res.error);
         return null;
       }
-      return { project: res.project };
+      return res.project === prev ? null : { project: res.project };
     });
   }
 
@@ -1099,7 +1140,8 @@ export default function Playground({
 
   function handleAddState() {
     const id = nextId('state');
-    const current = project.states[stateIndex] ?? project.states[0];
+    const { states } = projectRef.current;
+    const current = states[stateIndexRef.current] ?? states[0];
     const clonedLayers: Record<string, Partial<LayerProps>> = {};
     if (!current.isBase) {
       for (const [k, v] of Object.entries(current.layers)) {
@@ -1108,12 +1150,12 @@ export default function Playground({
     }
     const newState = {
       id,
-      name: `State ${project.states.length + 1}`,
+      name: `State ${states.length + 1}`,
       interactions: [],
       root: current.isBase ? {} : { ...current.root },
       layers: clonedLayers,
     };
-    const nextIndex = project.states.length;
+    const nextIndex = states.length;
     setProject(prev => ({ ...prev, states: [...prev.states, newState] }));
     setStateIndex(nextIndex);
   }
@@ -1170,56 +1212,97 @@ export default function Playground({
     id: string,
     nextProject: ComponentProject,
     nextStateIndex: number,
-    initialStatus?: SaveStatus,
+    initialStatus: 'saved' | 'unsaved',
   ) {
     const safeIdx = Math.max(0, Math.min(nextStateIndex, nextProject.states.length - 1));
-    setActiveComponentIdState(id);
-    if (initialStatus) setSaveStatus(initialStatus);
+    activeIdRef.current = id;
+    projectRef.current = nextProject;
+    stateIndexRef.current = safeIdx;
+    persistedRef.current = { activeId: id, project: nextProject, stateIndex: safeIdx };
+    setActiveId(id);
+    setSaveStatus(initialStatus);
     setProject(nextProject);
     setStateIndex(safeIdx);
     setTitleDraft(nextProject.fileName);
     setEditingTitle(false);
     setPreview(false);
+    if (myFilesRef.current?.contains(document.activeElement)) {
+      myFilesRef.current.querySelector<HTMLButtonElement>('.my-files-toggle')?.focus();
+    }
+    setMyFilesOpen(false);
+    setHandoffNotice(null);
     setEnteringLayerIds([]);
-    setHistory(createEmptyHistory());
+    historyRef.current = createEmptyHistory();
+    setHistory(historyRef.current);
+    gestureSnapshotRef.current = null;
+    setPointEdit(null);
+    setPenContinuation(null);
     setEnteredGroupId(null);
+    setInspectorTab('design');
     setActiveTool('select');
     setPendingShapeType(null);
+    setSpacePanning(false);
     setViewport(INITIAL_VIEWPORT);
     duplicationMemoryRef.current = null;
     const firstRoot = getRootLayers(nextProject.layers)[0];
     setSelection(firstRoot ? singleLayerSelection(firstRoot.id) : { type: 'root' });
   }
 
+  function prepareProjectSwitch() {
+    if (editingTitle) commitFileName();
+    if (activeTool === 'pen') chooseTool('select');
+    if (flushPendingSave()) return true;
+    reportWorkspaceProblem('Your current project is still open. Free up browser storage or check its permissions, then retry saving in My Files.');
+    setMyFilesOpen(true);
+    return false;
+  }
+
+  function activateProject(id: string, nextProject: ComponentProject, nextStateIndex: number, status: 'saved' | 'unsaved') {
+    if (!setActiveComponentId(id)) {
+      reportWorkspaceProblem('Could not switch projects. Your current project is still open.');
+      setMyFilesOpen(true);
+      return;
+    }
+    loadComponentSnapshot(id, nextProject, nextStateIndex, status);
+  }
+
   function handleNewComponent() {
-    flushPendingSave();
-    loadComponentSnapshot(createComponentId(), createInitialProject(), 0, 'unsaved');
+    if (prepareProjectSwitch()) activateProject(createComponentId(), createInitialProject(), 0, 'unsaved');
+  }
+
+  function handleOpenSaved(id: string) {
+    if (id === activeIdRef.current) {
+      setMyFilesOpen(false);
+      return;
+    }
+    if (!prepareProjectSwitch()) return;
+    const entry = loadSavedComponent(id);
+    if (!entry) {
+      setSavedEntries(loadSavedComponents());
+      reportWorkspaceProblem('This project is unavailable in browser storage. Your current project is still open.');
+      return;
+    }
+    activateProject(id, entry.project, entry.stateIndex ?? 0, 'saved');
   }
 
   function handleDuplicateSaved(id: string) {
+    if (!prepareProjectSwitch()) return;
     const { saved, created } = duplicateSavedComponentEntry(id);
+    if (!created) return reportWorkspaceProblem('Could not duplicate the project. Check browser storage and retry.');
     setSavedEntries(saved);
-    if (created) {
-      loadComponentSnapshot(created.id, created.project, 0);
-    }
+    activateProject(created.id, created.project, 0, 'saved');
   }
 
   function handleDeleteSaved(id: string) {
-    const remaining = deleteSavedComponentEntry(id);
+    const newId = id === activeIdRef.current ? createComponentId() : undefined;
+    const remaining = deleteSavedComponentEntry(id, newId);
+    if (!remaining) return reportWorkspaceProblem('Could not delete the project. Check browser storage and retry.');
     setSavedEntries(remaining);
-    if (id === activeId) {
-      handleNewComponent();
-    }
-  }
-
-  function setActiveComponentIdState(id: string) {
-    setActiveComponentId(id);
-    setActiveId(id);
+    if (newId) loadComponentSnapshot(newId, createInitialProject(), 0, 'unsaved');
   }
 
   function setMode(value: boolean) {
     if (value) {
-      penDraftRef.current?.cancel();
       setEnteringLayerIds([]);
       setSpacePanning(false);
     }
@@ -1230,20 +1313,13 @@ export default function Playground({
     setEnteringLayerIds(prev => (prev.includes(layerId) ? prev.filter(id => id !== layerId) : prev));
   }
 
+  const toolCommands = {
+    setToolSelect: () => chooseTool('select'),
+    setToolPan: () => chooseTool('pan'),
+    armShapeTool: (shapeType: ShapeType) => chooseTool('shape', shapeType),
+  };
   const commandHandlersRef = useRef({
-    setToolSelect: () => {
-      setActiveTool('select');
-      setPendingShapeType(null);
-    },
-    setToolPan: () => {
-      setActiveTool('pan');
-      setPendingShapeType(null);
-    },
-    armShapeTool: (shapeType: ShapeType) => {
-      setActiveTool('shape');
-      setPendingShapeType(shapeType);
-      setLastShapeType(shapeType);
-    },
+    ...toolCommands,
     undo: handleUndo,
     redo: handleRedo,
     duplicate: handleDuplicateSelection,
@@ -1319,16 +1395,20 @@ export default function Playground({
 
   commandHandlersRef.current = {
     ...commandHandlersRef.current,
+    ...toolCommands,
     deleteSelected: () => {
       if (pointEdit) deleteVectorAnchors(pointEdit.anchorIds);
       else handleDeleteLayers(getSelectedLayerIds(selectionRef.current), 'Delete selected');
     },
     escape: () => {
+      if (activeTool === 'pen') {
+        cancelPen();
+        return;
+      }
       if (pointEdit) {
         setPointEdit(null);
         return;
       }
-      penDraftRef.current?.cancel();
       if (activeTool !== 'select' || pendingShapeType) {
         setActiveTool('select');
         setPendingShapeType(null);
@@ -1347,7 +1427,16 @@ export default function Playground({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const modalOpen = iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || savedModalOpen;
+      const modalOpen = iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen;
+      if (e.key === 'Escape' && !e.defaultPrevented && myFilesOpen && activeTool !== 'pen' &&
+        !modalOpen && !isOpenDropdownInDom() && !isEditableEventTarget(e.target)) {
+        e.preventDefault();
+        if (e.target instanceof Node && myFilesRef.current?.contains(e.target)) {
+          myFilesRef.current.querySelector<HTMLButtonElement>('.my-files-toggle')?.focus();
+        }
+        setMyFilesOpen(false);
+        return;
+      }
       if (
         (e.code === 'Space' || e.key === ' ') &&
         !preview &&
@@ -1380,11 +1469,14 @@ export default function Playground({
           h.setToolPan();
           break;
         case 'tool.pen':
-          setActiveTool('pen');
-          setPendingShapeType(null);
+          chooseTool('pen');
           break;
         case 'edit.finishPath':
-          penDraftRef.current?.finish();
+          finishPen();
+          if (penContinuation) setActiveTool('select');
+          break;
+        case 'edit.cancelPath':
+          cancelPen();
           break;
         case 'tool.shape.rectangle':
           h.armShapeTool('rectangle');
@@ -1473,7 +1565,7 @@ export default function Playground({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [preview, activeTool, iconsModal.open, shapeModalOpen, svgModalOpen, exportModalOpen, savedModalOpen]);
+  }, [preview, activeTool, penContinuation, pointEdit, activeId, iconsModal.open, shapeModalOpen, svgModalOpen, exportModalOpen, myFilesOpen]);
 
   const replacingLayer =
     iconsModal.open && iconsModal.mode === 'replace'
@@ -1481,32 +1573,16 @@ export default function Playground({
       : undefined;
 
   const hasDraftTitleEdit = editingTitle && (titleDraft.trim() || 'Untitled') !== project.fileName;
+  const pendingSave = persistedRef.current?.project !== project || persistedRef.current?.stateIndex !== stateIndex;
   const effectiveSaveStatus: SaveStatus =
-    hasDraftTitleEdit && saveStatus !== 'error' ? 'unsaved' : saveStatus;
+    saveStatus === 'error' ? 'error' : hasDraftTitleEdit ? 'unsaved' : pendingSave ? 'saving' : saveStatus;
 
-  const saveStatusMeta: Record<SaveStatus, { text: string; a11y: string; title: string }> = {
-    saved: {
-      text: 'Saved',
-      a11y: `Saved components (${savedEntries.length}), saved`,
-      title: 'All changes saved locally — open Saved Components',
-    },
-    saving: {
-      text: 'Saving',
-      a11y: `Saved components (${savedEntries.length}), saving`,
-      title: 'Saving changes locally…',
-    },
-    unsaved: {
-      text: 'Unsaved',
-      a11y: `Saved components (${savedEntries.length}), unsaved`,
-      title: 'Not yet saved locally — open Saved Components',
-    },
-    error: {
-      text: 'Save failed',
-      a11y: `Saved components (${savedEntries.length}), save failed`,
-      title: 'Could not save to browser storage — open Saved Components',
-    },
-  };
-  const currentSaveMeta = saveStatusMeta[effectiveSaveStatus];
+  const saveLabel = {
+    saved: 'Saved locally',
+    saving: 'Saving changes locally',
+    unsaved: 'Unsaved project',
+    error: 'Save failed. Open My Files to retry.',
+  }[effectiveSaveStatus];
   const layerMap = useMemo(() => getLayerMap(project.layers), [project.layers]);
   const selectedIds = getSelectedLayerIds(selection);
 
@@ -1516,7 +1592,17 @@ export default function Playground({
       tabIndex={-1}
       className="editor-page is-fullscreen"
     >
-      <section className="workbench is-fullscreen" aria-label="Component playground">
+      <section className="workbench is-fullscreen" aria-label="Component playground" onPointerDownCapture={e => {
+        if (myFilesOpen && !anyModalOpen && !isOpenDropdownInDom() && e.isPrimary && e.button === 0 &&
+          e.target instanceof Element && e.target.closest('.workspace, .inspector')) {
+          setMyFilesOpen(false);
+        }
+      }} onClickCapture={e => {
+        if (activeTool === 'pen' && e.target instanceof Element &&
+          !e.target.closest('.artboard, .my-files') && e.target.closest('button, input, select, summary, [role="button"]')) {
+          chooseTool('select');
+        }
+      }}>
         <div className="workbar">
           <div className="workbar-left">
             <span className="file-icon" aria-hidden="true">
@@ -1555,26 +1641,11 @@ export default function Playground({
                 <Icon name="edit" size={14} className="file-edit-hint" />
               </button>
             )}
-            <button
-              type="button"
-              className="tool-chip workbar-new-btn"
-              aria-label="New component"
-              title="Start a fresh empty drawing board"
-              onClick={handleNewComponent}
-            >
-              <Icon name="add" size={13} />
-              <span>New</span>
-            </button>
-            <button
-              type="button"
-              className="tool-chip save-status-btn"
+            <span
+              className="save-status"
               data-save-status={effectiveSaveStatus}
-              aria-label={currentSaveMeta.a11y}
-              title={currentSaveMeta.title}
-              onClick={() => {
-                flushPendingSave();
-                setSavedModalOpen(true);
-              }}
+              tabIndex={0}
+              aria-describedby={saveTooltipId}
             >
               {effectiveSaveStatus === 'saving' ? (
                 <Icon name="progress" size={14} className="save-spinner" />
@@ -1590,7 +1661,18 @@ export default function Playground({
                   size={14}
                 />
               )}
-              <span>{currentSaveMeta.text}</span>
+              <span className="sr-only" role="status">{saveLabel}</span>
+              <span id={saveTooltipId} role="tooltip" className="save-status-tooltip">{saveLabel}</span>
+            </span>
+            <button
+              type="button"
+              className="tool-chip workbar-new-btn"
+              aria-label="New component"
+              title="Start a fresh empty drawing board"
+              onClick={handleNewComponent}
+            >
+              <Icon name="add" size={13} />
+              <span>New</span>
             </button>
           </div>
 
@@ -1641,21 +1723,33 @@ export default function Playground({
         </div>
 
         <div className="workbody">
-          <LayerPanel
-            fileName={project.fileName}
-            layers={project.layers}
-            selection={selection}
-            preview={preview}
-            onSelect={setSelection}
-            onToggleVisibility={handleToggleVisibility}
-            onDeleteLayer={id => handleDeleteLayers([id], 'Delete layer')}
-            onRenameLayer={handleRenameLayer}
-            onGroupSelection={handleGroupSelection}
-            onUngroupSelection={() => handleUngroupSelection()}
-            onReparentLayer={handleReparentLayer}
-          />
+          <div className="left-sidebar">
+            <MyFiles open={myFilesOpen} activeId={activeId} entries={savedEntries} sectionRef={myFilesRef}
+              onToggle={() => setMyFilesOpen(open => !open)}
+              onNew={handleNewComponent} onDuplicate={handleDuplicateSaved} onDelete={handleDeleteSaved}
+              onOpen={handleOpenSaved}
+              onRetrySave={saveStatus === 'error' ? () => {
+                if (flushPendingSave()) setHandoffNotice(null);
+              } : undefined}
+            />
+            <LayerPanel
+              key={activeId}
+              fileName={project.fileName}
+              layers={project.layers}
+              selection={selection}
+              preview={preview}
+              onSelect={setSelection}
+              onToggleVisibility={handleToggleVisibility}
+              onDeleteLayer={id => handleDeleteLayers([id], 'Delete layer')}
+              onRenameLayer={handleRenameLayer}
+              onGroupSelection={handleGroupSelection}
+              onUngroupSelection={() => handleUngroupSelection()}
+              onReparentLayer={handleReparentLayer}
+            />
+          </div>
 
           <CanvasStage
+            key={activeId}
             layers={project.layers}
             states={project.states}
             stateIndex={stateIndex}
@@ -1666,6 +1760,7 @@ export default function Playground({
             viewport={viewport}
             activeTool={activeTool}
             penDraftRef={penDraftRef}
+            penContinuation={penContinuation}
             nextVectorId={nextId}
             onCreateVectorPath={insertVectorPath}
             pointEdit={pointEdit}
@@ -1690,18 +1785,13 @@ export default function Playground({
                 canUngroup={selectedIds.some(id => layerMap.get(id)?.kind === 'group')}
                 onSelectTool={tool => {
                   if (tool === 'select' || tool === 'pan' || tool === 'pen') {
-                    setActiveTool(tool);
-                    setPendingShapeType(null);
+                    chooseTool(tool);
                   }
                 }}
-                onSelectQuickShape={shapeType => {
-                  setActiveTool('shape');
-                  setPendingShapeType(shapeType);
-                  setLastShapeType(shapeType);
-                }}
-                onOpenAllShapes={() => setShapeModalOpen(true)}
-                onOpenIcons={() => setIconsModal({ open: true, mode: 'add' })}
-                onOpenSvg={() => setSvgModalOpen(true)}
+                onSelectQuickShape={shapeType => chooseTool('shape', shapeType)}
+                onOpenAllShapes={() => { if (activeTool === 'pen') chooseTool('select'); setShapeModalOpen(true); }}
+                onOpenIcons={() => { if (activeTool === 'pen') chooseTool('select'); setIconsModal({ open: true, mode: 'add' }); }}
+                onOpenSvg={() => { if (activeTool === 'pen') chooseTool('select'); setSvgModalOpen(true); }}
                 onUndo={handleUndo}
                 onRedo={handleRedo}
                 onGroup={handleGroupSelection}
@@ -1737,6 +1827,7 @@ export default function Playground({
           />
 
           <PropertiesPanel
+            key={activeId}
             onRenameLayer={handleRenameLayer}
             pointEdit={pointEdit}
             onCommitVectorGeometry={commitVectorGeometry}
@@ -1793,11 +1884,11 @@ export default function Playground({
               type="button"
               className="tool-chip"
               onClick={() => {
-                flushPendingSave();
-                setSavedModalOpen(true);
+                setMyFilesOpen(true);
+                myFilesRef.current?.querySelector<HTMLButtonElement>('.my-files-toggle')?.focus();
               }}
             >
-              Saved ({savedEntries.length})
+              My Files ({savedEntries.length})
             </button>
             <button
               type="button"
@@ -1833,33 +1924,12 @@ export default function Playground({
         onClose={() => setSvgModalOpen(false)}
       />
 
-      <SavedComponentsModal
-        open={savedModalOpen}
-        activeId={activeId}
-        entries={savedEntries}
-        onSelectEntry={entry =>
-          loadComponentSnapshot(entry.id, entry.project, entry.stateIndex ?? 0)
-        }
-        onNewComponent={handleNewComponent}
-        onDuplicateEntry={handleDuplicateSaved}
-        onDeleteEntry={handleDeleteSaved}
-        onClose={() => setSavedModalOpen(false)}
-      />
-
       {exportModalOpen && (
         <ExportModal
           open
           project={project}
           onChangeMotionEngine={handleChangeMotionEngine}
-          onExport={format => {
-            pendingSaveRef.current = null;
-            const result = persistActiveComponent(activeId, project, stateIndex, {
-              forceSave: true,
-              exportedFormat: format,
-            });
-            setSavedEntries(result.entries);
-            setSaveStatus(result.status);
-          }}
+          onExport={format => { flushPendingSave(format); }}
           onClose={() => setExportModalOpen(false)}
         />
       )}

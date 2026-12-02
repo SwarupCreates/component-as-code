@@ -17,6 +17,7 @@ export function VectorOverlay({ paths, zoom, tail, closing, selectedIds = [], dr
       {paths.flatMap(path => path.anchors.map((anchor, i) => {
         const selected = selectedIds.includes(anchor.id);
         const showHandles = selected || (draft && i === path.anchors.length - 1);
+        const endpoint = !draft && !path.closed && (i === 0 || i === path.anchors.length - 1);
         return <g key={anchor.id}>
           {showHandles && [anchor.inHandle, anchor.outHandle].map((handle, index) => handle && (
             <g key={index}>
@@ -25,7 +26,8 @@ export function VectorOverlay({ paths, zoom, tail, closing, selectedIds = [], dr
             </g>
           ))}
           <circle className={'vector-editor-anchor' + (selected ? ' is-selected' : '') + (closing && i === 0 ? ' is-closing' : '')}
-            data-vector-anchor={anchor.id} cx={anchor.x} cy={-anchor.y} r={(closing && i === 0 ? 6 : 4) / zoom} vectorEffect="non-scaling-stroke" />
+            data-vector-anchor={anchor.id} data-open-endpoint={endpoint || undefined} cx={anchor.x} cy={-anchor.y}
+            r={(closing && i === 0 ? 6 : endpoint ? 5 : 4) / zoom} vectorEffect="non-scaling-stroke" />
         </g>;
       }))}
       {insertion && <circle className="vector-editor-anchor is-closing" cx={insertion.x} cy={-insertion.y} r={4 / zoom} vectorEffect="non-scaling-stroke" />}

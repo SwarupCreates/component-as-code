@@ -8,7 +8,6 @@ export async function checkStrokeTrim(browser, origin) {
     const button = name => page.getByRole('button', { name, exact: true });
     const slider = name => page.getByRole('slider', { name, exact: true });
     const board = page.locator('.artboard');
-    const rows = page.locator('.layer-panel .layer-item .layer-row');
     const trim = 'path[pathLength="1"]';
     await page.goto(origin + '/#playground');
     const bounds = await board.boundingBox();
@@ -33,16 +32,18 @@ export async function checkStrokeTrim(browser, origin) {
     await slider('Stroke end').fill('0');
     await button('Select tool (V)').click();
     assert.equal(await board.locator(trim).count(), 2);
-    assert.deepEqual(await board.locator(trim).evaluateAll(paths => paths.map(path => Number(getComputedStyle(path).strokeOpacity))), [0, 0]);
+    assert.deepEqual(await board.locator(trim).evaluateAll(paths => paths.map(path => getComputedStyle(path).visibility)), ['hidden', 'hidden']);
 
-    await rows.first().click();
-    await rows.nth(1).click({ modifiers: ['Shift'] });
+    const ids = await board.locator('[data-layer-kind="path"]').evaluateAll(layers => layers.map(layer => layer.dataset.layerId));
+    const strokeRow = id => page.locator(`.layer-panel [data-layer-id="${id}"] .layer-row`);
+    await strokeRow(ids[0]).click();
+    await strokeRow(ids[1]).click({ modifiers: ['Shift'] });
     await page.keyboard.press('ControlOrMeta+g');
-    await rows.nth(2).click();
+    await strokeRow(ids[1]).click();
     await page.getByLabel('Stroke direction').selectOption('reverse');
     await button('Add state').click();
-    for (const row of [1, 2]) {
-      await rows.nth(row).click();
+    for (const id of ids) {
+      await strokeRow(id).click();
       await slider('Stroke end').fill('100');
     }
     await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
@@ -53,14 +54,14 @@ export async function checkStrokeTrim(browser, origin) {
     await button('Add interaction').click();
     await page.getByLabel('Interaction trigger').last().selectOption('while-hovering');
     await page.getByLabel('Destination state').last().selectOption({ label: 'Written' });
-    await rows.first().click();
+    await page.locator('.layer-panel [data-layer-kind="group"] .layer-row').click();
     await page.locator('.proto-layer-timing summary').click();
     await page.getByLabel('Child stagger ms').fill('500');
-    await rows.nth(1).click();
+    await strokeRow(ids[0]).click();
     await page.locator('.proto-layer-timing summary').click();
     await page.getByLabel('Layer motion easing').selectOption('linear');
     await page.getByLabel('Layer motion duration ms').fill('220');
-    await rows.nth(2).click();
+    await strokeRow(ids[1]).click();
     await page.locator('.proto-layer-timing summary').click();
     await page.getByLabel('Layer motion easing').selectOption('linear');
     await page.getByLabel('Layer motion duration ms').fill('250');
@@ -69,12 +70,14 @@ export async function checkStrokeTrim(browser, origin) {
     const expectTrim = (target, stage) => target.waitForFunction(({ stage, trim }) => {
       const paths = [...document.querySelectorAll(trim)];
       if (paths.length !== 2) return false;
-      const lengths = paths.map(path => parseFloat(getComputedStyle(path).strokeDasharray));
-      const hidden = paths.map(path => Number(getComputedStyle(path).strokeOpacity) < 0.001);
+      const styles = paths.map(path => getComputedStyle(path));
+      const lengths = styles.map(style => parseFloat(style.strokeDasharray));
+      const hidden = styles.map(style => style.visibility === 'hidden');
+      if (!styles.every(style => style.strokeOpacity === '1')) return false;
       if (stage === 'hidden') return hidden.every(Boolean);
       if (stage === 'partial-first') return lengths.some((length, i) => length > 0.1 && length < 0.95 && hidden[1 - i]);
       if (stage === 'partial-reverse') return lengths[1] > 0.1 && lengths[1] < 0.95 &&
-        parseFloat(getComputedStyle(paths[1]).strokeDashoffset) < -0.02 && lengths[0] > 0.99;
+        parseFloat(styles[1].strokeDashoffset) < -0.02 && lengths[0] > 0.99;
       return lengths.every(length => length > 0.99) && hidden.every(value => !value);
     }, { stage, trim: target === page ? '.preview-hit ' + trim : 'main ' + trim }, { timeout: 3000 }).catch(async error => {
       const samples = await target.locator(target === page ? '.preview-hit ' + trim : 'main ' + trim)

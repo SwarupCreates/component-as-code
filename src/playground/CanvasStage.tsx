@@ -4,7 +4,7 @@ import { shapeEnterSpring, useLayoutMotion } from '../motion';
 import type { EditorToolId } from './commands';
 import { componentTransitions, computeStageBounds, transformStyle } from './composition';
 import { Icon } from '../components/Icon';
-import { usePenDraft, type PenDraftActions } from './usePenDraft';
+import { usePenDraft, type PenContinuation, type PenDraftActions } from './usePenDraft';
 import { useVectorPointEditor, type PointEditSelection } from './useVectorPointEditor';
 import { VectorOverlay } from './VectorOverlay';
 import { hasStrokeTrim } from './strokeTrim';
@@ -142,6 +142,7 @@ type CanvasStageProps = {
   viewport: ViewportState;
   activeTool: EditorToolId;
   penDraftRef: React.MutableRefObject<PenDraftActions | null>;
+  penContinuation: PenContinuation | null;
   nextVectorId: (prefix: string) => string;
   onCreateVectorPath: (path: VectorSubpath) => void;
   pointEdit: PointEditSelection | null;
@@ -191,7 +192,7 @@ export function ComponentComposition({
   enteredGroupId = null,
   onPointerDownRoot,
   onPointerDownLayer,
-  onDoubleClickLayer,
+  onClickLayer,
   onPointerDownHandle,
   enteringLayerIds,
   onLayerEnterComplete,
@@ -208,7 +209,7 @@ export function ComponentComposition({
   onLayerEnterComplete?: (layerId: string) => void;
   onPointerDownRoot?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onPointerDownLayer?: (layerId: string, e: React.PointerEvent<HTMLDivElement>) => void;
-  onDoubleClickLayer?: (layerId: string, e: React.MouseEvent<HTMLDivElement>) => void;
+  onClickLayer?: (layerId: string, e: React.MouseEvent<HTMLDivElement>) => void;
   onPointerDownHandle?: (
     layerId: string,
     corner: HandleCorner,
@@ -270,7 +271,7 @@ export function ComponentComposition({
               ? e => onPointerDownLayer(layer.id, e)
               : undefined
           }
-          onDoubleClick={interactive && onDoubleClickLayer ? e => onDoubleClickLayer(layer.id, e) : undefined}
+          onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
         >
           {children.map(renderNode)}
 
@@ -323,7 +324,7 @@ export function ComponentComposition({
             ? e => onPointerDownLayer(layer.id, e)
             : undefined
         }
-        onDoubleClick={interactive && onDoubleClickLayer ? e => onDoubleClickLayer(layer.id, e) : undefined}
+        onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
       >
         {(layer.kind === 'shape' || layer.kind === 'path') ? (() => {
           const shapeSurface = (layer.kind === 'shape' && isBoxShape(shapeType)) ? (
@@ -538,6 +539,7 @@ export function CanvasStage({
   viewport,
   activeTool,
   penDraftRef,
+  penContinuation,
   nextVectorId,
   onCreateVectorPath,
   pointEdit,
@@ -575,6 +577,8 @@ export function CanvasStage({
 }: CanvasStageProps) {
   const artboardRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragSession | null>(null);
+  const layerClicks = useRef<{ id: string; x: number; y: number; time: number } | null>(null);
+  const isLayerDrag = useRef(false);
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
   const endDragRafRef = useRef<number | null>(null);
@@ -641,11 +645,21 @@ export function CanvasStage({
   const liveState = states[previewStateIndex] ?? states[0];
   const rootProps = resolveRootProps(states, stateIndex);
   const penEnabled = !preview && activeTool === 'pen';
+  useEffect(() => {
+    layerClicks.current = null;
+  }, [activeTool, preview, spacePanning, activeState.id]);
+  const resumedLayer = penContinuation && layerMap.get(penContinuation.layerId);
+  const resumedProps = resumedLayer?.kind === 'path' && resolveLayerProps(states, stateIndex, resumedLayer.id);
+  const resumedGeometry = resumedProps && resumedLayer.kind === 'path' && (resumedProps.pathGeometry ?? resumedLayer.geometry);
+  const penParentId = resumedLayer?.id ?? enteredGroupId;
   const pen = usePenDraft({
     enabled: penEnabled,
-    parent: enteredGroupId ? getLayerWorldSrt(layers, states, stateIndex, enteredGroupId) : rootProps,
-    context: (enteredGroupId ?? '') + ':' + activeState.id,
+    parent: penParentId ? getLayerWorldSrt(layers, states, stateIndex, penParentId) : rootProps,
+    context: (penParentId ?? '') + ':' + activeState.id,
     zoom: viewport.zoom,
+    seed: resumedGeometry ? penContinuation ?? undefined : undefined,
+    fitX: resumedProps && resumedGeometry ? resumedProps.width / resumedGeometry.width : 1,
+    fitY: resumedProps && resumedGeometry ? resumedProps.height / resumedGeometry.height : 1,
     nextId: nextVectorId,
     commit: onCreateVectorPath,
   });
@@ -732,6 +746,7 @@ export function CanvasStage({
 
   function handlePointerDownRoot(e: React.PointerEvent<HTMLDivElement>) {
     if (preview) return;
+    layerClicks.current = null;
     if (activeTool === 'pan' || spacePanning || e.button === 1) {
       startPanSession(e);
       return;
@@ -753,30 +768,33 @@ export function CanvasStage({
     beginDragSession();
   }
 
-  function handleDoubleClickLayer(hitLayerId: string, e: React.MouseEvent<HTMLDivElement>) {
-    if (preview || activeTool !== 'select' || spacePanning || editingPoints) return;
+  function handleClickLayer(hitLayerId: string, e: React.MouseEvent<HTMLDivElement>) {
     e.stopPropagation();
-    if (e.shiftKey) return;
-
-    const deepSelect = e.ctrlKey || e.metaKey;
-    let effectiveEntered = enteredGroupId;
-    if (!deepSelect) {
-      const { targetId } = resolveCanvasHitTarget(layers, hitLayerId, enteredGroupId, false);
-      if (layerMap.get(targetId)?.kind === 'group') {
-        effectiveEntered = targetId;
-        onEnterGroup(targetId);
-      }
+    if (preview || activeTool !== 'select' || spacePanning || editingPoints ||
+      e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || isLayerDrag.current || e.detail === 0) {
+      layerClicks.current = null;
+      return;
     }
-    const { targetId, nextEnteredGroupId } = resolveCanvasHitTarget(layers, hitLayerId, effectiveEntered, deepSelect);
-    if (!e.altKey && layerMap.get(targetId)?.kind === 'path') {
+    const previous = layerClicks.current;
+    const { clientX: x, clientY: y, timeStamp: time } = e;
+    layerClicks.current = { id: hitLayerId, x, y, time };
+    if (!previous || previous.id !== hitLayerId || time - previous.time > 500 ||
+      Math.hypot(x - previous.x, y - previous.y) > 5) return;
+
+    const { targetId } = resolveCanvasHitTarget(layers, hitLayerId, enteredGroupId, false);
+    if (layerMap.get(targetId)?.kind === 'group' && targetId !== hitLayerId) {
+      const child = resolveCanvasHitTarget(layers, hitLayerId, targetId, false);
+      onEnterGroup(targetId);
+      onSelect(singleLayerSelection(child.targetId));
+    } else if (layerMap.get(targetId)?.kind === 'path') {
+      layerClicks.current = null;
       onStartPointEdit(targetId);
-    } else if (effectiveEntered !== enteredGroupId && nextEnteredGroupId === effectiveEntered) {
-      onSelect(singleLayerSelection(targetId));
     }
   }
 
   function handlePointerDownLayer(hitLayerId: string, e: React.PointerEvent<HTMLDivElement>) {
-    if (preview) return;
+    if (preview || !e.isPrimary || (e.button !== 0 && e.button !== 1)) return;
+    isLayerDrag.current = false;
     if (activeTool === 'pan' || spacePanning || e.button === 1) {
       startPanSession(e);
       return;
@@ -891,6 +909,7 @@ export function CanvasStage({
   }
 
   function handleArtboardPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    layerClicks.current = null;
     if (preview) return;
     const artEl = artboardRef.current;
     if (!artEl) return;
@@ -962,6 +981,11 @@ export function CanvasStage({
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const session = dragRef.current;
+    const click = layerClicks.current;
+    if (click && (Math.hypot(e.clientX - click.x, e.clientY - click.y) > 5 ||
+      (!session && e.target instanceof Element && e.target.closest('[data-layer-id]')?.getAttribute('data-layer-id') !== click.id))) {
+      layerClicks.current = null;
+    }
     if (!session && penEnabled && !spacePanning) {
       pen.move(e, clientToCanvasCartesian(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), viewport));
     }
@@ -1004,7 +1028,11 @@ export function CanvasStage({
 
     if (session.kind === 'move-layers') {
       const dist = Math.hypot(dxScreen, dyScreen);
-      if (dist >= 1) session.moved = true;
+      if (dist >= 1) {
+        session.moved = true;
+        isLayerDrag.current = true;
+        layerClicks.current = null;
+      }
 
       if (session.pendingAltClone && !session.altCloned && dist >= 2) {
         const clonedIds = onAltDuplicate(session.targetIds);
@@ -1222,6 +1250,7 @@ export function CanvasStage({
   }
 
   function endDrag(e?: React.PointerEvent<HTMLDivElement>) {
+    if (e?.type === 'pointercancel') layerClicks.current = null;
     if (e && penEnabled) pen.end(e);
     if (e && editingPoints) pointEditor.end(e);
     const session = dragRef.current;
@@ -1333,6 +1362,7 @@ export function CanvasStage({
           onPointerCancel={endDrag}
           onPointerDown={handleArtboardPointerDown}
           onPointerLeave={() => {
+            layerClicks.current = null;
             pen.leave();
             pointEditor.leave();
           }}
@@ -1477,7 +1507,7 @@ export function CanvasStage({
           <div className="empty-board-hint" data-canvas-bg="true">
             <p data-canvas-bg="true">Empty drawing board</p>
             <span data-canvas-bg="true">
-              {penEnabled ? 'Click for corners or drag for curves. Enter finishes and Escape cancels.' : activeTool === 'shape' && pendingShapeType
+                  {penEnabled ? 'Click for corners or drag for curves. Enter finishes. Escape or Backspace cancels.' : activeTool === 'shape' && pendingShapeType
                 ? 'Click or drag anywhere on the canvas to draw your shape.'
                 : 'Use the toolbar below to add a Shape, Material Icon, or SVG.'}
             </span>
@@ -1514,14 +1544,14 @@ export function CanvasStage({
               states={displayStates}
               stateIndex={stateIndex}
               interactive
-              selectedIds={editingPoints ? [] : selectedIds}
+              selectedIds={editingPoints || penContinuation ? [] : selectedIds}
               rootSelected={selection.type === 'root'}
               enteredGroupId={enteredGroupId}
               enteringLayerIds={enteringLayerIds}
               onLayerEnterComplete={onLayerEnterComplete}
               onPointerDownRoot={handlePointerDownRoot}
               onPointerDownLayer={handlePointerDownLayer}
-              onDoubleClickLayer={handleDoubleClickLayer}
+              onClickLayer={handleClickLayer}
               onPointerDownHandle={handlePointerDownHandle}
             />
             {pen.worldDraft && <VectorOverlay paths={[pen.worldDraft]} zoom={viewport.zoom} tail={pen.tail} closing={pen.closing} draft />}

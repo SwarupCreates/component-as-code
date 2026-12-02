@@ -73,7 +73,7 @@ Baseline: user-reported successful independent React ZIP test with Default, Hove
 - [x] 4D — Native gradient and paint integration, four authored fixtures in Chromium and WebKit, three-engine exports, and six starter-project builds. [Manual acceptance](vector-architecture.md#batch-4-manual-acceptance)
 
 ### Batch 5 — Full CloudStack Fidelity Reconciliation
-- [ ] Upgrade `createCloudStackProject()` to nested card + icon groups with separate collapsed outline (`#131317` / `#5A5D7B`) and expanded brand-color layers, state opacity crossfades (`100ms` exit / `400ms + 100ms` delay enter), per-card staggers (`0s` GCP, `0.05s` AWS, `0.10s` Azure), Azure SVG linear gradients, `stiffness: 400`, `damping: 35`, and side-by-side parity tests against [CloudStack.tsx](../src/library/fixtures/CloudStack.tsx).
+- [x] Reconstruct CloudStack as 20 editable layers with nested provider groups, separate outline and brand artwork, original Azure gradients, and authored timing and opacity. The Chromium and WebKit checks cover the three export engines, and all six starter projects build. [Side-by-side comparison](cloudstack-comparison.html) · [Manual acceptance](vector-architecture.md#batch-5-cloudstack-manual-acceptance)
 
 ### Batch 6 — Advanced Vector Editing & Animated CAC Logo
 - [ ] Implement `"Convert to editable layers"` decomposing supported `<g>` and vector shapes (converting `logo.svg` into a `logo` Group containing `A`, `C1`, `C2`, `eye1`, `eye2` `VectorPathLayer`s with `bevel` join & `16px` stroke) while wrapping unsupported SVG features cleanly with explicit limitation badges; author the animated CAC brand logo study as an editable Library template.
@@ -97,3 +97,110 @@ Baseline: user-reported successful independent React ZIP test with Default, Hove
 
 ## Definition of done
 For each batch: focused checks, desktop/mobile visual review, keyboard and reduced-motion checks as applicable, no regressions to existing state editing or export. Run relevant existing acceptance checks and build. Record actual results and unresolved issues in handoff.md. Do not claim tests not run. No push without authorization.
+
+## Phase 3.5 — Professional Playground Refinement
+
+### Batch 5.1 — Vector animation and editing corrections
+
+Batch 5.1 passed manual acceptance and all 13 verification gates. See the [handoff](../handoff.md) and [manual acceptance fixtures](vector-architecture.md#batch-51-manual-acceptance).
+
+- **Test stability debt.** The full browser suite intermittently failed the Prototype early-hover cancellation and hover re-entry assertions before passing on its third run. Both cases passed in isolation on the Batch 5 baseline and Batch 5.1 build. Preserve the assertions and investigate during Batch 5.2 only if the new work reproduces a regression.
+
+- V shortcut for Selection Tool.
+- Progressive nested group selection through successive clicks.
+- Native vector anchor-edit entry through multiple clicks.
+- Correct Pen Tool completion and cancellation behavior.
+- Resume drawing existing open paths from either endpoint.
+- Fix unintended opacity interpolation during stroke reveal.
+- Fix detached terminal dot artifacts during stroke reveal and retraction.
+
+### Batch 5.2 — Workspace and layer management
+
+- Collapsible My Files section above Layers.
+- Inline previously worked-on project list.
+- Active project highlighting.
+- Autosave before switching projects.
+- Smooth project switching and drawer collapse.
+- Dismiss My Files when interacting outside it.
+- Replace Saved/Unsaved pill button with a non-interactive save status indicator and tooltip.
+- Correct layer panel stacking so frontmost elements appear at the top.
+
+### Batch 5.3 — Professional design controls
+
+- Improved linear and radial gradient editors.
+- Multiple editable gradient stops.
+- Individual gradient stop color, position and opacity.
+- Dashed and dotted strokes.
+- Custom dash and gap lengths.
+- Alignment and distribution controls.
+- Horizontal and vertical reflection.
+- Rotation actions.
+
+### Batch 6 — Existing SVG decomposition milestone
+
+- Decompose imported SVGs into native editable geometry.
+- Preserve hierarchy and visual fidelity.
+- Independently editable native paths.
+- Expressive CAC logo acceptance benchmark.
+
+### Batch 7 — Native typography and text animation
+
+- Text Tool in floating toolbar with T shortcut.
+- Native editable text layers.
+- Typography inspector.
+- Google Fonts catalogue integration.
+- Font family, style, weight and script filters.
+- Custom font preview.
+- Variable font axes where supported.
+- Font size, line height, letter spacing and alignment.
+- Multiline text and wrapping.
+- Font licensing and export portability.
+- Text typing and rendering animations.
+- Character, word and line staggering.
+- Evaluate existing Anime.js text utilities and other appropriate open-source libraries.
+- Correct Unicode grapheme segmentation, including Indic scripts.
+
+### Batch 8 — Advanced vector operations
+
+- Union.
+- Subtract.
+- Intersect.
+- Exclude.
+- Flatten.
+- Contextual Pathfinder controls in Design inspector.
+- Evaluate non-destructive Boolean groups.
+- Native compound-path results.
+- Path joining and splitting.
+- Stroke-to-outline conversion.
+- Text-to-outline conversion.
+- Correct handling of state-specific topology.
+
+### Batch 9 — Export Compiler Optimization
+
+- Feature-aware runtime generation.
+- Only emit required interaction handlers and imports.
+- Deduplicate shared geometry and state constants.
+- Remove unnecessary rendering elements where safe.
+- Visually safe numeric precision.
+- Responsive sizing options.
+- Appropriate semantic HTML wrappers.
+- Readable and production-friendly generated source.
+- Preserve functional parity and standalone exports.
+
+### Batch 10 — Professional editor polish
+
+Record additional proposed improvements:
+
+- Smart guides and snapping.
+- Layer locking.
+- Context menus.
+- Numeric expression inputs.
+- Keyboard shortcut reference.
+- Canvas rulers and guides.
+- Project recovery.
+- Accessibility.
+- Performance for large compositions.
+
+CAC Cloud & Community, CAC Desktop and Motion Studio remain independent workstreams.
+
+Do not implement them during this milestone.

@@ -169,16 +169,20 @@ function writeStorage(key: string, value: string): boolean {
   }
 }
 
-export function loadSavedComponents(): SavedComponentEntry[] {
-  const raw = readStorage(SAVED_COMPONENTS_KEY);
-  if (!raw) return [];
+function readSavedCollection(): { items: unknown[]; entries: SavedComponentEntry[] } | null {
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    const raw = window.localStorage.getItem(SAVED_COMPONENTS_KEY);
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
     const list: SavedComponentEntry[] = [];
     for (const item of parsed) {
       if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
-      const project = normalizeProject((item as SavedComponentEntry).project);
+      let project: ComponentProject | null;
+      try {
+        project = normalizeProject(item.project);
+      } catch {
+        continue;
+      }
       if (!project) continue;
       list.push({
         id: item.id,
@@ -188,14 +192,27 @@ export function loadSavedComponents(): SavedComponentEntry[] {
           item.lastExportFormat === 'tsx' || item.lastExportFormat === 'jsx'
             ? item.lastExportFormat
             : undefined,
-        stateIndex: typeof item.stateIndex === 'number' ? Math.max(0, item.stateIndex) : 0,
+        stateIndex: Number.isInteger(item.stateIndex) ? Math.max(0, item.stateIndex) : 0,
         project,
       });
     }
-    return list.sort((a, b) => b.updatedAt - a.updatedAt);
+    return { items: parsed, entries: list.sort((a, b) => b.updatedAt - a.updatedAt) };
   } catch {
-    return [];
+    return null;
   }
+}
+
+export function loadSavedComponents(): SavedComponentEntry[] {
+  return readSavedCollection()?.entries ?? [];
+}
+
+function isStoredEntry(item: unknown, id: string) {
+  return Boolean(item && typeof item === 'object' && 'id' in item && item.id === id);
+}
+
+/** Re-read on open so a stale sidebar row cannot open an unavailable project. */
+export function loadSavedComponent(id: string): SavedComponentEntry | undefined {
+  return loadSavedComponents().find(item => item.id === id);
 }
 
 export function hasProjectProgress(project: ComponentProject): boolean {
@@ -219,7 +236,8 @@ export function loadInitialWorkspace(): {
   saved: SavedComponentEntry[];
   saveStatus: Exclude<SaveStatus, 'saving'>;
 } {
-  const saved = loadSavedComponents();
+  const collection = readSavedCollection();
+  const saved = collection?.entries ?? [];
   const storedActiveId = readStorage(ACTIVE_COMPONENT_KEY);
   const matched = storedActiveId ? saved.find(item => item.id === storedActiveId) : undefined;
   if (matched) {
@@ -232,8 +250,9 @@ export function loadInitialWorkspace(): {
       saveStatus: 'saved',
     };
   }
-  const freshId = storedActiveId || createComponentId();
-  const activeOk = writeStorage(ACTIVE_COMPONENT_KEY, freshId);
+  const freshId = storedActiveId && collection && !collection.items.some(item => isStoredEntry(item, storedActiveId))
+    ? storedActiveId : createComponentId();
+  const activeOk = collection !== null && setActiveComponentId(freshId);
   return {
     activeId: freshId,
     project: createInitialProject(),
@@ -249,11 +268,12 @@ export function persistActiveComponent(
   stateIndex: number,
   options: { forceSave?: boolean; exportedFormat?: 'tsx' | 'jsx' } = {},
 ): { entries: SavedComponentEntry[]; status: Exclude<SaveStatus, 'saving'> } {
-  const activeOk = writeStorage(ACTIVE_COMPONENT_KEY, activeId);
-  const existing = loadSavedComponents();
+  const collection = readSavedCollection();
+  if (!collection) return { entries: [], status: 'error' };
+  const { entries: existing, items } = collection;
   const prev = existing.find(item => item.id === activeId);
   if (!prev && !options.forceSave && !hasProjectProgress(project)) {
-    return { entries: existing, status: activeOk ? 'unsaved' : 'error' };
+    return { entries: existing, status: setActiveComponentId(activeId) ? 'unsaved' : 'error' };
   }
 
   const now = Date.now();
@@ -266,22 +286,26 @@ export function persistActiveComponent(
     project,
   };
 
-  const nextList = [nextEntry, ...existing.filter(item => item.id !== activeId)].slice(0, 50);
-  const listOk = writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(nextList));
-  if (!activeOk || !listOk) {
+  if (!writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify([nextEntry, ...items.filter(item => !isStoredEntry(item, activeId))]))) {
     return { entries: existing, status: 'error' };
   }
-  return { entries: nextList, status: 'saved' };
+  const nextList = [nextEntry, ...existing.filter(item => item.id !== activeId)];
+  return { entries: nextList, status: setActiveComponentId(activeId) ? 'saved' : 'error' };
 }
 
-export function setActiveComponentId(id: string): void {
-  writeStorage(ACTIVE_COMPONENT_KEY, id);
+export function setActiveComponentId(id: string): boolean {
+  return writeStorage(ACTIVE_COMPONENT_KEY, id);
 }
 
-export function deleteSavedComponentEntry(id: string): SavedComponentEntry[] {
-  const nextList = loadSavedComponents().filter(item => item.id !== id);
-  writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(nextList));
-  return nextList;
+export function deleteSavedComponentEntry(id: string, nextActiveId?: string): SavedComponentEntry[] | null {
+  const collection = readSavedCollection();
+  if (!collection?.entries.some(item => item.id === id)) return null;
+  if (nextActiveId && !setActiveComponentId(nextActiveId)) return null;
+  if (!writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(collection.items.filter(item => !isStoredEntry(item, id))))) {
+    if (nextActiveId) setActiveComponentId(id);
+    return null;
+  }
+  return collection.entries.filter(item => item.id !== id);
 }
 
 export function cloneComponentProject(project: ComponentProject): ComponentProject {
@@ -340,7 +364,9 @@ export function duplicateSavedComponentEntry(id: string): {
   saved: SavedComponentEntry[];
   created?: SavedComponentEntry;
 } {
-  const list = loadSavedComponents();
+  const collection = readSavedCollection();
+  if (!collection) return { saved: [] };
+  const list = collection.entries;
   const source = list.find(item => item.id === id);
   if (!source) return { saved: list };
   const clonedProject: ComponentProject = cloneComponentProject(source.project);
@@ -351,7 +377,6 @@ export function duplicateSavedComponentEntry(id: string): {
     stateIndex: 0,
     project: clonedProject,
   };
-  const nextList = [created, ...list].slice(0, 50);
-  writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify(nextList));
-  return { saved: nextList, created };
+  if (!writeStorage(SAVED_COMPONENTS_KEY, JSON.stringify([created, ...collection.items]))) return { saved: list };
+  return { saved: [created, ...list], created };
 }

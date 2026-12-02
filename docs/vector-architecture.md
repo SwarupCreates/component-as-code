@@ -87,7 +87,7 @@ For each ancestor group, count visible direct children in the stored child order
 
 Keep normalized start, end, offset and direction as optional state-level layer properties in schema v2. Unset properties keep existing full strokes. The Design inspector displays percentages. A zero or inverted span is hidden. Offset is signed and wraps around each contour, so a segment crossing the seam can appear at both ends of an open path. A reversed trim mirrors the segment's position without rewriting the geometry. Each nondegenerate contour gets its own `pathLength="1"` stroke. The compound fill remains one path with its existing fill rule. Imported SVGs keep their existing paint controls.
 
-Trim uses native SVG dash properties and the same layer timing resolver on every export engine. A Framer Motion path that also morphs drives its dash, width and geometry in the same Motion transition. Other trim uses the sampled CSS curve for physical springs. The lettering fixture authors two strokes, a staggered group and separate durations entirely through Playground.
+Trim uses native SVG dash properties and the same layer timing resolver on every export engine. A Framer Motion path that also morphs drives the dash, width and geometry in the same Motion transition. Other trim uses CSS transitions and the existing sampled spring curve. The lettering fixture authors two strokes, a staggered group and separate durations entirely through Playground.
 
 ### State geometry and morphing (Batch 4C)
 
@@ -119,6 +119,12 @@ The editor and generated component share the SVG paint renderer. Per-instance ID
 
 ### Batch 5 CloudStack manual acceptance
 
+The previous editable project represented cards and marks as six sibling layers. It approximated the expanded silhouettes and used a single transition. The current schema-v2 project has 20 layers. Two appearance groups each contain three provider groups, with SVG card and mark children. The artwork follows the reference coordinates and stacking, preserves Azure's two linear gradients, and uses the canonical timing table. Fully transparent groups stay available in Layers and let canvas pointer selection reach visible artwork.
+
+The SVG card silhouettes and marks support Selection Colors and transforms. Editing their underlying SVG geometry, including the card outlines and radii, needs the later decomposition work. The reference uses linear gradients on Azure and has no radial gradients. The template keeps the existing interaction model, so overlap between pointer hover and a click latch differs from the reference. CSS samples the configured spring curve.
+
+The [development comparison](cloudstack-comparison.html) shows Chromium captures of both settled states, both fade directions and the result of interrupting an entrance. The focused browser check compares geometry and computed paints in Chromium and WebKit. It checks center, rotation, width and height within 0.6 SVG units or degrees, then exercises all three standalone engines. Regenerate the comparison with `npm run check:cloudstack -- --report` after a production build.
+
 Open Cloud Stack in the Library and preview the reference. Then choose **Inspect & code** and inspect the two artwork groups in Playground. Each contains Azure, AWS and GCP groups with separate card and mark layers. In Preview, hover to expand and move away to collapse. The outgoing artwork fades over 100 ms. The incoming artwork waits 100 ms and fades in over 400 ms. Provider transforms start at 0, 50 and 100 ms for GCP, AWS and Azure respectively.
 
 Compare the settled artwork with the reference, including Azure's gradient, using **Preview in New Tab** for Framer Motion, Anime.js and CSS. In Design, select the expanded Azure icon and edit a gradient stop using Selection Colors. The Playground interaction rules support hover, focus and click. The separate Library reference retains its independent click latch and Escape reset.
@@ -134,3 +140,24 @@ Compare the settled artwork with the reference, including Azure's gradient, usin
 
 ## 7. Security & Isolation Guarantees Retained
 - Strict SVG tag/attribute allowlist, `on*` removal, CSS `@import`/`expression()`/`javascript:` sanitization, `<image>` `data:image/*` restriction, zero external network fetches (`check:browser` + `check:exports`), unique `useId()` ID scoping per component instance, CSP opaque-origin isolation in `export-preview.html`, and strict separation from CAC Personalize chrome themes.
+
+## Phase 3.5 — Playground refinement
+
+Correct native stroke visibility and editing before SVG decomposition. Preserve shared rendering, authored opacity, geometry scope, stable IDs and atomic history. Workspace and professional design controls follow in Batches 5.2 and 5.3. Typography, Boolean operations and export compiler optimization remain separate milestones in [the backlog](improvements.md#phase-35--professional-playground-refinement).
+
+### Batch 5.1 stroke and geometry decisions
+
+- Animating the old zero-span guard interpolated `stroke-opacity`. The old dash repeated every contour length, so a second round cap could appear at the far endpoint. The shared [trim resolver](../src/playground/strokeTrim.ts) adds 0.1% to the dash period to keep a repeat beyond the endpoint. A complete contour closes the gap. The zero-span guard uses discrete visibility with the same timing as the dash.
+- The editor, thumbnails and all three exports use the same resolver and animate native SVG properties. Authored paint, layer and group opacity keep their existing channels. Wrapped windows allow a 0.1% normalized seam tolerance. Compound paths trim each nondegenerate contour independently. Decorative dash and dot patterns will need their own paint handling inside the trim window.
+- Selection click progression uses the hit-tested leaf and current group scope. Each click descends one level within 500 ms and 5 screen pixels. Moving away, dragging, modifiers and tool changes break the progression. Native anchors use the existing point overlay.
+- Path continuation appends to the chosen endpoint in local coordinates. Resuming at the first anchor reverses the draft and swaps handles, then restores the authored direction when committing. Stable IDs, frame size, transforms, paint, group membership and timing are retained. Shared geometry edits remain shared. A state-only continuation changes just that override and can make its topology incompatible for morphing. There is no schema migration.
+- The authored handwriting fixture samples rendered pixels at both contour ends during partial reveal and retraction. Chromium and WebKit passed the checks in Live Preview and standalone Framer Motion, Anime.js and CSS exports. The fixture also checks that an explicitly authored opacity transition still works.
+
+### Batch 5.1 manual acceptance
+
+1. Draw a connected word with the Pen and use Enter to commit. Choose a 10 px round stroke, set Stroke end to 0% in Default and 100% in a second state, then link them with a 1,000 ms ease-in hover. Watch partial reveal and retraction in Live Preview and each standalone engine. Compare with a state that deliberately changes Stroke opacity.
+2. Nest a native path in three groups, rotate or scale the groups and zoom in. Click the same artwork location to select the outer group, descend to each child and enter point editing. Verify Ctrl/Cmd-click deep selection, V tool selection and Escape exit.
+3. Select an open endpoint and press P. Add straight and curved segments, finish with P or Enter and verify undo/redo. Repeat from the other endpoint, then cancel with Escape or Backspace. Repeat in **This state only** and check the other state and its topology diagnostics.
+4. Start a new path and complete it by switching tool, opening Export or switching states. Reopen the project and verify the path remains editable. Try the same with a single anchor and confirm it leaves no layer.
+
+See [the Chromium and WebKit fixtures](../scripts/check-refinement-browser.mjs).

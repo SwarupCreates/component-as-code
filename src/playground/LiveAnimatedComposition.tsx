@@ -2,7 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, m, useReducedMotion, type Transition } from 'motion/react';
 import { animate, cubicBezier, spring, type AnimationParams, type JSAnimation } from 'animejs';
 import { resolveLayerTimings } from './layerTiming';
-import { compileStrokeContours, hasStrokeTrim } from './strokeTrim';
+import { compileStrokeContours, hasStrokeTrim, trimTransitionProperties } from './strokeTrim';
 import { hasStatePathGeometry, pathTopology } from './vectorPath';
 import { NativePaintLayers } from './NativePaintLayers';
 import { nativePaintFrames, nativePaintId, nativeStrokeIds } from './nativePaint';
@@ -112,7 +112,6 @@ function cssPropertiesTransition(properties: string[], timing: string | null) {
   return timing ? properties.map(property => property + ' ' + timing).join(', ') : 'none';
 }
 
-const trimTransitionProperties = ['stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity'];
 
 function StaticLayerArtwork({
   layer,

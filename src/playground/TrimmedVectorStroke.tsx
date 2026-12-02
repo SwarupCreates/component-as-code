@@ -25,16 +25,15 @@ export function TrimmedVectorStroke({ geometry, props, transition, morph, animeD
         strokeWidth: props.strokeWidth,
         strokeDasharray: trim.dasharray,
         strokeDashoffset: trim.dashoffset,
-        strokeOpacity: trim.opacity,
-        transition: transition ?? 'none',
+        visibility: trim.visibility,
       },
     };
     if (morph) {
       const { style, ...attributes } = common;
-      const { transition: _transition, ...paint } = style;
       return <m.path key={contour.id} {...attributes} initial={false}
-        animate={{ d: contour.d, ...paint }} transition={morph} />;
+        animate={{ d: contour.d, ...style }} transition={morph} />;
     }
-    return <path key={contour.id} {...common} d={animeDriven ? undefined : contour.d} />;
+    return <path key={contour.id} {...common} style={{ ...common.style, transition: transition ?? 'none' }}
+      d={animeDriven ? undefined : contour.d} />;
   });
 }

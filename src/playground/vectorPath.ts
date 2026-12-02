@@ -1,5 +1,23 @@
 import type { BezierAnchor, BezierHandle, ComponentState, HandleMode, VectorGeometry, VectorSubpath } from './types';
 
+export function getOpenEndpoint(geometry: VectorGeometry, anchorIds: string[]) {
+  if (anchorIds.length !== 1) return undefined;
+  for (const subpath of geometry.subpaths) {
+    if (subpath.closed || subpath.anchors.length < 2) continue;
+    const fromStart = subpath.anchors[0].id === anchorIds[0];
+    if (fromStart || subpath.anchors.at(-1)?.id === anchorIds[0]) return { subpath, fromStart };
+  }
+}
+
+export function reverseSubpath(path: VectorSubpath): VectorSubpath {
+  return {
+    ...path,
+    anchors: [...path.anchors].reverse().map(anchor => ({
+      ...anchor, inHandle: anchor.outHandle, outHandle: anchor.inHandle,
+    })),
+  };
+}
+
 export type PathPoint = { x: number; y: number };
 export type PathSegment = {
   index: number;

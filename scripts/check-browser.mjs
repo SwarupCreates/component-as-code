@@ -114,17 +114,17 @@ try {
   assert.equal(await page.locator('.layer-panel .panel-head button', { hasText: 'Add' }).count(), 0);
   assert.equal(await page.locator('.layer-panel .panel-head .panel-head-actions button').count(), 2);
   assert.equal(await page.locator('.layer-panel .panel-head .panel-head-actions button:disabled').count(), 2);
-  const blankSaveStatus = await page.locator('.save-status-btn').getAttribute('data-save-status');
+  const blankSaveStatus = await page.locator('.save-status').getAttribute('data-save-status');
   assert.equal(blankSaveStatus, 'unsaved');
   const orderCheck = await page.evaluate(() => {
     const kids = [...document.querySelector('.workbar-left').children];
     const nameIdx = kids.findIndex(el => el.classList.contains('file-name-btn'));
     const newIdx = kids.findIndex(el => el.classList.contains('workbar-new-btn'));
-    const saveIdx = kids.findIndex(el => el.classList.contains('save-status-btn'));
+    const saveIdx = kids.findIndex(el => el.classList.contains('save-status'));
     return { nameIdx, newIdx, saveIdx };
   });
-  assert.equal(orderCheck.newIdx, orderCheck.nameIdx + 1);
-  assert.equal(orderCheck.saveIdx, orderCheck.newIdx + 1);
+  assert.equal(orderCheck.saveIdx, orderCheck.nameIdx + 1);
+  assert.equal(orderCheck.newIdx, orderCheck.saveIdx + 1);
   const centerDelta = await page.evaluate(() => {
     const shell = document.querySelector('.canvas-stage-shell').getBoundingClientRect();
     const toolbar = document.querySelector('.editor-floating-toolbar').getBoundingClientRect();
@@ -159,10 +159,10 @@ try {
   assert.ok(shapeEntrance.layerScale.includes('scale(1)'), 'Authored layer transform must remain scale(1)');
   // Selecting root and back must not replay entrance animation.
   await page.locator('.layer-panel .root-row').click();
-  await page.locator('.layer-item').first().locator('.layer-row').click();
+  await page.locator('.layer-item[data-layer-kind=shape]').locator('.layer-row').click();
   const reselectTransform = await page.evaluate(() => getComputedStyle(document.querySelector('.shape-insert-wrap')).transform);
   assert.ok(reselectTransform === 'none' || reselectTransform === 'matrix(1, 0, 0, 1, 0, 0)');
-  await page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   const shapeOriginDelta = await page.evaluate(() => {
     const dot = document.querySelector('.origin-dot').getBoundingClientRect();
     const layerRect = document.querySelector('.canvas-layer').getBoundingClientRect();
@@ -234,7 +234,7 @@ try {
   await page.getByRole('tab', { name: 'Design' }).click();
   await page.locator('.layer-panel .root-row').click();
   await page.getByLabel('Rotation', { exact: true }).fill('0');
-  await page.locator('.layer-item').first().locator('.layer-row').click();
+  await page.locator('.layer-item[data-layer-kind=shape]').locator('.layer-row').click();
   await page.getByLabel('Fill hex value', { exact: true }).fill('#abcfab');
 
   await page.getByRole('button', { name: /Edit Default interactions/ }).click();
@@ -274,7 +274,7 @@ try {
   assert.ok(dockMetrics.heightDiff <= 2, `Expected matching Add State height, diff=${dockMetrics.heightDiff}`);
   assert.ok(dockMetrics.plusAboveLabel, 'Expected plus slot above Add state label');
   assert.ok(dockMetrics.dx <= 1 && dockMetrics.dy <= 1, `Expected centered delete cross, dx=${dockMetrics.dx}, dy=${dockMetrics.dy}`);
-  await page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await page.reload();
   await page.locator('.artboard').waitFor();
   assert.equal(await page.locator('.layer-item').count(), 2);
@@ -441,13 +441,13 @@ try {
   // Verify Saved Components persistence (Exported badge, New blank board reset, Reopen saved component).
   await page.setViewportSize({ width: 1280, height: 900 });
   await button('Design').click();
-  await page.getByRole('button', { name: /^Saved components \(1\)/ }).click();
-  const savedDialog = page.getByRole('dialog');
-  await savedDialog.getByText('Exported TSX').waitFor();
+  await page.getByRole('button', { name: 'My Files', exact: true }).click();
+  const savedDialog = page.getByRole('region', { name: 'My Files' });
+  await savedDialog.locator('[title="Exported TSX"]').waitFor();
   await savedDialog.getByRole('button', { name: 'New blank board' }).click();
   assert.equal(await page.locator('.layer-item').count(), 0);
   assert.equal(await page.locator('.state-option').count(), 1);
-  await page.getByRole('button', { name: /^Saved components \(1\)/ }).click();
+  await page.getByRole('button', { name: 'My Files', exact: true }).click();
   await savedDialog.getByRole('button', { name: 'Open Untitled' }).click();
   assert.equal(await page.locator('.layer-item').count(), 2);
   assert.equal(await page.locator('.state-option').count(), 4);
@@ -460,14 +460,14 @@ try {
   await page.getByRole('button', { name: /File name:/ }).click();
   await page.getByLabel('Component file name').fill('OverflowTest');
   await page.getByLabel('Component file name').press('Enter');
-  await page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'error');
+  await page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'error');
   await page.evaluate(() => {
     Storage.prototype.setItem = window.__origSetItem;
   });
   await page.getByRole('button', { name: /File name:/ }).click();
   await page.getByLabel('Component file name').fill('Very Long Component Studio Name');
   await page.getByLabel('Component file name').press('Enter');
-  await page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   const longTitleCenterDelta = await page.evaluate(() => {
     const shell = document.querySelector('.canvas-stage-shell').getBoundingClientRect();
     const toolbar = document.querySelector('.editor-floating-toolbar').getBoundingClientRect();
@@ -477,12 +477,12 @@ try {
   await page.getByRole('button', { name: /File name:/ }).click();
   await page.getByLabel('Component file name').fill('Untitled');
   await page.getByLabel('Component file name').press('Enter');
-  await page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
 
   // Verify Root offset indicator and Center Root action when inspecting a child layer.
   await page.locator('.layer-panel .root-row').click();
   await page.getByLabel('Y', { exact: true }).fill('80');
-  await page.locator('.layer-item').first().locator('.layer-row').click();
+  await page.locator('.layer-item[data-layer-kind=shape]').locator('.layer-row').click();
   assert.match(await page.locator('.coord-pill').textContent(), /\(Root 0, 80\)/);
   await button('Center Root').click();
   assert.doesNotMatch(await page.locator('.coord-pill').textContent(), /Root/);
@@ -1056,7 +1056,7 @@ try {
   await sPage.getByLabel('Curve X', { exact: true }).waitFor();
 
   // Reload persistence check preserves vector shapes & custom types cleanly.
-  await sPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await sPage.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await sPage.reload();
   await sPage.locator('.artboard svg.shape-vector-surface path').first().waitFor();
   assert.equal(await sPage.locator('.layer-item').count(), 2);
@@ -1263,7 +1263,7 @@ try {
   await b2Page.keyboard.press('Escape');
 
   // 5) Legacy localStorage migration across reload preserves entry/exit semantics into interaction delays.
-  await b2Page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await b2Page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await b2Page.evaluate(() => {
     const legacyId = 'comp-legacy-mig';
     const entry = {
@@ -1316,7 +1316,7 @@ try {
   assert.equal(await b2Page.getByLabel('Transition delay ms').first().inputValue(), '170');
   // Persist migrated schema cleanly and verify reload retains clean migrated rules without legacy keys.
   await b2Page.getByLabel('Transition delay ms').first().fill('175');
-  await b2Page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await b2Page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   const migratedStorage = await b2Page.evaluate(() => window.localStorage.getItem('cac.saved-components.v1'));
   assert.ok(!migratedStorage.includes('entryDelayMs') && !migratedStorage.includes('exitDelayMs'), 'Migrated storage should strip legacy delay fields');
 
@@ -1441,7 +1441,7 @@ try {
 
   assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /CloudStack/);
   const layerNames = await libPage.locator('.layer-item .layer-name').allTextContents();
-  assert.deepEqual(layerNames, ['Collapsed artwork', 'Azure Outline Group', 'Azure Outline Card', 'Azure Outline Icon', 'AWS Outline Group', 'AWS Outline Card', 'AWS Outline Icon', 'GCP Outline Group', 'GCP Outline Card', 'GCP Outline Icon', 'Expanded artwork', 'Azure Group', 'Azure Card', 'Azure Icon', 'AWS Group', 'AWS Card', 'AWS Icon', 'GCP Group', 'GCP Card', 'GCP Icon']);
+  assert.deepEqual(layerNames, ['Expanded artwork', 'GCP Group', 'GCP Icon', 'GCP Card', 'AWS Group', 'AWS Icon', 'AWS Card', 'Azure Group', 'Azure Icon', 'Azure Card', 'Collapsed artwork', 'GCP Outline Group', 'GCP Outline Icon', 'GCP Outline Card', 'AWS Outline Group', 'AWS Outline Icon', 'AWS Outline Card', 'Azure Outline Group', 'Azure Outline Icon', 'Azure Outline Card']);
   const stateNames = await libPage.locator('.state-option').allTextContents();
   assert.deepEqual(stateNames, ['Collapsed', 'Expanded']);
 
@@ -1485,7 +1485,7 @@ try {
 
   // Persist CloudStack edits cleanly & confirm reload restores CloudStack in Playground.
   await libButton('Design').click();
-  await libPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await libPage.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await libPage.reload();
   await libPage.locator('.artboard').waitFor();
   assert.equal(await libPage.locator('.layer-item').count(), 20);
@@ -1497,7 +1497,7 @@ try {
   await libPage.getByLabel('Component file name').press('Enter');
   await libPage.locator('.layer-item').first().locator('.layer-row').click();
   await libPage.getByLabel('Y', { exact: true }).fill('24');
-  await libPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await libPage.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
 
   await libPage.locator('nav a[href="#library"]').click();
   await cloudCard.waitFor();
@@ -1511,8 +1511,8 @@ try {
   await libPage.locator('.artboard').waitFor();
   assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /TiltCard/);
   assert.deepEqual(await libPage.locator('.state-option').allTextContents(), ['Default', 'Hover', 'Selected']);
-  await libPage.getByRole('button', { name: /^Saved components \(2\)/ }).click();
-  const multiSaved = libPage.getByRole('dialog');
+  await libPage.getByRole('button', { name: 'My Files', exact: true }).click();
+  const multiSaved = libPage.getByRole('region', { name: 'My Files' });
   await multiSaved.getByRole('button', { name: 'Open MyCloud' }).waitFor();
   await multiSaved.getByRole('button', { name: 'Open TiltCard' }).waitFor();
   await libPage.keyboard.press('Escape');
@@ -1531,7 +1531,7 @@ try {
   await guardPage.getByRole('button', { name: 'Add shape', exact: true }).click();
   await guardPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await guardPage.getByRole('button', { name: 'Select shape Rounded square' }).click();
-  await guardPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'error');
+  await guardPage.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'error');
   await guardPage.locator('nav a[href="#library"]').click();
   await guardPage.locator('.lib-card').first().waitFor();
   await guardPage.locator('.lib-card').first().getByRole('button', { name: /Inspect & code/i }).click();
@@ -1692,7 +1692,7 @@ try {
   // Batch 5.1 Global Eyedropper verification across Shape, SVG/Icon, and Personalize seed pickers (native mock + unsupported fallback).
   await b5Page.getByRole('tab', { name: 'Design' }).click();
   await b5Page.getByRole('button', { name: 'Resting', exact: true }).click();
-  await b5Page.locator('.layer-item').first().locator('.layer-row').click();
+  await b5Page.locator('.layer-item[data-layer-kind=shape]').locator('.layer-row').click();
   await b5Page.getByRole('button', { name: 'Fill color', exact: true }).click();
 
   // Native EyeDropper mock: pick updates Shape Fill hex + spectrum cursor + swatch while preserving opacity, and AbortError cancels cleanly.
@@ -1732,7 +1732,7 @@ try {
     probe.style.cssText = 'position:fixed;top:12px;right:12px;width:28px;height:28px;background:#8e24aa;z-index:200;';
     document.body.appendChild(probe);
   });
-  await b5Page.locator('.layer-item').nth(1).locator('.layer-row').click();
+  await b5Page.locator('.layer-item[data-layer-kind=icon]').locator('.layer-row').click();
   const iconFillDropper = b5Page.getByRole('button', { name: 'Pick fill color with eyedropper', exact: true });
   assert.equal(await iconFillDropper.getAttribute('data-eyedropper-supported'), 'fallback');
   await iconFillDropper.click();
@@ -1790,7 +1790,7 @@ try {
   // Switch engine via AnimationEngineSelector and check reload persistence of renamed states & engine.
   await b5Page.getByRole('button', { name: 'Physics animation library', exact: true }).click();
   await b5Page.getByRole('listbox', { name: 'Physics animation library' }).locator('[data-engine-option="animejs"]').click();
-  await b5Page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await b5Page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await b5Page.reload();
   await b5Page.locator('.artboard').waitFor();
   assert.deepEqual(await b5Page.locator('.state-option').allTextContents(), ['Resting', 'Raised Hover', 'Picked "One"!']);
@@ -1928,7 +1928,7 @@ try {
   );
 
   // Verify persistence across reload, live Preview, and TSX export
-  await vecPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await vecPage.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await vecPage.reload();
   await vecPage.locator('.artboard .canvas-layer svg #A').waitFor();
   const reloadedFill = await vecPage.locator('.artboard .canvas-layer svg #A').getAttribute('fill');

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { applySrtToPoint, screenDeltaToLocalDelta, type Srt2D } from './transforms';
 import type { BezierAnchor, VectorSubpath } from './types';
-import { isValidSubpath, moveBezierHandle, type PathPoint } from './vectorPath';
+import { isValidSubpath, moveBezierHandle, reverseSubpath, type PathPoint } from './vectorPath';
 
-export type PenDraftActions = { finish: () => void; cancel: () => void };
+export type PenDraftActions = { finish: () => boolean; cancel: () => void };
+export type PenContinuation = { layerId: string; subpath: VectorSubpath; fromStart: boolean };
 
 export function mapSubpathToWorld(path: VectorSubpath, project: (point: PathPoint) => PathPoint): VectorSubpath {
   return {
@@ -26,11 +27,14 @@ type PenOptions = {
   parent: Srt2D;
   context: string;
   zoom: number;
+  seed?: PenContinuation;
+  fitX?: number;
+  fitY?: number;
   nextId: (prefix: string) => string;
   commit: (path: VectorSubpath) => void;
 };
 
-export function usePenDraft({ enabled, parent, context, zoom, nextId, commit }: PenOptions) {
+export function usePenDraft({ enabled, parent, context, zoom, seed, fitX = 1, fitY = 1, nextId, commit }: PenOptions) {
   const [draft, setDraft] = useState<VectorSubpath | null>(null);
   const [hover, setHover] = useState<PathPoint | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -54,12 +58,13 @@ export function usePenDraft({ enabled, parent, context, zoom, nextId, commit }: 
   }
   useEffect(() => {
     cancel();
-  }, [enabled, context]);
+    if (enabled && seed) update(seed.fromStart ? reverseSubpath(seed.subpath) : seed.subpath);
+  }, [enabled, context, seed]);
 
-  const project = (p: PathPoint) => applySrtToPoint(parent, p);
+  const project = (p: PathPoint) => applySrtToPoint(parent, { x: p.x * fitX, y: p.y * fitY });
   const local = (world: PathPoint) => {
     const d = screenDeltaToLocalDelta(world.x - parent.x, -(world.y - parent.y), parent.rotation, parent.scale);
-    return { x: d.dx, y: d.dy };
+    return { x: d.dx / fitX, y: d.dy / fitY };
   };
   const canClose = (world: PathPoint | null) => {
     const path = latest.current;
@@ -68,15 +73,17 @@ export function usePenDraft({ enabled, parent, context, zoom, nextId, commit }: 
     return Math.hypot(first.x - world.x, first.y - world.y) * zoom <= 10;
   };
   function finish(closed = false) {
-    if (!latest.current) return;
-    const path = { ...latest.current, closed };
-    if (isValidSubpath(path)) {
-      cancel();
-      commit(path);
-    }
+    const current = latest.current;
+    if (!current) return false;
+    const path = { ...current, closed };
+    const changed = !seed || closed || path.anchors.length > seed.subpath.anchors.length;
+    cancel();
+    if (!changed || !isValidSubpath(path)) return false;
+    commit(seed?.fromStart ? reverseSubpath(path) : path);
+    return true;
   }
   function down(e: PointerEvent<HTMLDivElement>, world: PathPoint) {
-    if (e.button !== 0 || !e.isPrimary || Math.abs(parent.scale) < 1e-6) return;
+    if (e.button !== 0 || !e.isPrimary || Math.abs(parent.scale * fitX * fitY) < 1e-8) return;
     if (canClose(world)) {
       finish(true);
       return;
@@ -84,7 +91,8 @@ export function usePenDraft({ enabled, parent, context, zoom, nextId, commit }: 
     const coordinates = local(world);
     const path = latest.current ?? { id: nextId('subpath'), closed: false, anchors: [] };
     const last = path.anchors.at(-1);
-    if (last && Math.hypot(coordinates.x - last.x, coordinates.y - last.y) * Math.abs(parent.scale) * zoom < 2) return;
+    const projected = last && project(last);
+    if (projected && Math.hypot(world.x - projected.x, world.y - projected.y) * zoom < 2) return;
     const anchor: BezierAnchor = { ...coordinates, id: nextId('anchor'), handleMode: 'corner' };
     update({ ...path, anchors: [...path.anchors, anchor] });
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -100,7 +108,8 @@ export function usePenDraft({ enabled, parent, context, zoom, nextId, commit }: 
       return;
     }
     if (e.pointerId !== current.pointer) return;
-    const delta = screenDeltaToLocalDelta(e.clientX - current.x, e.clientY - current.y, parent.rotation, parent.scale, zoom);
+    const screen = screenDeltaToLocalDelta(e.clientX - current.x, e.clientY - current.y, parent.rotation, parent.scale, zoom);
+    const delta = { dx: screen.dx / fitX, dy: screen.dy / fitY };
     const moved = Math.hypot(e.clientX - current.x, e.clientY - current.y) >= 3;
     const anchor = moved ? moveBezierHandle({ ...current.anchor, handleMode: 'mirrored' }, 'outHandle', delta, e.altKey) : current.anchor;
     update({ ...path, anchors: [...path.anchors.slice(0, -1), anchor] });

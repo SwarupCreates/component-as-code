@@ -15,6 +15,7 @@ Apply alongside AGENTS.md, design.md, product.md and handoff.md. Existing approv
 - Use existing Motion for React foundation and shared spring presets for platform UI. Prefer purposeful, restrained physics, anticipation and follow-through over abrupt changes or gratuitous animation.
 - Keep editor chrome and authored component animation separate. Editor insertion/selection effects must not mutate exported transforms or state data. Preserve existing authored animation engines and custom spring/Bézier settings.
 - Support reduced motion; ensure animations do not block interaction, cause layout jumps or leave stale state. Test interruption and reversal.
+- Keep stroke trim visibility separate from authored opacity and test actual intermediate pixels at both contour endpoints.
 
 ## Architecture and data integrity
 - Keep a shared canonical component configuration for editor, preview and export. Preserve stable IDs and backward compatibility; explicitly plan migrations for schema changes. Define new predefined shapes centrally in [shapes.ts](../src/playground/shapes.ts) with capability flags so every advertised shape renders, animates, persists, and exports cleanly across supported engines (withdrawing unsupported styling such as editable gradients until cross-engine support exists).
@@ -22,6 +23,7 @@ Apply alongside AGENTS.md, design.md, product.md and handoff.md. Existing approv
 - Keep application personalization (`cac.personalize.v1`, built-in seasonal palettes, custom dynamic seeds, and smooth chrome transitions) isolated from component artwork, saved projects, and exported code; keep dynamic color-generation dependencies lazy-loaded.
 - Treat nested groups, transition delay migration and vector editing as architectural changes requiring a concise proposal and approval before implementation. Never silently lose existing project data.
 - Preserve existing working functionality and security boundaries for standalone generated-code previews.
+- Keep Pen drafts out of the document until validated. A completed drawing or continuation is one history entry. Preserve geometry scope and stable IDs when extending a contour.
 
 ## Token-efficient agent workflow
 - Start with AGENTS.md and handoff.md; inspect git status/current branch and only relevant source/docs. Read improvements.md for scope and this file for rules. Consult design/product/skills only as needed.

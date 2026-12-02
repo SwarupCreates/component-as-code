@@ -517,6 +517,7 @@ function VectorInspector({ layer, editing, onCommit, onEdit, onDelete, onRename 
       <Icon name="edit" size="compact" />Edit points
     </button> : <>
       <p className="coord-hint">Shift-click to select multiple points. Click a segment to insert. Alt-click an anchor to delete or Alt-drag a handle to make it independent. Escape exits.</p>
+      {geometry.subpaths.some(path => !path.closed) && <p className="coord-hint">Select one endpoint and press P to continue drawing.</p>}
       <button className="tool-chip" type="button" disabled={!canDelete} onClick={() => onDelete(ids)}>
         <Icon name="delete" size="compact" />Delete selected anchors
       </button>

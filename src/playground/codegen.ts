@@ -21,7 +21,7 @@ import {
   resolveShapeType,
 } from './shapes';
 import { compileVectorPath, hasStatePathGeometry, pathTopology } from './vectorPath';
-import { compileStrokeContours, hasStrokeTrim, resolveStrokeTrim } from './strokeTrim';
+import { compileStrokeContours, hasStrokeTrim, resolveStrokeTrim, trimTransitionProperties } from './strokeTrim';
 import { nativePaintFrames } from './nativePaint';
 import nativePaintSource from './NativePaintLayers.tsx?raw';
 import {
@@ -337,9 +337,9 @@ function buildLayerCode(
     };
     const trimPaths = (frame: string, initialFrame = frame) => {
       if (!trimmed || (!morphable && !contours.length)) return '';
-      const attributes = `pathLength={1} fill="none" strokeLinecap={${frame}.strokeLinecap} strokeLinejoin={${frame}.strokeLinejoin}`;
-      const properties = `stroke: ${paintValue(frame + '.trim?.stroke')}, strokeWidth: ${frame}.strokeWidth, strokeDasharray: ${frame}.trim?.dasharray, ` +
-        `strokeDashoffset: ${frame}.trim?.dashoffset, strokeOpacity: ${frame}.trim?.opacity`;
+      const attributes = `className="shape-trim-stroke" pathLength={1} fill="none" strokeLinecap={${frame}.strokeLinecap} strokeLinejoin={${frame}.strokeLinejoin}`;
+      const properties = `stroke: ${paintValue(frame + '.trim?.stroke')}, strokeWidth: ${frame}.strokeWidth, ` +
+        `strokeDasharray: ${frame}.trim?.dasharray, strokeDashoffset: ${frame}.trim?.dashoffset, visibility: ${frame}.trim?.visibility`;
       const path = attributes + ` style={{ ${properties}, transition: trimCssTransition(${layerKey}) }}`;
       if (morphable) {
         const driven = engine === 'framer-motion';
@@ -1038,7 +1038,7 @@ export function generateComponentCode(
         ? `type ShapeLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number; cornerRadius: number; border: string };\n`
         : '') +
       (hasVectorShapeLayer
-        ? `type VectorShapeLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; viewBox: string; d: string; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; openD?: string; fillRule?: 'nonzero' | 'evenodd'; topology?: number; contours?: string[];${hasNativePaint ? ' paint?: NativePaintTrack[]; hasFill?: boolean; paintStrokes?: string[];' : ''} trim?: { stroke: string; start: number; end: number; offset: number; direction: string; dasharray: string; dashoffset: number; opacity: number } };\n`
+        ? `type VectorShapeLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; viewBox: string; d: string; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; openD?: string; fillRule?: 'nonzero' | 'evenodd'; topology?: number; contours?: string[];${hasNativePaint ? ' paint?: NativePaintTrack[]; hasFill?: boolean; paintStrokes?: string[];' : ''} trim?: { stroke: string; start: number; end: number; offset: number; direction: string; length: number; position: number; dasharray: string; dashoffset: number; visibility: 'hidden' | 'inherit' } };\n`
         : '') +
       (hasSvgLayer
         ? `type SvgLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; preserveOpacity: number; overrideOpacity: number };\n`
@@ -1088,7 +1088,7 @@ export function generateComponentCode(
   const needsCssLayerTransition = layerJsxSection.includes('cssLayerTransition');
   const needsCssPathTransition = layerJsxSection.includes('cssPathTransition');
   const needsCssOpacityTransition = layerJsxSection.includes('cssOpacityTransition');
-  const needsStrokeTrim = layerJsxSection.includes('trimCssTransition');
+  const needsCssStrokeTrim = layerJsxSection.includes('trimCssTransition');
   const needsMountedRefAnime = engine === 'animejs';
 
   let engineRuntimeSection = '';
@@ -1240,7 +1240,7 @@ export function generateComponentCode(
     `${stateMachineBody}\n\n` +
     `${rootVars}\n` +
     (layerVarSection ? `\n${layerVarSection}\n` : '') +
-    (needsStrokeTrim || hasNativePaint
+    (needsCssStrokeTrim || hasNativePaint
       ? `  const layerCssTiming = (id${ts ? ': string' : ''}) => {\n` +
         `    const config = txState.config;\n` +
         `    const layer = (txState.directionSign === -1 ? config.layerTiming?.reverse : config.layerTiming?.forward)?.[id]?.motion;\n` +
@@ -1248,10 +1248,10 @@ export function generateComponentCode(
         `    if (timing.durationMs || timing.delayMs) return timing.durationMs + 'ms ' + timing.timing + ' ' + timing.delayMs + 'ms';\n` +
         `  };\n`
       : '') +
-    (needsStrokeTrim
+    (needsCssStrokeTrim
       ? `  const trimCssTransition = (id${ts ? ': string' : ''}) => {\n` +
         `    const value = layerCssTiming(id);\n` +
-        `    return value ? ['stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity'].map(property => property + ' ' + value).join(', ') : 'none';\n` +
+        `    return value ? ${JSON.stringify(trimTransitionProperties)}.map(property => property + ' ' + value).join(', ') : 'none';\n` +
         `  };\n`
       : '') +
     (hasNativePaint && engine === 'animejs'
@@ -1290,7 +1290,7 @@ export function generateComponentCode(
     "  media?.addEventListener('change', notify);\n" +
     "  return () => media?.removeEventListener('change', notify);\n" +
     '}\n\n' +
-    buildMotionHelpers(engine, ts, needsStrokeTrim || hasNativePaint) +
+    buildMotionHelpers(engine, ts, needsCssStrokeTrim || hasNativePaint) +
     (hasNativePaint ? buildNativePaintRenderer(ts) : '') +
     '\n\n';
 
