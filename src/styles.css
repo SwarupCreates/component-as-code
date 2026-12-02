@@ -135,8 +135,30 @@ h1, h2, h3, h4, p { margin: 0; }
 button { border: 0; background: none; }
 :is(a, button, input):focus-visible { outline: 3px solid var(--primary); outline-offset: 4px; }
 main:focus { outline: none; }
-.symbol { font-family: "Material Symbols Outlined"; font-weight: 400; font-style: normal; font-size: 1.25rem; line-height: 1; display: inline-block; letter-spacing: normal; white-space: nowrap; text-transform: none; font-feature-settings: "liga"; font-variation-settings: "FILL" 0; transition: font-variation-settings var(--motion); }
-:is(a, button:enabled):is(:hover,:focus-visible,:active) .symbol { font-variation-settings: "FILL" 1; }
+.symbol {
+  --symbol-fill: 0;
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  inline-size: 1em;
+  block-size: 1em;
+  overflow: hidden;
+  font: normal 400 var(--symbol-size, 1.25rem)/1 "Material Symbols Outlined";
+  direction: ltr;
+  letter-spacing: normal;
+  white-space: nowrap;
+  text-transform: none;
+  font-feature-settings: "liga";
+  font-variation-settings: "opsz" var(--symbol-optical-size, 20), "wght" 400, "GRAD" 0, "FILL" var(--symbol-fill);
+  transition: font-variation-settings var(--motion);
+}
+:is(a, button:enabled, [role="option"][tabindex]):is(:focus-visible, :active) .symbol { --symbol-fill: 1; }
+@media (hover: hover) {
+  :is(a, button:enabled, [role="option"]):hover .symbol { --symbol-fill: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .symbol { transition: none; }
+}
 .skip { position: fixed; z-index: 30; top: -6rem; left: 1rem; background: var(--paper); color: var(--ink); padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; }
 .skip:focus { top: 1rem; }
 .topbar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--line); background: var(--topbar-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: background-color var(--motion), border-color var(--motion); }
@@ -163,8 +185,9 @@ nav { display: flex; align-items: center; gap: .35rem; }
 }
 .nav-coffee { border: 1px solid var(--line); margin-left: .45rem; }
 .mobile-menu { display: none !important; }
-.hamburger-icon { position: relative; width: 1.15rem; height: 1.15rem; display: block; }
-.hamburger-line { position: absolute; top: 50%; left: 50%; width: 1rem; height: 2px; margin-left: -0.5rem; margin-top: -1px; border-radius: 999px; background: currentColor; transform-origin: center center; }
+/* Material Symbols menu at 24px has three 18×2px bars on 5px centers. */
+.hamburger-icon { position: relative; width: 24px; height: 24px; display: block; }
+.hamburger-line { position: absolute; top: 50%; left: 50%; width: 18px; height: 2px; margin-left: -9px; margin-top: -1px; background: currentColor; transform-origin: center center; }
 .library-page, .editor-page, .community-page { padding-top: 2rem; }
 .hero { display: grid; grid-template-columns: 1.04fr 1fr; align-items: stretch; overflow: hidden; isolation: isolate; border-radius: 1.65rem; background: var(--hero-bg); }
 .hero-copy { padding: clamp(2rem, 4.2vw, 4.5rem); align-self: center; }

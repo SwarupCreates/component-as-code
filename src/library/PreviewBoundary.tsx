@@ -1,5 +1,5 @@
 import React from 'react';
-import { EditorGlyph } from '../playground/EditorIcons';
+import { Icon } from '../components/Icon';
 
 type BoundaryProps = {
   componentName: string;
@@ -25,7 +25,7 @@ export class PreviewErrorBoundary extends React.Component<BoundaryProps, Boundar
     if (this.state.error) {
       return (
         <div className="lib-preview-error" role="alert">
-          <EditorGlyph name="error" size={20} />
+          <Icon name="error" size={20} />
           <strong>Preview unavailable</strong>
           <p>{this.props.componentName} hit a rendering error: {this.state.error.message}</p>
           <button
@@ -35,7 +35,7 @@ export class PreviewErrorBoundary extends React.Component<BoundaryProps, Boundar
               this.setState(prev => ({ error: null, retryCount: prev.retryCount + 1 }))
             }
           >
-            <EditorGlyph name="reset" size={15} />
+            <Icon name="reset" size={15} />
             Retry preview
           </button>
         </div>

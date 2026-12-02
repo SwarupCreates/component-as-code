@@ -1,62 +1,129 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { shapeEnterSpring, useLayoutMotion } from '../motion';
-import { componentTransitions, computeStageBounds, graphicStroke, transformStyle } from './composition';
-import { EditorGlyph } from './EditorIcons';
+import type { EditorToolId } from './commands';
+import { componentTransitions, computeStageBounds, transformStyle } from './composition';
+import { Icon } from '../components/Icon';
+import { usePenDraft, type PenDraftActions } from './usePenDraft';
+import { useVectorPointEditor, type PointEditSelection } from './useVectorPointEditor';
+import { VectorOverlay } from './VectorOverlay';
+import { getGroupChildren, getLayerMap, getRootLayers, getTopmostSelectedIds } from './hierarchy';
 import { LiveAnimatedComposition } from './LiveAnimatedComposition';
 import { renderGraphicNodes } from './renderGraphicNodes';
+import { findLayersIntersectingMarquee, resolveCanvasHitTarget, toggleLayerInSelection } from './selection';
 import {
-  buildShapeSvgPath,
+  buildLayerVectorGeometry,
   isBoxShape,
   resolveEffectiveCornerRadius,
   resolveShapeLayerProps,
   resolveShapeType,
 } from './shapes';
-import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
+import { resolveSvgAppearance } from './svgPaint';
 import {
-  colorWithOpacity,
+  applySrtToPoint,
+  cleanNumber,
+  composeSrt,
+  getCombinedBoundingBoxInParentSpace,
+  getLayerWorldSrt,
+  getParentRootRelativeSrt,
+  relativeSrt,
+  screenDeltaToLocalDelta,
+  type BoundingBox2D,
+} from './transforms';
+import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
+import { clientToCanvasCartesian, INITIAL_VIEWPORT, zoomViewportAtCenter, zoomViewportAtClientPoint, type ViewportState } from './viewport';
+import {
+  clamp,
+  getSelectedLayerIds,
+  isLayerSelected,
+  resolveLayerFillPaint,
   resolveLayerProps,
+  resolveLayerStrokePaint,
   resolveRootProps,
+  singleLayerSelection,
+  vectorPaintToCss,
   type ComponentState,
   type LayerBase,
   type LayerProps,
   type MotionEngine,
   type RootProps,
   type Selection,
+  type ShapeType,
+  type VectorSubpath,
+  type VectorGeometry,
 } from './types';
 
 type HandleCorner = 'nw' | 'ne' | 'se' | 'sw';
 
+type MoveLayerSnapshot = {
+  id: string;
+  startX: number;
+  startY: number;
+  parentRotation: number;
+  parentScale: number;
+  lastDx?: number;
+  lastDy?: number;
+};
+
 type DragSession =
+  | {
+      kind: 'pan-viewport';
+      startClientX: number;
+      startClientY: number;
+      startPanX: number;
+      startPanY: number;
+    }
   | {
       kind: 'move-root';
       startClientX: number;
       startClientY: number;
       startX: number;
       startY: number;
+      zoom: number;
     }
   | {
-      kind: 'move-layer';
-      layerId: string;
+      kind: 'move-layers';
+      targetIds: string[];
+      snapshots: MoveLayerSnapshot[];
       startClientX: number;
       startClientY: number;
-      startX: number;
-      startY: number;
-      rootRotation: number;
-      rootScale: number;
+      zoom: number;
+      pendingAltClone: boolean;
+      altCloned: boolean;
+      moved: boolean;
     }
   | {
       kind: 'resize-layer';
       layerId: string;
+      isGroup: boolean;
       corner: HandleCorner;
       startClientX: number;
       startClientY: number;
       startWidth: number;
       startHeight: number;
+      startScale: number;
       startX: number;
       startY: number;
+      parentRotation: number;
       totalRotation: number;
       totalScale: number;
+      zoom: number;
+    }
+  | {
+      kind: 'marquee';
+      startClientX: number;
+      startClientY: number;
+      startCanvas: { x: number; y: number };
+      additive: boolean;
+      initialIds: string[];
+    }
+  | {
+      kind: 'draw-shape';
+      shapeType: ShapeType;
+      startClientX: number;
+      startClientY: number;
+      startCanvas: { x: number; y: number };
+      zoom: number;
     };
 
 type CanvasStageProps = {
@@ -66,6 +133,21 @@ type CanvasStageProps = {
   previewStateIndex: number;
   preview: boolean;
   selection: Selection;
+  enteredGroupId: string | null;
+  viewport: ViewportState;
+  activeTool: EditorToolId;
+  penDraftRef: React.MutableRefObject<PenDraftActions | null>;
+  nextVectorId: (prefix: string) => string;
+  onCreateVectorPath: (path: VectorSubpath) => void;
+  pointEdit: PointEditSelection | null;
+  onStartPointEdit: (id: string) => void;
+  onSelectVectorAnchors: (ids: string[]) => void;
+  onDeleteVectorAnchors: (ids: string[]) => void;
+  onCommitVectorGeometry: (id: string, geometry: VectorGeometry, label: string) => void;
+  pendingShapeType: ShapeType | null;
+  spacePanning: boolean;
+  canvasOverlay?: React.ReactNode;
+  artboardMeasureRef?: React.MutableRefObject<(() => DOMRect | null) | null>;
   selectedInPreview: boolean;
   motionEngine: MotionEngine;
   activeTransition: ActiveTransition;
@@ -73,12 +155,25 @@ type CanvasStageProps = {
   enteringLayerIds?: string[];
   onLayerEnterComplete?: (layerId: string) => void;
   onSelect: (selection: Selection) => void;
+  onEnterGroup: (groupId: string | null) => void;
+  onChangeViewport: (updater: ViewportState | ((prev: ViewportState) => ViewportState)) => void;
+  onFitArtwork: () => void;
+  onZoomToSelection: () => void;
   onSelectState: (index: number) => void;
   onEditStatePrototype: (index: number) => void;
   onAddState: () => void;
   onDeleteState: (stateId: string) => void;
+  onBeginGesture: (label: string) => void;
+  onEndGesture: (committed: boolean) => void;
   onMoveRoot: (patch: Partial<RootProps>) => void;
   onTransformLayer: (layerId: string, patch: Partial<LayerProps>) => void;
+  onBatchMoveLayers: (updates: Array<{ id: string; patch: Partial<LayerProps> }>) => void;
+  onAltDuplicate: (targetIds: string[]) => string[];
+  onRecordDuplicationDisplacement: (dx: number, dy: number) => void;
+  onCreateDrawnShape: (
+    shapeType: ShapeType,
+    rectInRoot: { x: number; y: number; width?: number; height?: number },
+  ) => void;
 };
 
 export function ComponentComposition({
@@ -86,8 +181,9 @@ export function ComponentComposition({
   states,
   stateIndex,
   interactive = false,
-  selectedLayerId,
+  selectedIds = [],
   rootSelected = false,
+  enteredGroupId = null,
   onPointerDownRoot,
   onPointerDownLayer,
   onPointerDownHandle,
@@ -99,7 +195,9 @@ export function ComponentComposition({
   stateIndex: number;
   interactive?: boolean;
   selectedLayerId?: string | null;
+  selectedIds?: string[];
   rootSelected?: boolean;
+  enteredGroupId?: string | null;
   enteringLayerIds?: string[];
   onLayerEnterComplete?: (layerId: string) => void;
   onPointerDownRoot?: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -113,32 +211,220 @@ export function ComponentComposition({
   const root = resolveRootProps(states, stateIndex);
   const instance = useId();
   const allowMotion = useLayoutMotion();
-  const visibleLayers = layers.filter(l => l.visible);
+  const rootLayers = getRootLayers(layers).filter(l => l.visible);
 
   // Compute component root bounding box across visible layers when root is selected.
-  let minX = -74;
-  let maxX = 74;
-  let minY = -67;
-  let maxY = 67;
-  if (visibleLayers.length) {
-    minX = Infinity;
-    maxX = -Infinity;
-    minY = Infinity;
-    maxY = -Infinity;
-    for (const l of visibleLayers) {
-      const p = resolveLayerProps(states, stateIndex, l.id);
-      const halfW = (p.width * p.scale) / 2;
-      const halfH = (p.height * p.scale) / 2;
-      minX = Math.min(minX, p.x - halfW);
-      maxX = Math.max(maxX, p.x + halfW);
-      minY = Math.min(minY, p.y - halfH);
-      maxY = Math.max(maxY, p.y + halfH);
+  const rootVisibleIds = rootLayers.map(l => l.id);
+  const rootBounds = getCombinedBoundingBoxInParentSpace(layers, states, stateIndex, rootVisibleIds);
+  const rootBoxWidth = Math.max(40, rootBounds?.width ?? 148);
+  const rootBoxHeight = Math.max(40, rootBounds?.height ?? 134);
+  const rootCenterX = rootBounds?.centerX ?? 0;
+  const rootCenterY = rootBounds?.centerY ?? 0;
+
+  const topmostSelected = interactive ? getTopmostSelectedIds(layers, selectedIds) : [];
+  const multiBox =
+    interactive && selectedIds.length > 1 && topmostSelected.length > 0
+      ? getCombinedBoundingBoxInParentSpace(layers, states, stateIndex, topmostSelected, undefined, true)
+      : null;
+
+  const showHandlesForId = interactive && selectedIds.length === 1 ? selectedIds[0] : null;
+
+  const renderNode = (layer: LayerBase): React.ReactNode => {
+    if (!layer.visible) return null;
+    const props = resolveShapeLayerProps(states, stateIndex, layer);
+    const isSelected = interactive && selectedIds.includes(layer.id);
+    const showHandles = showHandlesForId === layer.id;
+    const isEntered = interactive && enteredGroupId === layer.id;
+    const layerOpacity = clamp(props.opacity ?? 1, 0, 1);
+
+    if (layer.kind === 'group') {
+      const children = getGroupChildren(layers, layer.id).filter(c => c.visible);
+      return (
+        <div
+          key={layer.id}
+          data-layer-id={layer.id}
+          data-layer-kind="group"
+          className={
+            'canvas-layer is-group' +
+            (isSelected ? ' is-selected' : '') +
+            (isEntered ? ' is-entered-group' : '')
+          }
+          style={{
+            width: `${props.width}px`,
+            height: `${props.height}px`,
+            marginLeft: `${-props.width / 2}px`,
+            marginTop: `${-props.height / 2}px`,
+            transform: transformStyle(props),
+            opacity: layerOpacity,
+          }}
+          onPointerDown={
+            interactive && onPointerDownLayer
+              ? e => onPointerDownLayer(layer.id, e)
+              : undefined
+          }
+        >
+          {children.map(renderNode)}
+
+          {showHandles && (
+            <span className="handles" aria-hidden="true">
+              {(['nw', 'ne', 'se', 'sw'] as HandleCorner[]).map(corner => (
+                <span
+                  key={corner}
+                  className={'handle handle-' + corner}
+                  onPointerDown={
+                    onPointerDownHandle
+                      ? e => onPointerDownHandle(layer.id, corner, e)
+                      : undefined
+                  }
+                />
+              ))}
+            </span>
+          )}
+        </div>
+      );
     }
-  }
-  const rootBoxWidth = Math.max(40, maxX - minX);
-  const rootBoxHeight = Math.max(40, maxY - minY);
-  const rootCenterX = (minX + maxX) / 2;
-  const rootCenterY = (minY + maxY) / 2;
+
+    const shapeType = resolveShapeType(layer);
+    const fillPaint = resolveLayerFillPaint(props);
+    const strokePaint = resolveLayerStrokePaint(props);
+    const fillCss = vectorPaintToCss(fillPaint);
+    const strokeCss = vectorPaintToCss(strokePaint);
+    const svgAppearance = layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
+
+    return (
+      <div
+        key={layer.id}
+        data-layer-id={layer.id}
+        data-layer-kind={layer.kind}
+        className={
+          'canvas-layer' +
+          (layer.kind === 'icon' ? ' is-icon' : ' is-shape') +
+          (isSelected ? ' is-selected' : '')
+        }
+        style={{
+          width: `${props.width}px`,
+          height: `${props.height}px`,
+          marginLeft: `${-props.width / 2}px`,
+          marginTop: `${-props.height / 2}px`,
+          transform: transformStyle(props),
+          opacity: layerOpacity,
+        }}
+        onPointerDown={
+          interactive && onPointerDownLayer
+            ? e => onPointerDownLayer(layer.id, e)
+            : undefined
+        }
+      >
+        {(layer.kind === 'shape' || layer.kind === 'path') ? (() => {
+          const shapeSurface = (layer.kind === 'shape' && isBoxShape(shapeType)) ? (
+            <div
+              className="shape-surface"
+              style={{
+                backgroundColor: fillPaint.kind === 'none' ? 'transparent' : fillCss,
+                borderRadius: `${resolveEffectiveCornerRadius(shapeType, props)}px`,
+                border:
+                  props.strokeWidth > 0 && strokePaint.kind !== 'none'
+                    ? `${props.strokeWidth}px solid ${strokeCss}`
+                    : 'none',
+              }}
+            />
+          ) : (() => {
+            const geom = buildLayerVectorGeometry(layer, props);
+            return (
+              <svg
+                className={
+                  'shape-surface shape-vector-surface' +
+                  (geom.isOpen || layer.kind === 'path' ? ' is-open-path' : '')
+                }
+                viewBox={geom.viewBox}
+                preserveAspectRatio={geom.preserveAspectRatio}
+                style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
+                aria-hidden="true"
+              >
+                <path
+                  d={geom.d}
+                  fill={geom.isOpen ? 'none' : fillCss}
+                  stroke={
+                    (geom.minimumStroke || props.strokeWidth > 0) && strokePaint.kind !== 'none'
+                      ? strokeCss
+                      : 'none'
+                  }
+                  strokeWidth={
+                    strokePaint.kind === 'none' ? 0 : Math.max(geom.minimumStroke, props.strokeWidth)
+                  }
+                  fillRule={geom.fillRule}
+                  strokeLinecap={props.strokeLinecap ?? 'round'}
+                  strokeLinejoin={props.strokeLinejoin ?? 'round'}
+                />
+                {geom.openD && <path d={geom.openD} fill="none" stroke={strokePaint.kind === 'none' ? 'none' : strokeCss}
+                  strokeWidth={props.strokeWidth} strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'} />}
+              </svg>
+            );
+          })();
+          if (!interactive || !allowMotion) {
+            return <div className="shape-insert-wrap">{shapeSurface}</div>;
+          }
+          const isEntering = Boolean(enteringLayerIds?.includes(layer.id));
+          return (
+            <m.div
+              className="shape-insert-wrap"
+              initial={isEntering ? { scale: 0.24, opacity: 0.35 } : false}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={isEntering ? shapeEnterSpring : { duration: 0 }}
+              onAnimationComplete={isEntering ? () => onLayerEnterComplete?.(layer.id) : undefined}
+            >
+              {shapeSurface}
+            </m.div>
+          );
+        })() : layer.graphic && svgAppearance ? (
+          <svg
+            className="icon-surface"
+            viewBox={layer.graphic.viewBox}
+            preserveAspectRatio={layer.graphic.preserveAspectRatio}
+            aria-hidden="true"
+          >
+            {layer.graphic.nodes?.length
+              ? renderGraphicNodes(
+                  layer.graphic.nodes,
+                  `${instance}-${layer.id}-`,
+                  { appearance: svgAppearance },
+                )
+              : layer.graphic.paths.map((d, i) => (
+                  <path
+                    key={i}
+                    d={d}
+                    fill={svgAppearance.fillCss}
+                    stroke={
+                      svgAppearance.svgStrokeWidth > 0 && svgAppearance.strokePaint.kind !== 'none'
+                        ? svgAppearance.strokeCss
+                        : 'none'
+                    }
+                    strokeWidth={svgAppearance.svgStrokeWidth}
+                    strokeLinejoin={svgAppearance.strokeLinejoin}
+                    strokeLinecap={svgAppearance.strokeLinecap}
+                  />
+                ))}
+          </svg>
+        ) : null}
+
+        {showHandles && (
+          <span className="handles" aria-hidden="true">
+            {(['nw', 'ne', 'se', 'sw'] as HandleCorner[]).map(corner => (
+              <span
+                key={corner}
+                className={'handle handle-' + corner}
+                onPointerDown={
+                  onPointerDownHandle
+                    ? e => onPointerDownHandle(layer.id, corner, e)
+                    : undefined
+                }
+              />
+            ))}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -148,7 +434,7 @@ export function ComponentComposition({
       }}
       onPointerDown={interactive ? onPointerDownRoot : undefined}
     >
-      {interactive && rootSelected && visibleLayers.length > 0 && (
+      {interactive && rootSelected && rootVisibleIds.length > 0 && (
         <div
           className="root-selection-box"
           aria-hidden="true"
@@ -163,144 +449,23 @@ export function ComponentComposition({
         />
       )}
 
-      {visibleLayers.map(layer => {
-        const props = resolveShapeLayerProps(states, stateIndex, layer);
-        const shapeType = resolveShapeType(layer);
-        const isSelected = interactive && selectedLayerId === layer.id;
-        const fillColor = colorWithOpacity(props.fill, props.fillOpacity);
-        const strokeColor = colorWithOpacity(props.stroke, props.strokeOpacity);
+      {rootLayers.map(renderNode)}
 
-        let svgStrokeWidth = 0;
-        if (layer.kind === 'icon' && layer.graphic && props.strokeWidth > 0) {
-          svgStrokeWidth = graphicStroke(layer.graphic.viewBox, props.width, props.height, props.strokeWidth);
-        }
+      {interactive && multiBox && (
+        <div
+          className="multi-selection-box"
+          aria-hidden="true"
+          style={{
+            width: `${multiBox.width + 6}px`,
+            height: `${multiBox.height + 6}px`,
+            marginLeft: `${-(multiBox.width + 6) / 2}px`,
+            marginTop: `${-(multiBox.height + 6) / 2}px`,
+            transform: `translate(${multiBox.centerX}px, ${-multiBox.centerY}px)`,
+          }}
+        />
+      )}
 
-        return (
-          <div
-            key={layer.id}
-            className={
-              'canvas-layer' +
-              (layer.kind === 'shape' ? ' is-shape' : ' is-icon') +
-              (isSelected ? ' is-selected' : '')
-            }
-            style={{
-              width: `${props.width}px`,
-              height: `${props.height}px`,
-              marginLeft: `${-props.width / 2}px`,
-              marginTop: `${-props.height / 2}px`,
-              transform: transformStyle(props),
-            }}
-            onPointerDown={
-              interactive && onPointerDownLayer
-                ? e => onPointerDownLayer(layer.id, e)
-                : undefined
-            }
-          >
-            {layer.kind === 'shape' ? (() => {
-              const shapeSurface = isBoxShape(shapeType) ? (
-                <div
-                  className="shape-surface"
-                  style={{
-                    backgroundColor: fillColor,
-                    borderRadius: `${resolveEffectiveCornerRadius(shapeType, props)}px`,
-                    border:
-                      props.strokeWidth > 0
-                        ? `${props.strokeWidth}px solid ${strokeColor}`
-                        : 'none',
-                  }}
-                />
-              ) : (() => {
-                const geom = buildShapeSvgPath(shapeType, props);
-                return (
-                  <svg
-                    className={
-                      'shape-surface shape-vector-surface' +
-                      (geom.isOpen ? ' is-open-path' : '')
-                    }
-                    viewBox={geom.viewBox}
-                    style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
-                    aria-hidden="true"
-                  >
-                    <path
-                      d={geom.d}
-                      fill={geom.isOpen ? 'none' : fillColor}
-                      stroke={geom.isOpen || props.strokeWidth > 0 ? strokeColor : 'none'}
-                      strokeWidth={geom.isOpen ? Math.max(1, props.strokeWidth) : props.strokeWidth}
-                      fillRule={geom.fillRule}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                );
-              })();
-              if (!interactive || !allowMotion) {
-                return <div className="shape-insert-wrap">{shapeSurface}</div>;
-              }
-              const isEntering = Boolean(enteringLayerIds?.includes(layer.id));
-              return (
-                <m.div
-                  className="shape-insert-wrap"
-                  initial={isEntering ? { scale: 0.24, opacity: 0.35 } : false}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={isEntering ? shapeEnterSpring : { duration: 0 }}
-                  onAnimationComplete={isEntering ? () => onLayerEnterComplete?.(layer.id) : undefined}
-                >
-                  {shapeSurface}
-                </m.div>
-              );
-            })() : layer.graphic ? (
-              <svg
-                className="icon-surface"
-                viewBox={layer.graphic.viewBox}
-                preserveAspectRatio={layer.graphic.preserveAspectRatio}
-                aria-hidden="true"
-              >
-                {layer.graphic.nodes?.length
-                  ? renderGraphicNodes(
-                      layer.graphic.nodes,
-                      `${instance}-${layer.id}-`,
-                      layer.graphic.preserveColors
-                        ? undefined
-                        : {
-                            fill: fillColor,
-                            stroke: props.strokeWidth > 0 ? strokeColor : 'none',
-                            strokeWidth: svgStrokeWidth,
-                          },
-                    )
-                  : layer.graphic.paths.map((d, i) => (
-                      <path
-                        key={i}
-                        d={d}
-                        fill={fillColor}
-                        stroke={props.strokeWidth > 0 ? strokeColor : 'none'}
-                        strokeWidth={svgStrokeWidth}
-                        strokeLinejoin="round"
-                        strokeLinecap="round"
-                      />
-                    ))}
-              </svg>
-            ) : null}
-
-            {isSelected && (
-              <span className="handles" aria-hidden="true">
-                {(['nw', 'ne', 'se', 'sw'] as HandleCorner[]).map(corner => (
-                  <span
-                    key={corner}
-                    className={'handle handle-' + corner}
-                    onPointerDown={
-                      onPointerDownHandle
-                        ? e => onPointerDownHandle(layer.id, corner, e)
-                        : undefined
-                    }
-                  />
-                ))}
-              </span>
-            )}
-          </div>
-        );
-      })}
-
-      {interactive && rootSelected && visibleLayers.length > 0 && (
+      {interactive && rootSelected && rootVisibleIds.length > 0 && (
         <div
           className="root-selection-tag-anchor"
           aria-hidden="true"
@@ -352,6 +517,21 @@ export function CanvasStage({
   previewStateIndex,
   preview,
   selection,
+  enteredGroupId,
+  viewport,
+  activeTool,
+  penDraftRef,
+  nextVectorId,
+  onCreateVectorPath,
+  pointEdit,
+  onStartPointEdit,
+  onSelectVectorAnchors,
+  onDeleteVectorAnchors,
+  onCommitVectorGeometry,
+  pendingShapeType,
+  spacePanning,
+  canvasOverlay,
+  artboardMeasureRef,
   selectedInPreview,
   motionEngine,
   activeTransition,
@@ -359,21 +539,36 @@ export function CanvasStage({
   enteringLayerIds,
   onLayerEnterComplete,
   onSelect,
+  onEnterGroup,
+  onChangeViewport,
+  onFitArtwork,
+  onZoomToSelection,
   onSelectState,
   onEditStatePrototype,
   onAddState,
   onDeleteState,
+  onBeginGesture,
+  onEndGesture,
   onMoveRoot,
   onTransformLayer,
+  onBatchMoveLayers,
+  onAltDuplicate,
+  onRecordDuplicationDisplacement,
+  onCreateDrawnShape,
 }: CanvasStageProps) {
   const artboardRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragSession | null>(null);
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
   const endDragRafRef = useRef<number | null>(null);
+  const gestureDidMutateRef = useRef(false);
   const [snapGuides, setSnapGuides] = useState<{ x: number | null; y: number | null }>({
     x: null,
     y: null,
   });
   const [dragging, setDragging] = useState(false);
+  const [marqueeBox, setMarqueeBox] = useState<BoundingBox2D | null>(null);
+  const [drawBox, setDrawBox] = useState<BoundingBox2D | null>(null);
 
   const cancelPendingEndDrag = () => {
     if (endDragRafRef.current !== null) {
@@ -387,9 +582,36 @@ export function CanvasStage({
       cancelPendingEndDrag();
       artboardRef.current?.classList.remove('is-dragging');
       setDragging(false);
+      setMarqueeBox(null);
+      setDrawBox(null);
     }
     return cancelPendingEndDrag;
   }, [preview]);
+
+  // Attach non-passive wheel listener so Ctrl/Cmd+Scroll zooms centered under cursor cleanly.
+  useEffect(() => {
+    const el = artboardRef.current;
+    if (!el || preview) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const factor = Math.exp(-e.deltaY * 0.0018);
+      onChangeViewport(prev =>
+        zoomViewportAtClientPoint(prev, prev.zoom * factor, e.clientX, e.clientY, rect),
+      );
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [preview, onChangeViewport]);
+
+  useEffect(() => {
+    if (!artboardMeasureRef) return;
+    artboardMeasureRef.current = () => artboardRef.current?.getBoundingClientRect() ?? null;
+    return () => {
+      artboardMeasureRef.current = null;
+    };
+  }, [artboardMeasureRef]);
 
   function beginDragSession() {
     cancelPendingEndDrag();
@@ -397,23 +619,103 @@ export function CanvasStage({
     setDragging(true);
   }
 
+  const layerMap = getLayerMap(layers);
   const activeState = states[stateIndex] ?? states[0];
   const liveState = states[previewStateIndex] ?? states[0];
   const rootProps = resolveRootProps(states, stateIndex);
-  const selectedLayerProps =
-    selection.type === 'layer'
-      ? resolveLayerProps(states, stateIndex, selection.id)
-      : null;
+  const penEnabled = !preview && activeTool === 'pen';
+  const pen = usePenDraft({
+    enabled: penEnabled,
+    parent: enteredGroupId ? getLayerWorldSrt(layers, states, stateIndex, enteredGroupId) : rootProps,
+    context: (enteredGroupId ?? '') + ':' + activeState.id,
+    zoom: viewport.zoom,
+    nextId: nextVectorId,
+    commit: onCreateVectorPath,
+  });
+  penDraftRef.current = penEnabled ? { finish: () => pen.finish(), cancel: pen.cancel } : null;
+  const editPath = !preview && pointEdit && activeTool === 'select' ? layerMap.get(pointEdit.layerId) : undefined;
+  const pathLayer = editPath?.kind === 'path' ? editPath : undefined;
+  const pathWorld = pathLayer ? getLayerWorldSrt(layers, states, stateIndex, pathLayer.id) : rootProps;
+  const pathProps = pathLayer && resolveLayerProps(states, stateIndex, pathLayer.id);
+  const fitX = pathLayer && pathProps ? pathProps.width / pathLayer.geometry.width : 1;
+  const fitY = pathLayer && pathProps ? pathProps.height / pathLayer.geometry.height : 1;
+  const editingPoints = Boolean(pathLayer && Math.abs(pathWorld.scale * fitX * fitY) > 1e-8);
+  const pointEditor = useVectorPointEditor({
+    layer: editingPoints ? pathLayer : undefined,
+    anchorIds: pointEdit?.anchorIds ?? [],
+    project: p => applySrtToPoint(pathWorld, { x: p.x * fitX, y: p.y * fitY }),
+    local: p => {
+      const local = screenDeltaToLocalDelta(p.x - pathWorld.x, -(p.y - pathWorld.y), pathWorld.rotation, pathWorld.scale);
+      return { x: local.dx / fitX, y: local.dy / fitY };
+    },
+    zoom: viewport.zoom,
+    context: activeState.id,
+    nextId: nextVectorId,
+    select: onSelectVectorAnchors,
+    remove: onDeleteVectorAnchors,
+    commit: (geometry, label) => { if (pathLayer) onCommitVectorGeometry(pathLayer.id, geometry, label); },
+  });
+  const displayLayers = editingPoints && pointEditor.geometry !== pathLayer?.geometry
+    ? layers.map(layer => layer.id === pathLayer?.id && layer.kind === 'path' && pointEditor.geometry
+      ? { ...layer, geometry: pointEditor.geometry } : layer)
+    : layers;
+  const selectedIds = getSelectedLayerIds(selection);
+  const primarySelectedId = selectedIds.length === 1 ? selectedIds[0] : null;
+  const selectedLayerProps = primarySelectedId
+    ? resolveLayerProps(states, stateIndex, primarySelectedId)
+    : null;
 
   const activeCoords = selectedLayerProps
     ? { x: selectedLayerProps.x, y: selectedLayerProps.y }
     : { x: rootProps.x, y: rootProps.y };
   const hasRootOffset = rootProps.x !== 0 || rootProps.y !== 0;
 
+  function buildMoveSnapshots(targetIds: string[]): MoveLayerSnapshot[] {
+    const rootSrt = {
+      x: rootProps.x,
+      y: rootProps.y,
+      rotation: rootProps.rotation,
+      scale: rootProps.scale || 1,
+    };
+    return targetIds.map(id => {
+      const layer = layerMap.get(id);
+      const lp = resolveLayerProps(states, stateIndex, id);
+      const parentRel = getParentRootRelativeSrt(layers, states, stateIndex, layer?.parentId);
+      const parentWorld = composeSrt(rootSrt, parentRel);
+      return {
+        id,
+        startX: lp.x,
+        startY: lp.y,
+        parentRotation: parentWorld.rotation,
+        parentScale: parentWorld.scale || 1,
+      };
+    });
+  }
+
+  function startPanSession(e: React.PointerEvent<HTMLElement>) {
+    e.stopPropagation();
+    artboardRef.current?.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      kind: 'pan-viewport',
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startPanX: viewport.panX,
+      startPanY: viewport.panY,
+    };
+    beginDragSession();
+  }
+
   function handlePointerDownRoot(e: React.PointerEvent<HTMLDivElement>) {
     if (preview) return;
+    if (activeTool === 'pan' || spacePanning || e.button === 1) {
+      startPanSession(e);
+      return;
+    }
+    if (penEnabled || editingPoints) return;
     e.stopPropagation();
     onSelect({ type: 'root' });
+    gestureDidMutateRef.current = false;
+    onBeginGesture('Move root');
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = {
       kind: 'move-root',
@@ -421,25 +723,87 @@ export function CanvasStage({
       startClientY: e.clientY,
       startX: rootProps.x,
       startY: rootProps.y,
+      zoom: viewport.zoom,
     };
     beginDragSession();
   }
 
-  function handlePointerDownLayer(layerId: string, e: React.PointerEvent<HTMLDivElement>) {
+  function handlePointerDownLayer(hitLayerId: string, e: React.PointerEvent<HTMLDivElement>) {
     if (preview) return;
+    if (activeTool === 'pan' || spacePanning || e.button === 1) {
+      startPanSession(e);
+      return;
+    }
+    if (penEnabled || editingPoints || (activeTool === 'shape' && pendingShapeType)) {
+      // Allow drawing shapes cleanly even when cursor starts over existing layer artwork.
+      return;
+    }
     e.stopPropagation();
-    onSelect({ type: 'layer', id: layerId });
-    const layerProps = resolveLayerProps(states, stateIndex, layerId);
+
+    const deepSelect = e.ctrlKey || e.metaKey;
+    let effectiveEntered = enteredGroupId;
+    if (e.detail >= 2 && !e.shiftKey && !deepSelect) {
+      const currentTarget = resolveCanvasHitTarget(layers, hitLayerId, enteredGroupId, false).targetId;
+      const targetLayer = layerMap.get(currentTarget);
+      if (targetLayer?.kind === 'group') {
+        effectiveEntered = targetLayer.id;
+        onEnterGroup(targetLayer.id);
+      }
+    }
+
+    const resolved = resolveCanvasHitTarget(layers, hitLayerId, effectiveEntered, deepSelect);
+    const targetId = resolved.targetId;
+    if (resolved.nextEnteredGroupId !== effectiveEntered) {
+      onEnterGroup(resolved.nextEnteredGroupId);
+    }
+    if (e.detail >= 2 && !e.shiftKey && !e.altKey && layerMap.get(targetId)?.kind === 'path') {
+      onStartPointEdit(targetId);
+      return;
+    }
+
+    if (e.shiftKey) {
+      const nextSelection = toggleLayerInSelection(selection, targetId);
+      onSelect(nextSelection);
+      if (!isLayerSelected(nextSelection, targetId)) return;
+      const nextTopmost = getTopmostSelectedIds(layers, getSelectedLayerIds(nextSelection));
+      gestureDidMutateRef.current = false;
+      onBeginGesture('Move layers');
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragRef.current = {
+        kind: 'move-layers',
+        targetIds: nextTopmost,
+        snapshots: buildMoveSnapshots(nextTopmost),
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        zoom: viewport.zoom,
+        pendingAltClone: e.altKey,
+        altCloned: false,
+        moved: false,
+      };
+      beginDragSession();
+      return;
+    }
+
+    const alreadySelected = isLayerSelected(selection, targetId);
+    const activeIds = alreadySelected ? selectedIds : [targetId];
+    if (!alreadySelected) {
+      onSelect(singleLayerSelection(targetId));
+    }
+    const topmost = getTopmostSelectedIds(layers, activeIds);
+    const moveIds = topmost.length > 0 ? topmost : [targetId];
+    gestureDidMutateRef.current = false;
+    onBeginGesture('Move selection');
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = {
-      kind: 'move-layer',
-      layerId,
+      kind: 'move-layers',
+      targetIds: moveIds,
+      snapshots: buildMoveSnapshots(moveIds),
       startClientX: e.clientX,
       startClientY: e.clientY,
-      startX: layerProps.x,
-      startY: layerProps.y,
-      rootRotation: rootProps.rotation,
-      rootScale: rootProps.scale || 1,
+      zoom: viewport.zoom,
+      pendingAltClone: e.altKey,
+      altCloned: false,
+      moved: false,
     };
     beginDragSession();
   }
@@ -450,39 +814,149 @@ export function CanvasStage({
     e: React.PointerEvent<HTMLSpanElement>,
   ) {
     if (preview) return;
+    if (activeTool === 'pan' || spacePanning || e.button === 1) {
+      startPanSession(e);
+      return;
+    }
+    if (penEnabled || editingPoints) return;
     e.stopPropagation();
-    onSelect({ type: 'layer', id: layerId });
+    const layer = layerMap.get(layerId);
+    onSelect(singleLayerSelection(layerId));
     const layerProps = resolveLayerProps(states, stateIndex, layerId);
+    const worldSrt = getLayerWorldSrt(layers, states, stateIndex, layerId);
+    const rootSrt = {
+      x: rootProps.x,
+      y: rootProps.y,
+      rotation: rootProps.rotation,
+      scale: rootProps.scale || 1,
+    };
+    const parentWorld = composeSrt(
+      rootSrt,
+      getParentRootRelativeSrt(layers, states, stateIndex, layer?.parentId),
+    );
+    gestureDidMutateRef.current = false;
+    onBeginGesture('Resize layer');
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = {
       kind: 'resize-layer',
       layerId,
+      isGroup: layer?.kind === 'group',
       corner,
       startClientX: e.clientX,
       startClientY: e.clientY,
       startWidth: layerProps.width,
       startHeight: layerProps.height,
+      startScale: layerProps.scale || 1,
       startX: layerProps.x,
       startY: layerProps.y,
-      totalRotation: rootProps.rotation + layerProps.rotation,
-      totalScale: (rootProps.scale || 1) * (layerProps.scale || 1),
+      parentRotation: parentWorld.rotation,
+      totalRotation: worldSrt.rotation,
+      totalScale: worldSrt.scale || 1,
+      zoom: viewport.zoom,
+    };
+    beginDragSession();
+  }
+
+  function handleArtboardPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (preview) return;
+    const artEl = artboardRef.current;
+    if (!artEl) return;
+    if (
+      e.target instanceof HTMLElement &&
+      e.target.closest('.canvas-hud, .editor-floating-toolbar-anchor, button, a, input')
+    ) {
+      return;
+    }
+
+    if (activeTool === 'pan' || spacePanning || e.button === 1) {
+      startPanSession(e);
+      return;
+    }
+
+    const rect = artEl.getBoundingClientRect();
+    const canvasPt = clientToCanvasCartesian(e.clientX, e.clientY, rect, viewport);
+    if (penEnabled) {
+      pen.down(e, canvasPt);
+      return;
+    }
+    if (editingPoints) {
+      pointEditor.down(e, canvasPt);
+      return;
+    }
+
+    if (activeTool === 'shape' && pendingShapeType) {
+      e.stopPropagation();
+      artEl.setPointerCapture(e.pointerId);
+      setDrawBox({
+        minX: canvasPt.x,
+        maxX: canvasPt.x,
+        minY: canvasPt.y,
+        maxY: canvasPt.y,
+        width: 0,
+        height: 0,
+        centerX: canvasPt.x,
+        centerY: canvasPt.y,
+      });
+      dragRef.current = {
+        kind: 'draw-shape',
+        shapeType: pendingShapeType,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startCanvas: canvasPt,
+        zoom: viewport.zoom,
+      };
+      beginDragSession();
+      return;
+    }
+
+    const hitIsBackground =
+      e.target === e.currentTarget ||
+      (e.target as HTMLElement).dataset.canvasBg === 'true';
+    if (!hitIsBackground) return;
+
+    artEl.setPointerCapture(e.pointerId);
+    setMarqueeBox(null);
+    dragRef.current = {
+      kind: 'marquee',
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startCanvas: canvasPt,
+      additive: e.shiftKey,
+      initialIds: e.shiftKey ? selectedIds : [],
     };
     beginDragSession();
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const session = dragRef.current;
+    if (!session && penEnabled && !spacePanning) {
+      pen.move(e, clientToCanvasCartesian(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), viewport));
+    }
+    if (!session && editingPoints && !spacePanning) {
+      pointEditor.move(e, clientToCanvasCartesian(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), viewport));
+    }
     if (!session || preview) return;
     const dxScreen = e.clientX - session.startClientX;
     const dyScreen = e.clientY - session.startClientY;
 
+    if (session.kind === 'pan-viewport') {
+      onChangeViewport(prev => ({
+        ...prev,
+        panX: Math.round(session.startPanX + dxScreen),
+        panY: Math.round(session.startPanY + dyScreen),
+      }));
+      return;
+    }
+
     if (session.kind === 'move-root') {
-      let rawX = session.startX + dxScreen;
-      let rawY = session.startY - dyScreen;
+      const z = Math.max(0.1, session.zoom);
+      let rawX = session.startX + dxScreen / z;
+      let rawY = session.startY - dyScreen / z;
       if (e.shiftKey) {
         if (Math.abs(dxScreen) >= Math.abs(dyScreen)) rawY = session.startY;
         else rawX = session.startX;
       }
+      gestureDidMutateRef.current = true;
       if (e.altKey) {
         setSnapGuides({ x: null, y: null });
         onMoveRoot({ x: Math.round(rawX), y: Math.round(rawY) });
@@ -495,54 +969,136 @@ export function CanvasStage({
       return;
     }
 
-    if (session.kind === 'move-layer') {
-      const rad = (session.rootRotation * Math.PI) / 180;
-      const cos = Math.cos(rad);
-      const sin = Math.sin(rad);
-      const localDx = (dxScreen * cos + dyScreen * sin) / session.rootScale;
-      const localDy = (-dxScreen * sin + dyScreen * cos) / session.rootScale;
+    if (session.kind === 'move-layers') {
+      const dist = Math.hypot(dxScreen, dyScreen);
+      if (dist >= 1) session.moved = true;
 
-      let rawX = session.startX + localDx;
-      let rawY = session.startY - localDy;
-
-      if (e.shiftKey) {
-        if (Math.abs(localDx) >= Math.abs(localDy)) rawY = session.startY;
-        else rawX = session.startX;
-      }
-
-      if (e.altKey) {
-        setSnapGuides({ x: null, y: null });
-        onTransformLayer(session.layerId, {
-          x: Math.round(rawX),
-          y: Math.round(rawY),
-        });
-      } else {
-        const siblingXs = [0];
-        const siblingYs = [0];
-        for (const l of layers) {
-          if (l.id !== session.layerId && l.visible) {
-            const sp = resolveLayerProps(states, stateIndex, l.id);
-            siblingXs.push(sp.x);
-            siblingYs.push(sp.y);
-          }
+      if (session.pendingAltClone && !session.altCloned && dist >= 2) {
+        const clonedIds = onAltDuplicate(session.targetIds);
+        session.altCloned = true;
+        if (clonedIds.length > 0) {
+          session.targetIds = clonedIds;
+          session.snapshots = session.snapshots.map((snap, idx) => ({
+            ...snap,
+            id: clonedIds[idx] ?? snap.id,
+          }));
         }
-        const sx = snapCoordinate(rawX, siblingXs);
-        const sy = snapCoordinate(rawY, siblingYs);
-        setSnapGuides({ x: sx.snappedTo, y: sy.snappedTo });
-        onTransformLayer(session.layerId, { x: sx.value, y: sy.value });
       }
+
+      if (session.snapshots.length === 0) return;
+
+      if (session.snapshots.length === 1) {
+        const snap = session.snapshots[0];
+        const { dx: localDx, dy: localDy } = screenDeltaToLocalDelta(
+          dxScreen,
+          dyScreen,
+          snap.parentRotation,
+          snap.parentScale,
+          session.zoom,
+        );
+        let rawX = snap.startX + localDx;
+        let rawY = snap.startY + localDy;
+        if (e.shiftKey) {
+          if (Math.abs(localDx) >= Math.abs(localDy)) rawY = snap.startY;
+          else rawX = snap.startX;
+        }
+        gestureDidMutateRef.current = true;
+        if (e.altKey) {
+          setSnapGuides({ x: null, y: null });
+          const nextX = Math.round(rawX);
+          const nextY = Math.round(rawY);
+          snap.lastDx = nextX - snap.startX;
+          snap.lastDy = nextY - snap.startY;
+          onTransformLayer(snap.id, { x: nextX, y: nextY });
+        } else {
+          const siblingXs = [0];
+          const siblingYs = [0];
+          const movedLayer = layerMap.get(snap.id);
+          for (const l of layers) {
+            if (l.id !== snap.id && l.visible && l.parentId === movedLayer?.parentId) {
+              const sp = resolveLayerProps(states, stateIndex, l.id);
+              siblingXs.push(sp.x);
+              siblingYs.push(sp.y);
+            }
+          }
+          const sx = snapCoordinate(rawX, siblingXs);
+          const sy = snapCoordinate(rawY, siblingYs);
+          setSnapGuides({ x: sx.snappedTo, y: sy.snappedTo });
+          snap.lastDx = sx.value - snap.startX;
+          snap.lastDy = sy.value - snap.startY;
+          onTransformLayer(snap.id, { x: sx.value, y: sy.value });
+        }
+        return;
+      }
+
+      gestureDidMutateRef.current = true;
+      setSnapGuides({ x: null, y: null });
+      const updates: Array<{ id: string; patch: Partial<LayerProps> }> = [];
+      for (const snap of session.snapshots) {
+        const { dx: localDx, dy: localDy } = screenDeltaToLocalDelta(
+          dxScreen,
+          dyScreen,
+          snap.parentRotation,
+          snap.parentScale,
+          session.zoom,
+        );
+        let dX = localDx;
+        let dY = localDy;
+        if (e.shiftKey) {
+          if (Math.abs(localDx) >= Math.abs(localDy)) dY = 0;
+          else dX = 0;
+        }
+        const roundedDx = Math.round(dX);
+        const roundedDy = Math.round(dY);
+        snap.lastDx = roundedDx;
+        snap.lastDy = roundedDy;
+        updates.push({
+          id: snap.id,
+          patch: { x: Math.round(snap.startX + roundedDx), y: Math.round(snap.startY + roundedDy) },
+        });
+      }
+      onBatchMoveLayers(updates);
       return;
     }
 
     if (session.kind === 'resize-layer') {
+      const z = Math.max(0.1, session.zoom);
       const rad = (session.totalRotation * Math.PI) / 180;
       const cos = Math.cos(rad);
       const sin = Math.sin(rad);
-      const ldx = (dxScreen * cos + dyScreen * sin) / session.totalScale;
-      const ldy = (-dxScreen * sin + dyScreen * cos) / session.totalScale;
+      const effScale = (Math.abs(session.totalScale) < 1e-6 ? 1 : session.totalScale) * z;
+      const ldx = (dxScreen * cos + dyScreen * sin) / effScale;
+      const ldy = (-dxScreen * sin + dyScreen * cos) / effScale;
 
       const signX = session.corner === 'ne' || session.corner === 'se' ? 1 : -1;
       const signY = session.corner === 'sw' || session.corner === 'se' ? 1 : -1;
+
+      gestureDidMutateRef.current = true;
+
+      if (session.isGroup) {
+        const rawSpan =
+          Math.abs(ldx) >= Math.abs(ldy)
+            ? session.startWidth + signX * ldx * (e.altKey ? 2 : 1)
+            : session.startHeight + signY * ldy * (e.altKey ? 2 : 1);
+        const ratio = Math.max(0.1, rawSpan / Math.max(16, Math.abs(ldx) >= Math.abs(ldy) ? session.startWidth : session.startHeight));
+        const nextScale = cleanNumber(clamp(session.startScale * ratio, 0.1, 8), 1000);
+        if (e.altKey) {
+          onTransformLayer(session.layerId, { scale: nextScale });
+        } else {
+          const factorDelta = (nextScale - session.startScale) / Math.max(0.05, session.startScale);
+          const localShiftX = (signX * session.startWidth * factorDelta * session.startScale) / 2;
+          const localShiftY = (signY * session.startHeight * factorDelta * session.startScale) / 2;
+          const localRot = ((session.totalRotation - session.parentRotation) * Math.PI) / 180;
+          const pCssDx = localShiftX * Math.cos(localRot) - localShiftY * Math.sin(localRot);
+          const pCssDy = localShiftX * Math.sin(localRot) + localShiftY * Math.cos(localRot);
+          onTransformLayer(session.layerId, {
+            scale: nextScale,
+            x: Math.round(session.startX + pCssDx),
+            y: Math.round(session.startY - pCssDy),
+          });
+        }
+        return;
+      }
 
       const multiplier = e.altKey ? 2 : 1;
       let nextW = Math.max(16, Math.round(session.startWidth + signX * ldx * multiplier));
@@ -562,10 +1118,9 @@ export function CanvasStage({
       } else {
         const dw = nextW - session.startWidth;
         const dh = nextH - session.startHeight;
-        // Shift center by half the size delta along the dragged corner direction.
         const localShiftX = (signX * dw) / 2;
         const localShiftY = (signY * dh) / 2;
-        const layerOnlyRot = session.totalRotation - rootProps.rotation;
+        const layerOnlyRot = session.totalRotation - session.parentRotation;
         const lRad = (layerOnlyRot * Math.PI) / 180;
         const pCssDx = localShiftX * Math.cos(lRad) - localShiftY * Math.sin(lRad);
         const pCssDy = localShiftX * Math.sin(lRad) + localShiftY * Math.cos(lRad);
@@ -576,54 +1131,217 @@ export function CanvasStage({
           y: Math.round(session.startY - pCssDy),
         });
       }
+      return;
+    }
+
+    if (session.kind === 'marquee') {
+      const artEl = artboardRef.current;
+      if (!artEl) return;
+      const dist = Math.hypot(dxScreen, dyScreen);
+      if (dist < 3) return;
+      const curr = clientToCanvasCartesian(e.clientX, e.clientY, artEl.getBoundingClientRect(), viewport);
+      const minX = Math.min(session.startCanvas.x, curr.x);
+      const maxX = Math.max(session.startCanvas.x, curr.x);
+      const minY = Math.min(session.startCanvas.y, curr.y);
+      const maxY = Math.max(session.startCanvas.y, curr.y);
+      const box: BoundingBox2D = {
+        minX,
+        maxX,
+        minY,
+        maxY,
+        width: maxX - minX,
+        height: maxY - minY,
+        centerX: (minX + maxX) / 2,
+        centerY: (minY + maxY) / 2,
+      };
+      setMarqueeBox(box);
+      const hits = findLayersIntersectingMarquee(layers, states, stateIndex, box, enteredGroupId);
+      const nextIds = session.additive
+        ? Array.from(new Set([...session.initialIds, ...hits]))
+        : hits;
+      onSelect(
+        nextIds.length > 0
+          ? { type: 'layers', ids: nextIds, anchorId: nextIds[0] }
+          : { type: 'none' },
+      );
+      return;
+    }
+
+    if (session.kind === 'draw-shape') {
+      const artEl = artboardRef.current;
+      if (!artEl) return;
+      const curr = clientToCanvasCartesian(e.clientX, e.clientY, artEl.getBoundingClientRect(), viewport);
+      const minX = Math.min(session.startCanvas.x, curr.x);
+      const maxX = Math.max(session.startCanvas.x, curr.x);
+      const minY = Math.min(session.startCanvas.y, curr.y);
+      const maxY = Math.max(session.startCanvas.y, curr.y);
+      setDrawBox({
+        minX,
+        maxX,
+        minY,
+        maxY,
+        width: maxX - minX,
+        height: maxY - minY,
+        centerX: (minX + maxX) / 2,
+        centerY: (minY + maxY) / 2,
+      });
     }
   }
 
-  function endDrag() {
-    if (!dragRef.current) return;
+  function endDrag(e?: React.PointerEvent<HTMLDivElement>) {
+    if (e && penEnabled) pen.end(e);
+    if (e && editingPoints) pointEditor.end(e);
+    const session = dragRef.current;
+    if (!session) return;
     dragRef.current = null;
     setSnapGuides({ x: null, y: null });
+
+    if (session.kind === 'move-layers') {
+      if (session.altCloned && session.snapshots[0]) {
+        onRecordDuplicationDisplacement(
+          session.snapshots[0].lastDx ?? 0,
+          session.snapshots[0].lastDy ?? 0,
+        );
+      }
+      onEndGesture(gestureDidMutateRef.current);
+      gestureDidMutateRef.current = false;
+    } else if (session.kind === 'move-root' || session.kind === 'resize-layer') {
+      onEndGesture(gestureDidMutateRef.current);
+      gestureDidMutateRef.current = false;
+    } else if (session.kind === 'marquee') {
+      const dist = e
+        ? Math.hypot(e.clientX - session.startClientX, e.clientY - session.startClientY)
+        : 0;
+      if (dist < 3 && !session.additive) {
+        onEnterGroup(null);
+        onSelect({ type: 'none' });
+      }
+      setMarqueeBox(null);
+    } else if (session.kind === 'draw-shape') {
+      const artEl = artboardRef.current;
+      const rootSrt = {
+        x: rootProps.x,
+        y: rootProps.y,
+        rotation: rootProps.rotation,
+        scale: rootProps.scale || 1,
+      };
+      if (artEl && e) {
+        const endCanvas = clientToCanvasCartesian(
+          e.clientX,
+          e.clientY,
+          artEl.getBoundingClientRect(),
+          viewport,
+        );
+        const w = Math.abs(endCanvas.x - session.startCanvas.x);
+        const h = Math.abs(endCanvas.y - session.startCanvas.y);
+        const centerCanvas =
+          w >= 6 || h >= 6
+            ? {
+                x: (session.startCanvas.x + endCanvas.x) / 2,
+                y: (session.startCanvas.y + endCanvas.y) / 2,
+              }
+            : endCanvas;
+        const rel = relativeSrt(rootSrt, { ...centerCanvas, rotation: 0, scale: 1 }).srt;
+        onCreateDrawnShape(session.shapeType, {
+          x: Math.round(rel.x),
+          y: Math.round(rel.y),
+          ...(w >= 6 || h >= 6
+            ? {
+                width: Math.max(16, Math.round(w / Math.max(0.1, rootSrt.scale))),
+                height: Math.max(16, Math.round(h / Math.max(0.1, rootSrt.scale))),
+              }
+            : {}),
+        });
+      }
+      setDrawBox(null);
+    }
+
     cancelPendingEndDrag();
-    // Wait until after the final pointermove frame paints before re-enabling CSS transitions.
     endDragRafRef.current = requestAnimationFrame(() => {
-      endDragRafRef.current = requestAnimationFrame(() => {
-        endDragRafRef.current = null;
-        artboardRef.current?.classList.remove('is-dragging');
-        setDragging(false);
-      });
+      endDragRafRef.current = null;
+      artboardRef.current?.classList.remove('is-dragging');
+      setDragging(false);
     });
   }
 
+  const canvasCursor = preview ? undefined
+    : dragRef.current?.kind === 'pan-viewport' ? 'panning'
+    : spacePanning ? 'pan'
+    : penEnabled && pen.closing ? 'pen-close'
+    : pointEditor.cursor ? pointEditor.cursor
+    : activeTool;
+  const zoomPct = Math.round(viewport.zoom * 100);
+
   return (
-    <div className="workspace" style={{
-      '--composition-root-transition': componentTransitions.root,
-      '--composition-layer-transition': componentTransitions.layer,
-      '--composition-shape-transition': componentTransitions.shape,
-      '--composition-path-transition': componentTransitions.path,
-    } as React.CSSProperties}>
-      <div
-        ref={artboardRef}
-        className={'artboard' + (dragging && !preview ? ' is-dragging' : '')}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onPointerDown={e => {
-          if (preview) return;
-          if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.canvasBg === 'true') {
-            onSelect({ type: 'root' });
+    <div
+      className="workspace"
+      style={{
+        '--composition-root-transition': componentTransitions.root,
+        '--composition-layer-transition': componentTransitions.layer,
+        '--composition-shape-transition': componentTransitions.shape,
+        '--composition-path-transition': componentTransitions.path,
+      } as React.CSSProperties}
+    >
+      <div className="canvas-stage-shell">
+        <div
+          ref={artboardRef}
+          className={'artboard' + (dragging && !preview ? ' is-dragging' : '')}
+          data-canvas-cursor={canvasCursor}
+          style={
+            !preview
+              ? {
+                  backgroundPosition: `calc(50% + ${viewport.panX}px) calc(50% + ${viewport.panY}px)`,
+                  backgroundSize: `${Math.max(8, 16 * viewport.zoom)}px ${Math.max(8, 16 * viewport.zoom)}px`,
+                }
+              : undefined
           }
-        }}
-      >
-        {/* Cartesian coordinate axes centered at (0, 0) */}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onPointerDown={handleArtboardPointerDown}
+          onPointerLeave={() => {
+            pen.leave();
+            pointEditor.leave();
+          }}
+        >
+        {/* Cartesian coordinate axes centered at (0, 0) in viewport space */}
         <div className="cartesian-overlay" data-canvas-bg="true" aria-hidden="true">
-          <span className="axis-line axis-x" />
-          <span className="axis-line axis-y" />
-          <span className="origin-dot" />
+          <span
+            className="axis-line axis-x"
+            style={!preview ? { top: `calc(50% + ${viewport.panY}px)` } : undefined}
+          />
+          <span
+            className="axis-line axis-y"
+            style={!preview ? { left: `calc(50% + ${viewport.panX}px)` } : undefined}
+          />
+          <span
+            className="origin-dot"
+            style={
+              !preview
+                ? {
+                    left: `calc(50% + ${viewport.panX}px)`,
+                    top: `calc(50% + ${viewport.panY}px)`,
+                  }
+                : undefined
+            }
+          />
           <span className="axis-tag axis-tag-pos-y">+Y</span>
           <span className="axis-tag axis-tag-neg-y">-Y</span>
           <span className="axis-tag axis-tag-neg-x">-X</span>
           <span className="axis-tag axis-tag-pos-x">+X</span>
-          <span className="origin-label">(0, 0)</span>
+          <span
+            className="origin-label"
+            style={
+              !preview
+                ? {
+                    left: `calc(50% + ${viewport.panX + 7}px)`,
+                    top: `calc(50% + ${viewport.panY + 5}px)`,
+                  }
+                : undefined
+            }
+          >
+            (0, 0)
+          </span>
         </div>
 
         {/* Snap guide highlights */}
@@ -631,35 +1349,104 @@ export function CanvasStage({
           <span
             className="snap-guide snap-guide-x"
             aria-hidden="true"
-            style={{ transform: `translateX(${rootProps.x + snapGuides.x * (rootProps.scale || 1)}px)` }}
+            style={{
+              left: `calc(50% + ${viewport.panX + (rootProps.x + snapGuides.x * (rootProps.scale || 1)) * viewport.zoom}px)`,
+            }}
           />
         )}
         {!preview && snapGuides.y !== null && (
           <span
             className="snap-guide snap-guide-y"
             aria-hidden="true"
-            style={{ transform: `translateY(${-rootProps.y - snapGuides.y * (rootProps.scale || 1)}px)` }}
+            style={{
+              top: `calc(50% + ${viewport.panY + (-rootProps.y - snapGuides.y * (rootProps.scale || 1)) * viewport.zoom}px)`,
+            }}
           />
         )}
 
-        <div className="canvas-hud">
+        <div className="canvas-hud" onPointerDown={e => e.stopPropagation()}>
           <span className="canvas-label">
-            {preview ? `Live preview · ${liveState.name}` : activeState.name}
+            {preview
+              ? `Live preview · ${liveState.name}`
+              : enteredGroupId && layerMap.get(enteredGroupId)
+                ? `${activeState.name} · Editing ${layerMap.get(enteredGroupId)!.name}`
+                : activeState.name}
           </span>
           {!preview && (
-            <span className="coord-pill" aria-live="polite">
-              {selectedLayerProps && hasRootOffset
-                ? `X: ${activeCoords.x} · Y: ${activeCoords.y} (Root ${rootProps.x}, ${rootProps.y})`
-                : `X: ${activeCoords.x} · Y: ${activeCoords.y}`}
-            </span>
+            <div className="canvas-hud-right">
+              <span className="coord-pill" aria-live="polite">
+                {selectedIds.length > 1
+                  ? `${selectedIds.length} selected`
+                  : selectedLayerProps && hasRootOffset
+                    ? `X: ${activeCoords.x} · Y: ${activeCoords.y} (Root ${rootProps.x}, ${rootProps.y})`
+                    : selection.type === 'none'
+                      ? 'X: — · Y: —'
+                      : `X: ${activeCoords.x} · Y: ${activeCoords.y}`}
+              </span>
+              <div className="zoom-hud-group" role="group" aria-label="Canvas zoom controls">
+                <button
+                  type="button"
+                  className="zoom-hud-btn"
+                  aria-label="Zoom out"
+                  title="Zoom out (Ctrl+-)"
+                  onClick={() =>
+                    onChangeViewport(prev => zoomViewportAtCenter(prev, prev.zoom / 1.25))
+                  }
+                >
+                  <Icon name="remove" size="compact" />
+                </button>
+                <button
+                  type="button"
+                  className="zoom-hud-pct"
+                  aria-label={`Zoom level ${zoomPct}%`}
+                  title="Reset zoom & pan to 100% (Ctrl+0)"
+                  onClick={() => onChangeViewport(INITIAL_VIEWPORT)}
+                >
+                  {zoomPct}%
+                </button>
+                <button
+                  type="button"
+                  className="zoom-hud-btn"
+                  aria-label="Zoom in"
+                  title="Zoom in (Ctrl+=)"
+                  onClick={() =>
+                    onChangeViewport(prev => zoomViewportAtCenter(prev, prev.zoom * 1.25))
+                  }
+                >
+                  <Icon name="add" size="compact" />
+                </button>
+                <button
+                  type="button"
+                  className="zoom-hud-action"
+                  aria-label="Fit artwork"
+                  title="Fit artwork (Shift+1)"
+                  onClick={onFitArtwork}
+                >
+                  <Icon name="fitScreen" size={13} />
+                </button>
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    className="zoom-hud-action"
+                    aria-label="Zoom to selection"
+                    title="Zoom to selection (Shift+2)"
+                    onClick={onZoomToSelection}
+                  >
+                    <Icon name="fitSelection" size="compact" />
+                  </button>
+                )}
+              </div>
+            </div>
           )}
         </div>
 
-        {!preview && layers.length === 0 && (
+        {!preview && layers.length === 0 && !drawBox && !pen.worldDraft && (
           <div className="empty-board-hint" data-canvas-bg="true">
             <p data-canvas-bg="true">Empty drawing board</p>
             <span data-canvas-bg="true">
-              Add a Shape, Material Icon, or SVG to begin designing states and interactions.
+              {penEnabled ? 'Click for corners or drag for curves. Enter finishes and Escape cancels.' : activeTool === 'shape' && pendingShapeType
+                ? 'Click or drag anywhere on the canvas to draw your shape.'
+                : 'Use the toolbar below to add a Shape, Material Icon, or SVG.'}
             </span>
           </div>
         )}
@@ -682,20 +1469,60 @@ export function CanvasStage({
             />
           </button>
         ) : (
-          <ComponentComposition
-            layers={layers}
-            states={states}
-            stateIndex={stateIndex}
-            interactive
-            selectedLayerId={selection.type === 'layer' ? selection.id : null}
-            rootSelected={selection.type === 'root'}
-            enteringLayerIds={enteringLayerIds}
-            onLayerEnterComplete={onLayerEnterComplete}
-            onPointerDownRoot={handlePointerDownRoot}
-            onPointerDownLayer={handlePointerDownLayer}
-            onPointerDownHandle={handlePointerDownHandle}
-          />
+          <div
+            className="canvas-viewport"
+            data-canvas-bg="true"
+            style={{
+              transform: `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})`,
+            }}
+          >
+            <ComponentComposition
+              layers={displayLayers}
+              states={states}
+              stateIndex={stateIndex}
+              interactive
+              selectedIds={editingPoints ? [] : selectedIds}
+              rootSelected={selection.type === 'root'}
+              enteredGroupId={enteredGroupId}
+              enteringLayerIds={enteringLayerIds}
+              onLayerEnterComplete={onLayerEnterComplete}
+              onPointerDownRoot={handlePointerDownRoot}
+              onPointerDownLayer={handlePointerDownLayer}
+              onPointerDownHandle={handlePointerDownHandle}
+            />
+            {pen.worldDraft && <VectorOverlay paths={[pen.worldDraft]} zoom={viewport.zoom} tail={pen.tail} closing={pen.closing} draft />}
+            {editingPoints && <VectorOverlay paths={pointEditor.paths} zoom={viewport.zoom}
+              selectedIds={pointEdit?.anchorIds} insertion={pointEditor.insertion} />}
+
+            {marqueeBox && (
+              <div
+                className="marquee-selection-box"
+                aria-hidden="true"
+                style={{
+                  width: `${marqueeBox.width}px`,
+                  height: `${marqueeBox.height}px`,
+                  marginLeft: `${marqueeBox.minX}px`,
+                  marginTop: `${-marqueeBox.maxY}px`,
+                }}
+              />
+            )}
+
+            {drawBox && (
+              <div
+                className="shape-draw-box"
+                aria-hidden="true"
+                style={{
+                  width: `${Math.max(2, drawBox.width)}px`,
+                  height: `${Math.max(2, drawBox.height)}px`,
+                  marginLeft: `${drawBox.minX}px`,
+                  marginTop: `${-drawBox.maxY}px`,
+                }}
+              />
+            )}
+          </div>
         )}
+        </div>
+        {!preview && canvasOverlay}
       </div>
 
       <div className="state-strip" role="group" aria-label="Component states">
@@ -746,7 +1573,7 @@ export function CanvasStage({
                   title={`Delete ${item.name}`}
                   onClick={() => onDeleteState(item.id)}
                 >
-                  <EditorGlyph name="close" size={11} />
+                  <Icon name="close" size={11} />
                 </button>
               )}
             </div>
@@ -761,7 +1588,7 @@ export function CanvasStage({
           onClick={onAddState}
         >
           <span className="state-add-mini" aria-hidden="true">
-            <EditorGlyph name="add" size={18} />
+            <Icon name="add" size={18} />
           </span>
           <span>Add state</span>
         </button>

@@ -13,8 +13,8 @@ import {
 } from '../personalization/customTheme';
 import type { CustomThemeDefinition } from '../personalization/schema';
 import type { PersonalizationController } from '../theme';
-import { EditorGlyph, type EditorGlyphName } from '../playground/EditorIcons';
-import { Icon } from '../ui';
+import { Icon } from './Icon';
+import type { IconName } from './iconRegistry';
 import { ColorSpectrumPicker } from './ColorSpectrumPicker';
 import { AnimatedSegmentedControl } from './AnimatedSegmentedControl';
 
@@ -25,7 +25,7 @@ const APPEARANCE_OPTIONS: ReadonlyArray<{
   id: 'light' | 'dark' | 'system';
   label: string;
   ariaLabel: string;
-  glyph: EditorGlyphName;
+  glyph: IconName;
 }> = [
   { id: 'light', label: 'Light', ariaLabel: 'Light theme', glyph: 'lightMode' },
   { id: 'dark', label: 'Dark', ariaLabel: 'Dark theme', glyph: 'darkMode' },
@@ -52,7 +52,7 @@ function PaletteSwatch({
       </svg>
       {active && (
         <span className="palette-swatch-check">
-          <EditorGlyph name="check" size={11} />
+          <Icon name="check" size={11} />
         </span>
       )}
     </span>
@@ -387,9 +387,10 @@ export function PersonalizeLauncher({
                       type="button"
                       className="icon-button personalize-close"
                       aria-label="Close personalization panel"
+                      title="Close personalization panel"
                       onClick={() => closePanel(true)}
                     >
-                      <EditorGlyph name="close" size={16} />
+                      <Icon name="close" size={16} />
                     </button>
                   </header>
 
@@ -408,7 +409,7 @@ export function PersonalizeLauncher({
                           ariaLabel: opt.ariaLabel,
                           label: (
                             <>
-                              <EditorGlyph name={opt.glyph} size={16} />
+                              <Icon name={opt.glyph} size={16} />
                               <span>{opt.label}</span>
                             </>
                           ),
@@ -472,7 +473,7 @@ export function PersonalizeLauncher({
                           aria-label="Create custom theme"
                           onClick={startCreateCustom}
                         >
-                          <EditorGlyph name="add" size={15} />
+                          <Icon name="add" size={15} />
                           <span>New</span>
                         </button>
                       </div>
@@ -515,7 +516,7 @@ export function PersonalizeLauncher({
                                     title={`Edit ${theme.name}`}
                                     onClick={() => startEditCustom(theme)}
                                   >
-                                    <EditorGlyph name="edit" size={15} />
+                                    <Icon name="edit" size={15} />
                                   </button>
                                   <button
                                     type="button"
@@ -524,7 +525,7 @@ export function PersonalizeLauncher({
                                     title={`Delete ${theme.name}`}
                                     onClick={() => deleteCustomTheme(theme.id)}
                                   >
-                                    <EditorGlyph name="delete" size={15} />
+                                    <Icon name="delete" size={15} />
                                   </button>
                                 </div>
                               </li>
@@ -542,7 +543,7 @@ export function PersonalizeLauncher({
                       disabled={isAtDefaultReset}
                       onClick={resetPersonalization}
                     >
-                      <EditorGlyph name="reset" size={16} />
+                      <Icon name="reset" size={16} />
                       <span>Reset Personalization</span>
                     </button>
                   </div>
@@ -561,9 +562,10 @@ export function PersonalizeLauncher({
                       type="button"
                       className="icon-button personalize-back"
                       aria-label="Back to themes"
+                      title="Back to themes"
                       onClick={handleCancelCustom}
                     >
-                      <EditorGlyph name="arrowBack" size={16} />
+                      <Icon name="arrowBack" size={16} />
                     </button>
                     <div className="personalize-head-title">
                       <h2>{editingId ? 'Edit Custom Theme' : 'Create Custom Theme'}</h2>
@@ -573,9 +575,10 @@ export function PersonalizeLauncher({
                       type="button"
                       className="icon-button personalize-close"
                       aria-label="Close personalization panel"
+                      title="Close personalization panel"
                       onClick={() => closePanel(true)}
                     >
-                      <EditorGlyph name="close" size={16} />
+                      <Icon name="close" size={16} />
                     </button>
                   </header>
 

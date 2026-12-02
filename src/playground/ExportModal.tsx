@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { AnimationEngineSelector } from '../components/AnimationEngineSelector';
 import { TechStackLogo } from '../components/TechStackLogo';
-import { EditorGlyph } from './EditorIcons';
+import { Icon } from '../components/Icon';
+import { isLayerEffectivelyVisible } from './hierarchy';
 import { generateComponentCode, generateSvgLayerModule } from './codegen';
 import type { ComponentProject, MotionEngine } from './types';
 import { createStarterZip, triggerBlobDownload } from './starterZip';
@@ -39,10 +40,12 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
   );
 
   const svgLayers = useMemo(() => project.layers.filter(layer =>
-    layer.visible && layer.kind === 'icon' && layer.graphic), [project.layers]);
+    isLayerEffectivelyVisible(project.layers, layer.id) && layer.kind === 'icon' && layer.graphic), [project.layers]);
   const showSvg = tab === 'svgr' && svgLayers.length > 0;
-  const activeCode = useMemo(() => showSvg ? generateSvgLayerModule(svgLayers, format) : exported.code,
-    [showSvg, svgLayers, format, exported.code]);
+  const activeCode = useMemo(
+    () => (showSvg ? generateSvgLayerModule(svgLayers, format, project.states) : exported.code),
+    [showSvg, svgLayers, format, project.states, exported.code],
+  );
   const [actionError, setActionError] = useState('');
   const copyTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -109,9 +112,10 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
             type="button"
             className="icon-button"
             aria-label="Close export modal"
+            title="Close export modal"
             onClick={onClose}
           >
-            <EditorGlyph name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
 
@@ -177,21 +181,21 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
             onExport?.(format);
             launchPreview(exported, setActionError);
           }}>
-            <EditorGlyph name="openInNew" size={15} />
+            <Icon name="openInNew" size={15} />
             <span>Preview in New Tab</span>
           </button>
           <button type="button" className="workbar-tool-btn" onClick={handleDownloadStarterZip}>
-            <EditorGlyph name="download" size={15} />
+            <Icon name="download" size={15} />
             <span>Download ZIP</span>
           </button>
 
           <div className="svg-foot-actions">
             <button type="button" className="workbar-tool-btn" onClick={handleDownloadFile}>
-              <EditorGlyph name="download" size={15} />
+              <Icon name="download" size={15} />
               <span>Download .{format}</span>
             </button>
             <button type="button" className="export-primary-btn" onClick={handleCopy}>
-              <EditorGlyph name={copied ? 'check' : 'copy'} size={15} />
+              <Icon name={copied ? 'check' : 'copy'} size={15} />
               <span>{copied ? 'Copied!' : 'Copy ' + format.toUpperCase()}</span>
             </button>
           </div>

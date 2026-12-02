@@ -1,13 +1,50 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
 import { CanvasStage } from './playground/CanvasStage';
+import {
+  isEditableEventTarget,
+  isOpenDropdownInDom,
+  matchEditorCommand,
+  type EditorToolId,
+} from './playground/commands';
 import { createIconDefaults, createInitialProject } from './playground/defaults';
-import { EditorGlyph } from './playground/EditorIcons';
+import {
+  buildClipboardPayload,
+  DEFAULT_DUPLICATION_DISPLACEMENT,
+  duplicateSelectionInProject,
+  pasteClipboardIntoProject,
+  readCacClipboard,
+  saveInternalClipboard,
+  type DuplicationDisplacement,
+} from './playground/duplication';
+import { Icon } from './components/Icon';
+import { EditorToolbar } from './playground/EditorToolbar';
 import { ExportModal } from './playground/ExportModal';
+import {
+  expandIdsWithDescendants,
+  getLayerMap,
+  getRootLayers,
+  getTopmostSelectedIds,
+  groupLayers,
+  normalizeHierarchy,
+  reorderSiblingLayers,
+  reparentLayer,
+  ungroupLayers,
+} from './playground/hierarchy';
+import {
+  cloneHistoryProject,
+  createEmptyHistory,
+  pushHistoryEntry,
+  redoHistoryStep,
+  undoHistoryStep,
+  type HistorySnapshot,
+  type HistoryStack,
+} from './playground/history';
 import { IconsModal } from './playground/IconsModal';
 import { LayerPanel } from './playground/LayerPanel';
 import { PropertiesPanel, type InspectorTab } from './playground/PropertiesPanel';
 import { SavedComponentsModal } from './playground/SavedComponentsModal';
+import { pruneSelection, selectAllEditableLayers } from './playground/selection';
 import { ShapeModal } from './playground/ShapeModal';
 import { getShapeDefinition, resolveShapeType } from './playground/shapes';
 import {
@@ -21,9 +58,23 @@ import {
   type SaveStatus,
   type SavedComponentEntry,
 } from './playground/storage';
+import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './playground/svgPaint';
 import { SvgImportModal } from './playground/SvgImportModal';
+import { getWorldBoundingBox } from './playground/transforms';
 import { useStateInteractionMachine } from './playground/useStateMachine';
+import type { PenDraftActions } from './playground/usePenDraft';
+import type { PointEditSelection } from './playground/useVectorPointEditor';
+import { frameSubpath, isValidSubpath } from './playground/vectorPath';
 import {
+  computeFitViewport,
+  INITIAL_VIEWPORT,
+  zoomViewportAtCenter,
+  type ViewportState,
+} from './playground/viewport';
+import {
+  getBaseState,
+  getSelectedLayerIds,
+  singleLayerSelection,
   validateStateName,
   type ComponentProject,
   type LayerBase,
@@ -31,15 +82,26 @@ import {
   type MotionEngine,
   type RootProps,
   type Selection,
-  type StateNameValidation,
   type ShapeType,
   type StateInteraction,
+  type StateNameValidation,
+  type SvgEditMode,
   type SvgGraphic,
+  type SvgPaintOverride,
+  type VectorPaint,
+  type VectorGeometry,
+  type VectorSubpath,
 } from './playground/types';
 
 function formatSymbolLabel(name: string): string {
   const spaced = name.replace(/_/g, ' ');
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function sameIdSet(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const setB = new Set(b);
+  return a.every(id => setB.has(id));
 }
 
 export type PlaygroundHandoff = {
@@ -83,11 +145,19 @@ export default function Playground({
   const [savedEntries, setSavedEntries] = useState<SavedComponentEntry[]>(initialWorkspace.saved);
   const [project, setProject] = useState<ComponentProject>(initialWorkspace.project);
   const [stateIndex, setStateIndex] = useState(initialWorkspace.stateIndex);
-  const [selection, setSelection] = useState<Selection>(() =>
-    initialWorkspace.project.layers[0]
-      ? { type: 'layer', id: initialWorkspace.project.layers[0].id }
-      : { type: 'root' },
-  );
+  const [selection, setSelection] = useState<Selection>(() => {
+    const firstRoot = getRootLayers(initialWorkspace.project.layers)[0];
+    return firstRoot ? singleLayerSelection(firstRoot.id) : { type: 'root' };
+  });
+  const [enteredGroupId, setEnteredGroupId] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryStack>(() => createEmptyHistory());
+  const [activeTool, setActiveTool] = useState<EditorToolId>('select');
+  const penDraftRef = useRef<PenDraftActions | null>(null);
+  const [pointEdit, setPointEdit] = useState<PointEditSelection | null>(null);
+  const [pendingShapeType, setPendingShapeType] = useState<ShapeType | null>(null);
+  const [spacePanning, setSpacePanning] = useState(false);
+  const [viewport, setViewport] = useState<ViewportState>(INITIAL_VIEWPORT);
+
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('design');
   const [preview, setPreview] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -111,10 +181,53 @@ export default function Playground({
     stateIndex: number;
   } | null>(null);
 
-  function nextId(prefix: string): string {
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const stateIndexRef = useRef(stateIndex);
+  stateIndexRef.current = stateIndex;
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const gestureSnapshotRef = useRef<HistorySnapshot | null>(null);
+  const duplicationMemoryRef = useRef<{
+    lastDuplicatedIds: string[];
+    displacement: DuplicationDisplacement;
+  } | null>(null);
+  const artboardMeasureRef = useRef<(() => DOMRect | null) | null>(null);
+
+  const nextId = useCallback((prefix: string): string => {
     idCounter.current += 1;
     return `${prefix}-${Date.now().toString(36)}-${idCounter.current}`;
-  }
+  }, []);
+
+  const commitProjectChange = useCallback(
+    (
+      label: string,
+      updater: (prev: ComponentProject, prevSel: Selection) => {
+        project: ComponentProject;
+        selection?: Selection;
+      } | null,
+    ) => {
+      const currProj = projectRef.current;
+      const currSel = selectionRef.current;
+      const res = updater(currProj, currSel);
+      if (!res) return false;
+      const nextHistory = pushHistoryEntry(historyRef.current, currProj, currSel, label);
+      historyRef.current = nextHistory;
+      projectRef.current = res.project;
+      if (res.selection !== undefined) {
+        selectionRef.current = res.selection;
+      }
+      setHistory(nextHistory);
+      setProject(res.project);
+      if (res.selection !== undefined) {
+        setSelection(res.selection);
+      }
+      return true;
+    },
+    [],
+  );
 
   function flushPendingSave() {
     const snap = pendingSaveRef.current;
@@ -180,8 +293,10 @@ export default function Playground({
   }, [activeId, project, stateIndex]);
 
   const motionEngine: MotionEngine = project.motionEngine ?? 'framer-motion';
+  const anyModalOpen =
+    iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || savedModalOpen;
   const machine = useStateInteractionMachine(project.states, {
-    enabled: preview && !iconsModal.open && !svgModalOpen && !exportModalOpen && !savedModalOpen,
+    enabled: preview && !anyModalOpen,
   });
   const previewStateIndex = machine.resolvedStateIndex;
   const liveState = machine.resolvedState;
@@ -194,34 +309,57 @@ export default function Playground({
     setEditingTitle(false);
   }
 
+  function handleBeginGesture(label: string) {
+    gestureSnapshotRef.current = {
+      project: cloneHistoryProject(projectRef.current),
+      selection:
+        selectionRef.current.type === 'layers'
+          ? { ...selectionRef.current, ids: [...selectionRef.current.ids] }
+          : selectionRef.current,
+      label,
+    };
+  }
+
+  function handleEndGesture(committed: boolean) {
+    const snap = gestureSnapshotRef.current;
+    gestureSnapshotRef.current = null;
+    if (committed && snap) {
+      setHistory(h => pushHistoryEntry(h, snap.project, snap.selection, snap.label));
+    }
+  }
+
   function updateRoot<K extends keyof RootProps>(prop: K, value: RootProps[K]) {
-    setProject(prev => {
-      const states = prev.states.map((s, i) =>
-        i === stateIndex ? { ...s, root: { ...s.root, [prop]: value } } : s,
-      );
-      return { ...prev, states };
-    });
+    commitProjectChange('Update root transform', prev => ({
+      project: {
+        ...prev,
+        states: prev.states.map((s, i) =>
+          i === stateIndexRef.current ? { ...s, root: { ...s.root, [prop]: value } } : s,
+        ),
+      },
+    }));
   }
 
   function moveRoot(patch: Partial<RootProps>) {
-    setProject(prev => {
-      const states = prev.states.map((s, i) =>
-        i === stateIndex ? { ...s, root: { ...s.root, ...patch } } : s,
-      );
-      return { ...prev, states };
-    });
+    setProject(prev => ({
+      ...prev,
+      states: prev.states.map((s, i) =>
+        i === stateIndexRef.current ? { ...s, root: { ...s.root, ...patch } } : s,
+      ),
+    }));
   }
 
   function resetRoot<K extends keyof RootProps>(prop: K) {
-    setProject(prev => {
-      const states = prev.states.map((s, i) => {
-        if (i !== stateIndex || s.isBase) return s;
-        const nextRoot = { ...s.root };
-        delete nextRoot[prop];
-        return { ...s, root: nextRoot };
-      });
-      return { ...prev, states };
-    });
+    commitProjectChange('Reset root transform', prev => ({
+      project: {
+        ...prev,
+        states: prev.states.map((s, i) => {
+          if (i !== stateIndexRef.current || s.isBase) return s;
+          const nextRoot = { ...s.root };
+          delete nextRoot[prop];
+          return { ...s, root: nextRoot };
+        }),
+      },
+    }));
   }
 
   function updateLayerProp<K extends keyof LayerProps>(
@@ -229,26 +367,29 @@ export default function Playground({
     prop: K,
     value: LayerProps[K],
   ) {
-    setProject(prev => {
-      const states = prev.states.map((s, i) => {
-        if (i !== stateIndex) return s;
-        const prevLayer = s.layers[layerId] ?? {};
-        return {
-          ...s,
-          layers: {
-            ...s.layers,
-            [layerId]: { ...prevLayer, [prop]: value },
-          },
-        };
-      });
-      return { ...prev, states };
-    });
+    commitProjectChange('Update layer property', prev => ({
+      project: {
+        ...prev,
+        states: prev.states.map((s, i) => {
+          if (i !== stateIndexRef.current) return s;
+          const prevLayer = s.layers[layerId] ?? {};
+          return {
+            ...s,
+            layers: {
+              ...s.layers,
+              [layerId]: { ...prevLayer, [prop]: value },
+            },
+          };
+        }),
+      },
+    }));
   }
 
-  function transformLayer(layerId: string, patch: Partial<LayerProps>) {
-    setProject(prev => {
-      const states = prev.states.map((s, i) => {
-        if (i !== stateIndex) return s;
+  function patchLayerInteractive(layerId: string, patch: Partial<LayerProps>) {
+    setProject(prev => ({
+      ...prev,
+      states: prev.states.map((s, i) => {
+        if (i !== stateIndexRef.current) return s;
         const prevLayer = s.layers[layerId] ?? {};
         return {
           ...s,
@@ -257,221 +398,683 @@ export default function Playground({
             [layerId]: { ...prevLayer, ...patch },
           },
         };
-      });
-      return { ...prev, states };
-    });
+      }),
+    }));
+  }
+
+  function batchMoveLayersInteractive(updates: Array<{ id: string; patch: Partial<LayerProps> }>) {
+    if (updates.length === 0) return;
+    setProject(prev => ({
+      ...prev,
+      states: prev.states.map((s, i) => {
+        if (i !== stateIndexRef.current) return s;
+        const nextLayers = { ...s.layers };
+        for (const u of updates) {
+          nextLayers[u.id] = { ...(nextLayers[u.id] ?? {}), ...u.patch };
+        }
+        return { ...s, layers: nextLayers };
+      }),
+    }));
+  }
+
+  function batchPatchLayersCommitted(layerIds: string[], patch: Partial<LayerProps>) {
+    if (layerIds.length === 0) return;
+    commitProjectChange('Edit selected layers', prev => ({
+      project: {
+        ...prev,
+        states: prev.states.map((s, i) => {
+          if (i !== stateIndexRef.current) return s;
+          const nextLayers = { ...s.layers };
+          for (const id of layerIds) {
+            nextLayers[id] = { ...(nextLayers[id] ?? {}), ...patch };
+          }
+          return { ...s, layers: nextLayers };
+        }),
+      },
+    }));
   }
 
   function resetLayerProp<K extends keyof LayerProps>(layerId: string, prop: K) {
-    setProject(prev => {
-      const states = prev.states.map((s, i) => {
-        if (i !== stateIndex || s.isBase) return s;
-        const prevLayer = s.layers[layerId];
-        if (!prevLayer) return s;
-        const nextLayer = { ...prevLayer };
-        delete nextLayer[prop];
-        const nextLayers = { ...s.layers };
-        if (Object.keys(nextLayer).length === 0) {
-          delete nextLayers[layerId];
-        } else {
-          nextLayers[layerId] = nextLayer;
-        }
-        return { ...s, layers: nextLayers };
-      });
-      return { ...prev, states };
-    });
+    commitProjectChange('Reset layer property', prev => ({
+      project: {
+        ...prev,
+        states: prev.states.map((s, i) => {
+          if (i !== stateIndexRef.current || s.isBase) return s;
+          const prevLayer = s.layers[layerId];
+          if (!prevLayer) return s;
+          const nextLayer = { ...prevLayer };
+          delete nextLayer[prop];
+          const nextLayers = { ...s.layers };
+          if (Object.keys(nextLayer).length === 0) {
+            delete nextLayers[layerId];
+          } else {
+            nextLayers[layerId] = nextLayer;
+          }
+          return { ...s, layers: nextLayers };
+        }),
+      },
+    }));
   }
 
-  function handleAddShape(shapeType: ShapeType) {
+  function insertShapeLayer(
+    shapeType: ShapeType,
+    customRect?: { x: number; y: number; width?: number; height?: number },
+  ) {
     const id = nextId('shape');
     const def = getShapeDefinition(shapeType);
-    const sameTypeCount =
-      project.layers.filter(l => l.kind === 'shape' && resolveShapeType(l) === shapeType).length + 1;
-    const baseState = project.states.find(s => s.isBase) ?? project.states[0];
-    const hasLayerAtOrigin = project.layers.some(l => {
-      const lp = baseState?.layers[l.id];
-      return lp && Math.abs(lp.x ?? 0) < 4 && Math.abs(lp.y ?? 0) < 4;
+    const parentId =
+      enteredGroupId && getLayerMap(projectRef.current.layers).get(enteredGroupId)?.kind === 'group'
+        ? enteredGroupId
+        : undefined;
+
+    commitProjectChange('Add shape', prev => {
+      const sameTypeCount =
+        prev.layers.filter(l => l.kind === 'shape' && resolveShapeType(l) === shapeType).length + 1;
+      const baseState = getBaseState(prev.states);
+      let defaultX = 0;
+      let defaultY = 0;
+      if (!customRect) {
+        const hasLayerAtOrigin = prev.layers.some(l => {
+          const lp = baseState?.layers[l.id];
+          return lp && Math.abs(lp.x ?? 0) < 4 && Math.abs(lp.y ?? 0) < 4;
+        });
+        const cascade = hasLayerAtOrigin ? ((prev.layers.length % 4) + 1) * 18 : 0;
+        defaultX = cascade;
+        defaultY = -cascade;
+      }
+
+      const newLayer: LayerBase = {
+        id,
+        name: `${def.layerBaseName} ${sameTypeCount}`,
+        kind: 'shape',
+        shapeType,
+        visible: true,
+        ...(parentId ? { parentId } : {}),
+      };
+      const defaults: LayerProps = {
+        ...def.defaultProps,
+        x: customRect?.x ?? defaultX,
+        y: customRect?.y ?? defaultY,
+        ...(customRect?.width !== undefined ? { width: customRect.width } : {}),
+        ...(customRect?.height !== undefined ? { height: customRect.height } : {}),
+      };
+      const addedLayers = [...prev.layers, newLayer].map(l =>
+        parentId && l.id === parentId && l.kind === 'group'
+          ? { ...l, childrenIds: [...(l.childrenIds ?? []), id] }
+          : l,
+      );
+      return {
+        project: {
+          ...prev,
+          schemaVersion: 2,
+          layers: normalizeHierarchy(addedLayers),
+          states: prev.states.map(s =>
+            s.isBase ? { ...s, layers: { ...s.layers, [id]: defaults } } : s,
+          ),
+        },
+        selection: singleLayerSelection(id),
+      };
     });
-    const cascade = hasLayerAtOrigin ? ((project.layers.length % 4) + 1) * 18 : 0;
 
-    const newLayer: LayerBase = {
-      id,
-      name: `${def.layerBaseName} ${sameTypeCount}`,
-      kind: 'shape',
-      shapeType,
-      visible: true,
-    };
-    const defaults: LayerProps = {
-      ...def.defaultProps,
-      x: cascade,
-      y: -cascade,
-    };
-
-    setProject(prev => ({
-      ...prev,
-      layers: [...prev.layers, newLayer],
-      states: prev.states.map(s =>
-        s.isBase
-          ? { ...s, layers: { ...s.layers, [id]: defaults } }
-          : s,
-      ),
-    }));
     setLastShapeType(shapeType);
+    setActiveTool('select');
+    setPendingShapeType(null);
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setEnteringLayerIds(prev => [...prev, id]);
     }
-    setSelection({ type: 'layer', id });
   }
 
   function handleChangeShapeType(layerId: string, nextType: ShapeType) {
     const def = getShapeDefinition(nextType);
-    setProject(prev => ({
-      ...prev,
-      layers: prev.layers.map(l =>
-        l.id === layerId ? { ...l, shapeType: nextType } : l,
-      ),
-      states: prev.states.map(s => {
-        if (!s.isBase) return s;
-        const currentLayer = s.layers[layerId] ?? {};
-        const nextBaseLayer: Partial<LayerProps> = {
-          ...def.defaultProps,
-          ...currentLayer,
-          strokeWidth: def.isOpenPath
-            ? Math.max(1, currentLayer.strokeWidth ?? def.defaultProps.strokeWidth)
-            : currentLayer.strokeWidth ?? def.defaultProps.strokeWidth,
-        };
-        return {
-          ...s,
-          layers: {
-            ...s.layers,
-            [layerId]: nextBaseLayer,
-          },
-        };
-      }),
+    commitProjectChange('Change shape type', prev => ({
+      project: {
+        ...prev,
+        layers: prev.layers.map(l =>
+          l.id === layerId ? { ...l, shapeType: nextType } : l,
+        ),
+        states: prev.states.map(s => {
+          if (!s.isBase) return s;
+          const currentLayer = s.layers[layerId] ?? {};
+          const nextBaseLayer: Partial<LayerProps> = {
+            ...def.defaultProps,
+            ...currentLayer,
+            strokeWidth: def.isOpenPath
+              ? Math.max(1, currentLayer.strokeWidth ?? def.defaultProps.strokeWidth)
+              : currentLayer.strokeWidth ?? def.defaultProps.strokeWidth,
+          };
+          return {
+            ...s,
+            layers: {
+              ...s.layers,
+              [layerId]: nextBaseLayer,
+            },
+          };
+        }),
+      },
     }));
   }
+
+  function insertVectorPath(path: VectorSubpath) {
+    const id = nextId('path');
+    const { geometry, x, y, width, height } = frameSubpath(path);
+    commitProjectChange('Draw vector path', prev => {
+      const parentId = prev.layers.find(layer => layer.id === enteredGroupId && layer.kind === 'group')?.id;
+      const layers: LayerBase[] = prev.layers.map(layer => layer.id === parentId
+        ? { ...layer, childrenIds: [...(layer.childrenIds ?? []), id] }
+        : layer);
+      layers.push({ id, kind: 'path', name: 'Vector path', visible: true, parentId, geometry });
+      const base = getBaseState(prev.states);
+      const style: Partial<LayerProps> = {
+        x, y, width, height, opacity: 1, stroke: '#22231e', strokeWidth: 3, strokeOpacity: 1,
+        strokeLinecap: 'round', strokeLinejoin: 'round', fill: '#f5e5ce',
+        fillPaint: path.closed ? { kind: 'solid', color: '#f5e5ce', opacity: 1 } : { kind: 'none' },
+      };
+      return {
+        project: {
+          ...prev, schemaVersion: 2, layers,
+          states: prev.states.map(s => s.id === base.id ? { ...s, layers: { ...s.layers, [id]: style } } : s),
+        },
+        selection: singleLayerSelection(id),
+      };
+    });
+  }
+
+  function commitVectorGeometry(id: string, geometry: VectorGeometry, label: string) {
+    if (!geometry.subpaths.length || !geometry.subpaths.every(isValidSubpath)) return;
+    commitProjectChange(label, prev => {
+      const path = prev.layers.find(layer => layer.id === id && layer.kind === 'path');
+      if (!path) return null;
+      return { project: { ...prev, layers: prev.layers.map(layer => layer.kind === 'path' && layer.id === id ? { ...layer, geometry } : layer) } };
+    });
+  }
+
+  function deleteVectorAnchors(ids: string[]) {
+    const path = projectRef.current.layers.find(layer => layer.id === pointEdit?.layerId);
+    if (path?.kind !== 'path' || !ids.length) return;
+    const subpaths = path.geometry.subpaths.map(subpath => ({
+      ...subpath, anchors: subpath.anchors.filter(anchor => !ids.includes(anchor.id)),
+    }));
+    if (!subpaths.every(isValidSubpath)) return;
+    commitVectorGeometry(path.id, { ...path.geometry, subpaths }, 'Delete anchors');
+    setPointEdit(current => current && { ...current, anchorIds: current.anchorIds.filter(id => !ids.includes(id)) });
+  }
+
+  useEffect(() => {
+    setPointEdit(null);
+  }, [activeId]);
+
+  useEffect(() => {
+    if (activeTool !== 'select' || preview) setPointEdit(null);
+  }, [activeTool, preview]);
+
+  useEffect(() => {
+    if (pointEdit && !getSelectedLayerIds(selection).includes(pointEdit.layerId)) setPointEdit(null);
+  }, [selection, pointEdit]);
 
   function handleSelectSymbol(graphic: SvgGraphic) {
     if (!iconsModal.open) return;
     if (iconsModal.mode === 'replace') {
       const targetId = iconsModal.layerId;
-      setProject(prev => ({
-        ...prev,
-        layers: prev.layers.map(l =>
-          l.id === targetId ? { ...l, graphic } : l,
-        ),
+      commitProjectChange('Replace icon symbol', prev => ({
+        project: {
+          ...prev,
+          layers: prev.layers.map(l => (l.id === targetId ? { ...l, graphic } : l)),
+        },
       }));
       return;
     }
 
     const id = nextId('icon');
-    const newLayer: LayerBase = {
-      id,
-      name: formatSymbolLabel(graphic.name),
-      kind: 'icon',
-      visible: true,
-      graphic,
-    };
     const defaults = createIconDefaults();
-    setProject(prev => ({
-      ...prev,
-      layers: [...prev.layers, newLayer],
-      states: prev.states.map(s =>
-        s.isBase
-          ? { ...s, layers: { ...s.layers, [id]: defaults } }
-          : s,
-      ),
+    commitProjectChange('Add icon', prev => ({
+      project: {
+        ...prev,
+        schemaVersion: 2,
+        layers: normalizeHierarchy([
+          ...prev.layers,
+          {
+            id,
+            name: formatSymbolLabel(graphic.name),
+            kind: 'icon',
+            visible: true,
+            graphic,
+          },
+        ]),
+        states: prev.states.map(s =>
+          s.isBase ? { ...s, layers: { ...s.layers, [id]: defaults } } : s,
+        ),
+      },
+      selection: singleLayerSelection(id),
     }));
-    setSelection({ type: 'layer', id });
   }
 
   function handleImportSvg(graphic: SvgGraphic) {
     const id = nextId('svg');
-    const newLayer: LayerBase = {
-      id,
-      name: formatSymbolLabel(graphic.name),
-      kind: 'icon',
-      visible: true,
-      graphic,
+    const enhancedGraphic: SvgGraphic = {
+      ...graphic,
+      sourceKind: 'svg',
+      paintSlots: graphic.paintSlots ?? ensureGraphicPaintSlots(graphic),
     };
-    const parts = graphic.viewBox.trim().split(/[\s,]+/).map(Number);
-    const vbW = parts[2] > 0 ? parts[2] : graphic.rawWidth ?? 68;
-    const vbH = parts[3] > 0 ? parts[3] : graphic.rawHeight ?? 68;
+    const parts = enhancedGraphic.viewBox.trim().split(/[\s,]+/).map(Number);
+    const vbW = parts[2] > 0 ? parts[2] : enhancedGraphic.rawWidth ?? 68;
+    const vbH = parts[3] > 0 ? parts[3] : enhancedGraphic.rawHeight ?? 68;
     const maxSide = 96;
     const scale = maxSide / Math.max(vbW, vbH, 1);
-    const defaults = {
+    const width = Math.max(24, Math.round(vbW * scale));
+    const height = Math.max(24, Math.round(vbH * scale));
+    const defaults: LayerProps = {
       ...createIconDefaults(),
-      width: Math.max(24, Math.round(vbW * scale)),
-      height: Math.max(24, Math.round(vbH * scale)),
+      width,
+      height,
+      ...seedLayerPropsFromSvg(enhancedGraphic, width, height),
     };
-    setProject(prev => ({
-      ...prev,
-      layers: [...prev.layers, newLayer],
-      states: prev.states.map(s =>
-        s.isBase ? { ...s, layers: { ...s.layers, [id]: defaults } } : s,
-      ),
+    commitProjectChange('Import SVG', prev => ({
+      project: {
+        ...prev,
+        schemaVersion: 2,
+        layers: normalizeHierarchy([
+          ...prev.layers,
+          {
+            id,
+            name: formatSymbolLabel(enhancedGraphic.name),
+            kind: 'icon',
+            visible: true,
+            graphic: enhancedGraphic,
+          },
+        ]),
+        states: prev.states.map(s =>
+          s.isBase ? { ...s, layers: { ...s.layers, [id]: defaults } } : s,
+        ),
+      },
+      selection: singleLayerSelection(id),
     }));
-    setSelection({ type: 'layer', id });
   }
 
-  function handleTogglePreserveSvgColors(layerId: string) {
-    setProject(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => {
-        if (l.id !== layerId || !l.graphic) return l;
+  function handleSetSvgEditMode(layerId: string, nextMode: SvgEditMode) {
+    commitProjectChange('Change SVG paint mode', prev => {
+      const states = prev.states.map((s, i) => {
+        if (i !== stateIndexRef.current) return s;
+        const prevLayer = s.layers[layerId] ?? {};
         return {
-          ...l,
-          graphic: {
-            ...l.graphic,
-            preserveColors: !l.graphic.preserveColors,
+          ...s,
+          layers: {
+            ...s.layers,
+            [layerId]: { ...prevLayer, svgEditMode: nextMode },
           },
         };
-      }),
+      });
+      const activeState = prev.states[stateIndexRef.current];
+      const layers = activeState?.isBase
+        ? prev.layers.map(l =>
+            l.id === layerId && l.graphic
+              ? { ...l, graphic: { ...l.graphic, preserveColors: nextMode === 'preserve' } }
+              : l,
+          )
+        : prev.layers;
+      return { project: { ...prev, layers, states } };
+    });
+  }
+
+  function updateSvgSlotPaint(layerId: string, slotId: string, paint: VectorPaint) {
+    commitProjectChange('Update SVG selection color', prev => ({
+      project: {
+        ...prev,
+        states: prev.states.map((s, i) => {
+          if (i !== stateIndexRef.current) return s;
+          const prevLayer = s.layers[layerId] ?? {};
+          const nextSlots = {
+            ...(prevLayer.svgPaintOverrides ?? {}),
+            [slotId]: { paint },
+          };
+          return {
+            ...s,
+            layers: {
+              ...s.layers,
+              [layerId]: { ...prevLayer, svgPaintOverrides: nextSlots },
+            },
+          };
+        }),
+      },
     }));
+  }
+
+  function resetSvgSlotPaint(layerId: string, slotId: string) {
+    commitProjectChange('Reset SVG selection color', prev => {
+      const layer = prev.layers.find(l => l.id === layerId);
+      const originalSlot = ensureGraphicPaintSlots(layer?.graphic).find(sl => sl.id === slotId);
+      const baseLayer = getBaseState(prev.states).layers[layerId];
+      const baseHasOverride = Boolean(baseLayer?.svgPaintOverrides?.[slotId]);
+      return {
+        project: {
+          ...prev,
+          states: prev.states.map((s, i) => {
+            if (i !== stateIndexRef.current) return s;
+            const prevLayer = s.layers[layerId] ?? {};
+            const nextSlots = { ...(prevLayer.svgPaintOverrides ?? {}) };
+            if (!s.isBase && baseHasOverride && originalSlot) {
+              nextSlots[slotId] = { paint: originalSlot.paint };
+            } else {
+              delete nextSlots[slotId];
+            }
+            const nextLayer = { ...prevLayer };
+            if (Object.keys(nextSlots).length === 0) {
+              delete nextLayer.svgPaintOverrides;
+            } else {
+              nextLayer.svgPaintOverrides = nextSlots;
+            }
+            return { ...s, layers: { ...s.layers, [layerId]: nextLayer } };
+          }),
+        },
+      };
+    });
+  }
+
+  function resetAllSvgSlotPaints(layerId: string) {
+    commitProjectChange('Reset all SVG selection colors', prev => {
+      const layer = prev.layers.find(l => l.id === layerId);
+      const slots = ensureGraphicPaintSlots(layer?.graphic);
+      const baseLayer = getBaseState(prev.states).layers[layerId];
+      const baseHasOverrides = Boolean(
+        baseLayer?.svgPaintOverrides && Object.keys(baseLayer.svgPaintOverrides).length > 0,
+      );
+      return {
+        project: {
+          ...prev,
+          states: prev.states.map((s, i) => {
+            if (i !== stateIndexRef.current) return s;
+            const prevLayer = s.layers[layerId] ?? {};
+            if (s.isBase || !baseHasOverrides) {
+              const nextLayer = { ...prevLayer };
+              delete nextLayer.svgPaintOverrides;
+              return { ...s, layers: { ...s.layers, [layerId]: nextLayer } };
+            }
+            const restored: Record<string, SvgPaintOverride> = {};
+            for (const slot of slots) {
+              if (baseLayer?.svgPaintOverrides?.[slot.id]) {
+                restored[slot.id] = { paint: slot.paint };
+              }
+            }
+            const nextLayer = { ...prevLayer };
+            if (Object.keys(restored).length > 0) {
+              nextLayer.svgPaintOverrides = restored;
+            } else {
+              delete nextLayer.svgPaintOverrides;
+            }
+            return { ...s, layers: { ...s.layers, [layerId]: nextLayer } };
+          }),
+        },
+      };
+    });
   }
 
   function handleToggleVisibility(layerId: string) {
-    setProject(prev => ({
-      ...prev,
-      layers: prev.layers.map(l =>
-        l.id === layerId ? { ...l, visible: !l.visible } : l,
-      ),
+    commitProjectChange('Toggle visibility', prev => ({
+      project: {
+        ...prev,
+        layers: prev.layers.map(l =>
+          l.id === layerId ? { ...l, visible: !l.visible } : l,
+        ),
+      },
     }));
   }
 
-  function handleDeleteLayer(layerId: string) {
-    setProject(prev => {
-      const nextLayers = prev.layers.filter(l => l.id !== layerId);
+  function handleDeleteLayers(targetIds: string[], label = 'Delete layers') {
+    if (targetIds.length === 0) return;
+    commitProjectChange(label, (prev, prevSel) => {
+      const removeIds = new Set(expandIdsWithDescendants(prev.layers, targetIds));
+      const nextLayers = normalizeHierarchy(
+        prev.layers.filter(l => !removeIds.has(l.id)),
+      );
       const nextStates = prev.states.map(s => {
-        if (!s.layers[layerId]) return s;
         const copy = { ...s.layers };
-        delete copy[layerId];
-        return { ...s, layers: copy };
+        let changed = false;
+        for (const id of removeIds) {
+          if (Object.hasOwn(copy, id)) {
+            delete copy[id];
+            changed = true;
+          }
+        }
+        return changed ? { ...s, layers: copy } : s;
       });
-      return { ...prev, layers: nextLayers, states: nextStates };
+      const prunedSel = pruneSelection(prevSel, nextLayers);
+      return {
+        project: { ...prev, schemaVersion: 2, layers: nextLayers, states: nextStates },
+        selection: prunedSel,
+      };
     });
-    setSelection(prev =>
-      prev.type === 'layer' && prev.id === layerId ? { type: 'root' } : prev,
-    );
+    if (enteredGroupId && targetIds.includes(enteredGroupId)) {
+      setEnteredGroupId(null);
+    }
   }
 
   function handleRenameLayer(layerId: string, name: string) {
-    setProject(prev => ({
-      ...prev,
-      layers: prev.layers.map(l => (l.id === layerId ? { ...l, name } : l)),
+    commitProjectChange('Rename layer', prev => ({
+      project: {
+        ...prev,
+        layers: prev.layers.map(l => (l.id === layerId ? { ...l, name } : l)),
+      },
     }));
   }
 
   function handleMoveOrder(layerId: string, direction: -1 | 1) {
-    setProject(prev => {
-      const idx = prev.layers.findIndex(l => l.id === layerId);
-      const target = idx + direction;
-      if (idx === -1 || target < 0 || target >= prev.layers.length) return prev;
-      const nextLayers = [...prev.layers];
-      const [item] = nextLayers.splice(idx, 1);
-      nextLayers.splice(target, 0, item);
-      return { ...prev, layers: nextLayers };
+    commitProjectChange('Reorder layer', prev => ({
+      project: {
+        ...prev,
+        layers: reorderSiblingLayers(prev.layers, layerId, direction),
+      },
+    }));
+  }
+
+  function handleReparentLayer(layerId: string, nextParentId?: string, insertIndex?: number) {
+    commitProjectChange('Move layer in hierarchy', prev => {
+      const res = reparentLayer(prev, layerId, nextParentId, insertIndex);
+      if (!res.ok) {
+        setHandoffNotice(res.error);
+        return null;
+      }
+      return { project: res.project };
     });
+  }
+
+  function handleGroupSelection() {
+    const selectedIds = getSelectedLayerIds(selectionRef.current);
+    if (selectedIds.length === 0) return;
+    commitProjectChange('Group selection', prev => {
+      const res = groupLayers(prev, selectedIds, nextId);
+      if (!res.ok) {
+        setHandoffNotice(res.error);
+        return null;
+      }
+      if (res.warning) setHandoffNotice(res.warning);
+      return {
+        project: res.project,
+        selection: singleLayerSelection(res.groupId),
+      };
+    });
+  }
+
+  function handleUngroupSelection(explicitIds?: string[]) {
+    const ids = explicitIds ?? getSelectedLayerIds(selectionRef.current);
+    if (ids.length === 0) return;
+    commitProjectChange('Ungroup selection', prev => {
+      const res = ungroupLayers(prev, ids);
+      if (!res.ok) {
+        setHandoffNotice(res.error);
+        return null;
+      }
+      if (res.warning) setHandoffNotice(res.warning);
+      const nextSel: Selection =
+        res.releasedIds.length > 0
+          ? { type: 'layers', ids: res.releasedIds, anchorId: res.releasedIds[0] }
+          : { type: 'none' };
+      return {
+        project: res.project,
+        selection: nextSel,
+      };
+    });
+    if (enteredGroupId && ids.includes(enteredGroupId)) {
+      setEnteredGroupId(null);
+    }
+  }
+
+  function handleAltDuplicate(targetIds: string[]): string[] {
+    let createdIds: string[] = [];
+    commitProjectChange('Alt-drag duplicate', prev => {
+      const res = duplicateSelectionInProject(prev, targetIds, { dx: 0, dy: 0 }, nextId);
+      if (res.skipped || res.duplicatedIds.length === 0) return null;
+      createdIds = res.duplicatedIds;
+      return {
+        project: res.project,
+        selection: {
+          type: 'layers',
+          ids: createdIds,
+          anchorId: createdIds[0],
+        },
+      };
+    });
+    if (createdIds.length > 0) {
+      duplicationMemoryRef.current = {
+        lastDuplicatedIds: createdIds,
+        displacement: DEFAULT_DUPLICATION_DISPLACEMENT,
+      };
+    }
+    return createdIds;
+  }
+
+  function handleRecordDuplicationDisplacement(dx: number, dy: number) {
+    if (!duplicationMemoryRef.current) return;
+    duplicationMemoryRef.current = {
+      ...duplicationMemoryRef.current,
+      displacement: { dx, dy },
+    };
+  }
+
+  function handleDuplicateSelection() {
+    const selectedIds = getSelectedLayerIds(selectionRef.current);
+    const topmost = getTopmostSelectedIds(projectRef.current.layers, selectedIds);
+    if (topmost.length === 0) return;
+    const mem = duplicationMemoryRef.current;
+    const displacement =
+      mem && sameIdSet(mem.lastDuplicatedIds, topmost)
+        ? mem.displacement
+        : DEFAULT_DUPLICATION_DISPLACEMENT;
+
+    let duplicatedIds: string[] = [];
+    commitProjectChange('Duplicate selection', prev => {
+      const res = duplicateSelectionInProject(prev, topmost, displacement, nextId);
+      if (res.skipped || res.duplicatedIds.length === 0) return null;
+      duplicatedIds = res.duplicatedIds;
+      return {
+        project: res.project,
+        selection: {
+          type: 'layers',
+          ids: duplicatedIds,
+          anchorId: duplicatedIds[0],
+        },
+      };
+    });
+    if (duplicatedIds.length > 0) {
+      duplicationMemoryRef.current = {
+        lastDuplicatedIds: duplicatedIds,
+        displacement,
+      };
+    }
+  }
+
+  function handleCopySelection() {
+    const ids = getSelectedLayerIds(selectionRef.current);
+    const payload = buildClipboardPayload(projectRef.current, ids, activeId);
+    if (!payload) return;
+    saveInternalClipboard(payload);
+  }
+
+  function handleCutSelection() {
+    const ids = getSelectedLayerIds(selectionRef.current);
+    const topmost = getTopmostSelectedIds(projectRef.current.layers, ids);
+    const payload = buildClipboardPayload(projectRef.current, topmost, activeId);
+    if (!payload) return;
+    saveInternalClipboard(payload);
+    handleDeleteLayers(topmost, 'Cut selection');
+  }
+
+  async function handlePasteClipboard() {
+    const payload = await readCacClipboard();
+    if (!payload) return;
+    const currGroupId =
+      enteredGroupId && getLayerMap(projectRef.current.layers).get(enteredGroupId)?.kind === 'group'
+        ? enteredGroupId
+        : undefined;
+    let skippedCount = 0;
+    commitProjectChange('Paste layers', prev => {
+      const res = pasteClipboardIntoProject(prev, payload, nextId, {
+        displacement: DEFAULT_DUPLICATION_DISPLACEMENT,
+        targetParentId: currGroupId,
+      });
+      if (res.pastedIds.length === 0) return null;
+      skippedCount = res.unmatchedSourceStateCount;
+      return {
+        project: res.project,
+        selection: {
+          type: 'layers',
+          ids: res.pastedIds,
+          anchorId: res.pastedIds[0],
+        },
+      };
+    });
+    if (skippedCount > 0) {
+      setHandoffNotice(
+        `Pasted layers (${skippedCount} source state${skippedCount === 1 ? '' : 's'} not present in target)`,
+      );
+    }
+  }
+
+  function handleUndo() {
+    const undone = undoHistoryStep(historyRef.current, projectRef.current, selectionRef.current);
+    if (!undone) return;
+    setHistory(undone.stack);
+    setProject(undone.project);
+    setSelection(undone.selection);
+    setStateIndex(idx => Math.min(idx, Math.max(0, undone.project.states.length - 1)));
+    setEnteredGroupId(curr =>
+      curr && undone.project.layers.some(l => l.id === curr && l.kind === 'group') ? curr : null,
+    );
+  }
+
+  function handleRedo() {
+    const redone = redoHistoryStep(historyRef.current, projectRef.current, selectionRef.current);
+    if (!redone) return;
+    setHistory(redone.stack);
+    setProject(redone.project);
+    setSelection(redone.selection);
+    setStateIndex(idx => Math.min(idx, Math.max(0, redone.project.states.length - 1)));
+  }
+
+  function handleFitArtwork() {
+    const rect = artboardMeasureRef.current?.();
+    const size = rect ? { width: rect.width, height: rect.height } : { width: 720, height: 520 };
+    const box = getWorldBoundingBox(
+      projectRef.current.layers,
+      projectRef.current.states,
+      stateIndexRef.current,
+    );
+    setViewport(computeFitViewport(box, size));
+  }
+
+  function handleZoomToSelection() {
+    const ids = getSelectedLayerIds(selectionRef.current);
+    if (ids.length === 0) {
+      handleFitArtwork();
+      return;
+    }
+    const rect = artboardMeasureRef.current?.();
+    const size = rect ? { width: rect.width, height: rect.height } : { width: 720, height: 520 };
+    const box = getWorldBoundingBox(
+      projectRef.current.layers,
+      projectRef.current.states,
+      stateIndexRef.current,
+      ids,
+    );
+    setViewport(computeFitViewport(box, size));
   }
 
   function handleAddState() {
@@ -556,7 +1159,14 @@ export default function Playground({
     setEditingTitle(false);
     setPreview(false);
     setEnteringLayerIds([]);
-    setSelection(nextProject.layers[0] ? { type: 'layer', id: nextProject.layers[0].id } : { type: 'root' });
+    setHistory(createEmptyHistory());
+    setEnteredGroupId(null);
+    setActiveTool('select');
+    setPendingShapeType(null);
+    setViewport(INITIAL_VIEWPORT);
+    duplicationMemoryRef.current = null;
+    const firstRoot = getRootLayers(nextProject.layers)[0];
+    setSelection(firstRoot ? singleLayerSelection(firstRoot.id) : { type: 'root' });
   }
 
   function handleNewComponent() {
@@ -586,7 +1196,11 @@ export default function Playground({
   }
 
   function setMode(value: boolean) {
-    if (value) setEnteringLayerIds([]);
+    if (value) {
+      penDraftRef.current?.cancel();
+      setEnteringLayerIds([]);
+      setSpacePanning(false);
+    }
     setPreview(value);
   }
 
@@ -594,39 +1208,250 @@ export default function Playground({
     setEnteringLayerIds(prev => (prev.includes(layerId) ? prev.filter(id => id !== layerId) : prev));
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLElement>) {
-    if (preview || iconsModal.open || svgModalOpen || exportModalOpen || savedModalOpen) return;
-    const tag = (e.target as HTMLElement)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const commandHandlersRef = useRef({
+    setToolSelect: () => {
+      setActiveTool('select');
+      setPendingShapeType(null);
+    },
+    setToolPan: () => {
+      setActiveTool('pan');
+      setPendingShapeType(null);
+    },
+    armShapeTool: (shapeType: ShapeType) => {
+      setActiveTool('shape');
+      setPendingShapeType(shapeType);
+      setLastShapeType(shapeType);
+    },
+    undo: handleUndo,
+    redo: handleRedo,
+    duplicate: handleDuplicateSelection,
+    copy: handleCopySelection,
+    paste: handlePasteClipboard,
+    cut: handleCutSelection,
+    group: handleGroupSelection,
+    ungroup: () => handleUngroupSelection(),
+    selectAll: () => setSelection(selectAllEditableLayers(projectRef.current.layers, enteredGroupId)),
+    deleteSelected: () => handleDeleteLayers(getSelectedLayerIds(selectionRef.current), 'Delete selected'),
+    escape: () => {
+      if (activeTool !== 'select' || pendingShapeType) {
+        setActiveTool('select');
+        setPendingShapeType(null);
+        return;
+      }
+      if (enteredGroupId) {
+        const parentGroup = getLayerMap(projectRef.current.layers).get(enteredGroupId);
+        setEnteredGroupId(parentGroup?.parentId ?? null);
+        setSelection(singleLayerSelection(enteredGroupId));
+        return;
+      }
+      setSelection({ type: 'none' });
+    },
+    fitArtwork: handleFitArtwork,
+    zoomToSelection: handleZoomToSelection,
+    zoomIn: () => setViewport(v => zoomViewportAtCenter(v, v.zoom * 1.25)),
+    zoomOut: () => setViewport(v => zoomViewportAtCenter(v, v.zoom / 1.25)),
+    zoomReset: () => setViewport(INITIAL_VIEWPORT),
+    nudge: (dx: number, dy: number) => {
+      const currProj = projectRef.current;
+      const currSel = selectionRef.current;
+      const currStateIdx = stateIndexRef.current;
+      const baseState = currProj.states[0];
+      const currState = currProj.states[currStateIdx] ?? baseState;
 
-    const step = e.shiftKey ? 10 : 1;
-    let dx = 0;
-    let dy = 0;
-    if (e.key === 'ArrowRight') dx = step;
-    else if (e.key === 'ArrowLeft') dx = -step;
-    else if (e.key === 'ArrowUp') dy = step;
-    else if (e.key === 'ArrowDown') dy = -step;
-    else return;
+      if (currSel.type === 'root') {
+        const currX = currState.root.x ?? baseState.root.x ?? 0;
+        const currY = currState.root.y ?? baseState.root.y ?? 0;
+        commitProjectChange('Nudge root', prev => ({
+          project: {
+            ...prev,
+            states: prev.states.map((s, i) =>
+              i === currStateIdx ? { ...s, root: { ...s.root, x: currX + dx, y: currY + dy } } : s,
+            ),
+          },
+        }));
+      } else if (currSel.type === 'layers' && currSel.ids.length > 0) {
+        const topmost = getTopmostSelectedIds(currProj.layers, currSel.ids);
+        commitProjectChange('Nudge selection', prev => ({
+          project: {
+            ...prev,
+            states: prev.states.map((s, i) => {
+              if (i !== currStateIdx) return s;
+              const nextLayerMap = { ...s.layers };
+              const baseLayerMap = getBaseState(prev.states).layers;
+              for (const id of topmost) {
+                const resolvedX = (s.isBase ? undefined : s.layers[id]?.x) ?? baseLayerMap[id]?.x ?? 0;
+                const resolvedY = (s.isBase ? undefined : s.layers[id]?.y) ?? baseLayerMap[id]?.y ?? 0;
+                nextLayerMap[id] = {
+                  ...(nextLayerMap[id] ?? {}),
+                  x: resolvedX + dx,
+                  y: resolvedY + dy,
+                };
+              }
+              return { ...s, layers: nextLayerMap };
+            }),
+          },
+        }));
+      }
+    },
+  });
 
-    e.preventDefault();
-    const baseState = project.states[0];
-    const currState = project.states[stateIndex] ?? baseState;
+  commandHandlersRef.current = {
+    ...commandHandlersRef.current,
+    deleteSelected: () => {
+      if (pointEdit) deleteVectorAnchors(pointEdit.anchorIds);
+      else handleDeleteLayers(getSelectedLayerIds(selectionRef.current), 'Delete selected');
+    },
+    escape: () => {
+      if (pointEdit) {
+        setPointEdit(null);
+        return;
+      }
+      penDraftRef.current?.cancel();
+      if (activeTool !== 'select' || pendingShapeType) {
+        setActiveTool('select');
+        setPendingShapeType(null);
+        return;
+      }
+      if (enteredGroupId) {
+        const parentGroup = getLayerMap(projectRef.current.layers).get(enteredGroupId);
+        setEnteredGroupId(parentGroup?.parentId ?? null);
+        setSelection(singleLayerSelection(enteredGroupId));
+        return;
+      }
+      setSelection({ type: 'none' });
+    },
+    selectAll: () => setSelection(selectAllEditableLayers(projectRef.current.layers, enteredGroupId)),
+  };
 
-    if (selection.type === 'root') {
-      const currX = currState.root.x ?? baseState.root.x ?? 0;
-      const currY = currState.root.y ?? baseState.root.y ?? 0;
-      moveRoot({ x: currX + dx, y: currY + dy });
-    } else {
-      const currL = {
-        ...(baseState.layers[selection.id] ?? {}),
-        ...(currState.isBase ? {} : currState.layers[selection.id] ?? {}),
-      };
-      transformLayer(selection.id, {
-        x: (currL.x ?? 0) + dx,
-        y: (currL.y ?? 0) + dy,
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const modalOpen = iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || savedModalOpen;
+      if (
+        (e.code === 'Space' || e.key === ' ') &&
+        !preview &&
+        !modalOpen &&
+        !isOpenDropdownInDom() &&
+        !isEditableEventTarget(e.target) &&
+        !(e.target instanceof HTMLElement && e.target.closest('button, a, [role="button"], [role="menuitem"], [role="option"]'))
+      ) {
+        e.preventDefault();
+        setSpacePanning(true);
+        return;
+      }
+
+      const match = matchEditorCommand(e, {
+        preview,
+        modalOpen,
+        target: e.target,
+        penActive: activeTool === 'pen',
       });
-    }
-  }
+      if (!match) return;
+      e.preventDefault();
+
+      const h = commandHandlersRef.current;
+      const step = match.shift ? 10 : 1;
+      switch (match.command) {
+        case 'tool.select':
+          h.setToolSelect();
+          break;
+        case 'tool.pan':
+          h.setToolPan();
+          break;
+        case 'tool.pen':
+          setActiveTool('pen');
+          setPendingShapeType(null);
+          break;
+        case 'edit.finishPath':
+          penDraftRef.current?.finish();
+          break;
+        case 'tool.shape.rectangle':
+          h.armShapeTool('rectangle');
+          break;
+        case 'tool.shape.ellipse':
+          h.armShapeTool('ellipse');
+          break;
+        case 'tool.shape.line':
+          h.armShapeTool('line-horizontal');
+          break;
+        case 'edit.undo':
+          h.undo();
+          break;
+        case 'edit.redo':
+          h.redo();
+          break;
+        case 'edit.duplicate':
+          h.duplicate();
+          break;
+        case 'edit.copy':
+          h.copy();
+          break;
+        case 'edit.paste':
+          void h.paste();
+          break;
+        case 'edit.cut':
+          h.cut();
+          break;
+        case 'edit.group':
+          h.group();
+          break;
+        case 'edit.ungroup':
+          h.ungroup();
+          break;
+        case 'edit.selectAll':
+          h.selectAll();
+          break;
+        case 'edit.delete':
+          h.deleteSelected();
+          break;
+        case 'edit.escape':
+          h.escape();
+          break;
+        case 'view.fitArtwork':
+          h.fitArtwork();
+          break;
+        case 'view.zoomToSelection':
+          h.zoomToSelection();
+          break;
+        case 'view.zoomIn':
+          h.zoomIn();
+          break;
+        case 'view.zoomOut':
+          h.zoomOut();
+          break;
+        case 'view.zoomReset':
+          h.zoomReset();
+          break;
+        case 'nudge.left':
+          h.nudge(-step, 0);
+          break;
+        case 'nudge.right':
+          h.nudge(step, 0);
+          break;
+        case 'nudge.up':
+          h.nudge(0, step);
+          break;
+        case 'nudge.down':
+          h.nudge(0, -step);
+          break;
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.key === ' ') {
+        setSpacePanning(false);
+      }
+    };
+    const onBlur = () => setSpacePanning(false);
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [preview, activeTool, iconsModal.open, shapeModalOpen, svgModalOpen, exportModalOpen, savedModalOpen]);
 
   const replacingLayer =
     iconsModal.open && iconsModal.mode === 'replace'
@@ -660,19 +1485,20 @@ export default function Playground({
     },
   };
   const currentSaveMeta = saveStatusMeta[effectiveSaveStatus];
+  const layerMap = useMemo(() => getLayerMap(project.layers), [project.layers]);
+  const selectedIds = getSelectedLayerIds(selection);
 
   return (
     <main
       id="main"
       tabIndex={-1}
       className="editor-page is-fullscreen"
-      onKeyDown={handleKeyDown}
     >
       <section className="workbench is-fullscreen" aria-label="Component playground">
         <div className="workbar">
           <div className="workbar-left">
             <span className="file-icon" aria-hidden="true">
-              <EditorGlyph name="file" size={18} />
+              <Icon name="file" size={18} />
             </span>
             {editingTitle ? (
               <input
@@ -704,7 +1530,7 @@ export default function Playground({
                 }}
               >
                 <span>{project.fileName}</span>
-                <EditorGlyph name="edit" size={14} className="file-edit-hint" />
+                <Icon name="edit" size={14} className="file-edit-hint" />
               </button>
             )}
             <button
@@ -714,7 +1540,7 @@ export default function Playground({
               title="Start a fresh empty drawing board"
               onClick={handleNewComponent}
             >
-              <EditorGlyph name="add" size={13} />
+              <Icon name="add" size={13} />
               <span>New</span>
             </button>
             <button
@@ -729,9 +1555,9 @@ export default function Playground({
               }}
             >
               {effectiveSaveStatus === 'saving' ? (
-                <span className="save-spinner" aria-hidden="true" />
+                <Icon name="progress" size={14} className="save-spinner" />
               ) : (
-                <EditorGlyph
+                <Icon
                   name={
                     effectiveSaveStatus === 'saved'
                       ? 'check'
@@ -746,39 +1572,7 @@ export default function Playground({
             </button>
           </div>
 
-          <div className="workbar-center">
-            {!preview && (
-              <>
-                <button
-                  type="button"
-                  className="workbar-tool-btn"
-                  aria-label="Add shape"
-                  onClick={() => setShapeModalOpen(true)}
-                >
-                  <EditorGlyph name="square" size={15} />
-                  <span>Add shape</span>
-                </button>
-                <button
-                  type="button"
-                  className="workbar-tool-btn"
-                  aria-label="Icons"
-                  onClick={() => setIconsModal({ open: true, mode: 'add' })}
-                >
-                  <EditorGlyph name="interests" size={15} />
-                  <span>Icons</span>
-                </button>
-                <button
-                  type="button"
-                  className="workbar-tool-btn"
-                  aria-label="Import SVG"
-                  onClick={() => setSvgModalOpen(true)}
-                >
-                  <EditorGlyph name="upload" size={15} />
-                  <span>Import SVG</span>
-                </button>
-              </>
-            )}
-          </div>
+          <div className="workbar-center" aria-hidden="true" />
 
           <div className="workbar-actions">
             <AnimatedSegmentedControl<'design' | 'preview'>
@@ -791,7 +1585,7 @@ export default function Playground({
                   value: 'design',
                   label: (
                     <>
-                      <EditorGlyph name="design" size={16} />
+                      <Icon name="design" size={16} />
                       <span>Design</span>
                     </>
                   ),
@@ -800,7 +1594,7 @@ export default function Playground({
                   value: 'preview',
                   label: (
                     <>
-                      <EditorGlyph name="play" size={16} />
+                      <Icon name="play" size={16} />
                       <span>Preview</span>
                     </>
                   ),
@@ -812,12 +1606,13 @@ export default function Playground({
               type="button"
               className="export-code-btn"
               aria-label="Export code"
+              title="Export code"
               onClick={() => {
                 flushPendingSave();
                 setExportModalOpen(true);
               }}
             >
-              <EditorGlyph name="code" size={16} />
+              <Icon name="code" size={16} />
               <span>Export code</span>
             </button>
           </div>
@@ -831,8 +1626,11 @@ export default function Playground({
             preview={preview}
             onSelect={setSelection}
             onToggleVisibility={handleToggleVisibility}
-            onDeleteLayer={handleDeleteLayer}
+            onDeleteLayer={id => handleDeleteLayers([id], 'Delete layer')}
             onRenameLayer={handleRenameLayer}
+            onGroupSelection={handleGroupSelection}
+            onUngroupSelection={() => handleUngroupSelection()}
+            onReparentLayer={handleReparentLayer}
           />
 
           <CanvasStage
@@ -842,6 +1640,52 @@ export default function Playground({
             previewStateIndex={previewStateIndex}
             preview={preview}
             selection={selection}
+            enteredGroupId={enteredGroupId}
+            viewport={viewport}
+            activeTool={activeTool}
+            penDraftRef={penDraftRef}
+            nextVectorId={nextId}
+            onCreateVectorPath={insertVectorPath}
+            pointEdit={pointEdit}
+            onStartPointEdit={id => {
+              setInspectorTab('design');
+              setSelection(singleLayerSelection(id));
+              setPointEdit({ layerId: id, anchorIds: [] });
+            }}
+            onSelectVectorAnchors={ids => setPointEdit(current => current && { ...current, anchorIds: ids })}
+            onDeleteVectorAnchors={deleteVectorAnchors}
+            onCommitVectorGeometry={commitVectorGeometry}
+            pendingShapeType={pendingShapeType}
+            spacePanning={spacePanning}
+            artboardMeasureRef={artboardMeasureRef}
+            canvasOverlay={
+              <EditorToolbar
+                activeTool={spacePanning ? 'pan' : activeTool}
+                activeShapeTool={pendingShapeType ?? lastShapeType}
+                canUndo={history.past.length > 0}
+                canRedo={history.future.length > 0}
+                canGroup={selectedIds.length >= 1}
+                canUngroup={selectedIds.some(id => layerMap.get(id)?.kind === 'group')}
+                onSelectTool={tool => {
+                  if (tool === 'select' || tool === 'pan' || tool === 'pen') {
+                    setActiveTool(tool);
+                    setPendingShapeType(null);
+                  }
+                }}
+                onSelectQuickShape={shapeType => {
+                  setActiveTool('shape');
+                  setPendingShapeType(shapeType);
+                  setLastShapeType(shapeType);
+                }}
+                onOpenAllShapes={() => setShapeModalOpen(true)}
+                onOpenIcons={() => setIconsModal({ open: true, mode: 'add' })}
+                onOpenSvg={() => setSvgModalOpen(true)}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                onGroup={handleGroupSelection}
+                onUngroup={() => handleUngroupSelection()}
+              />
+            }
             selectedInPreview={machine.isSelected}
             motionEngine={motionEngine}
             activeTransition={machine.activeTransition}
@@ -849,6 +1693,10 @@ export default function Playground({
             enteringLayerIds={enteringLayerIds}
             onLayerEnterComplete={handleLayerEnterComplete}
             onSelect={setSelection}
+            onEnterGroup={setEnteredGroupId}
+            onChangeViewport={setViewport}
+            onFitArtwork={handleFitArtwork}
+            onZoomToSelection={handleZoomToSelection}
             onSelectState={setStateIndex}
             onEditStatePrototype={idx => {
               setStateIndex(idx);
@@ -856,11 +1704,25 @@ export default function Playground({
             }}
             onAddState={handleAddState}
             onDeleteState={handleDeleteState}
+            onBeginGesture={handleBeginGesture}
+            onEndGesture={handleEndGesture}
             onMoveRoot={moveRoot}
-            onTransformLayer={transformLayer}
+            onTransformLayer={patchLayerInteractive}
+            onBatchMoveLayers={batchMoveLayersInteractive}
+            onAltDuplicate={handleAltDuplicate}
+            onRecordDuplicationDisplacement={handleRecordDuplicationDisplacement}
+            onCreateDrawnShape={(shapeType, rect) => insertShapeLayer(shapeType, rect)}
           />
 
           <PropertiesPanel
+            onRenameLayer={handleRenameLayer}
+            pointEdit={pointEdit}
+            onCommitVectorGeometry={commitVectorGeometry}
+            onStartPointEdit={id => {
+              setActiveTool('select');
+              setPointEdit({ layerId: id, anchorIds: [] });
+            }}
+            onDeleteVectorAnchors={deleteVectorAnchors}
             preview={preview}
             inspectorTab={inspectorTab}
             onChangeInspectorTab={setInspectorTab}
@@ -875,13 +1737,27 @@ export default function Playground({
             onUpdateRoot={updateRoot}
             onResetRoot={resetRoot}
             onUpdateLayer={updateLayerProp}
+            onPatchLayer={batchPatchLayerHelper}
+            onBatchPatchLayers={batchPatchLayersCommitted}
             onResetLayer={resetLayerProp}
             onMoveOrder={handleMoveOrder}
+            onReparentOut={id => {
+              const currLayer = layerMap.get(id);
+              const grandParent = currLayer?.parentId
+                ? layerMap.get(currLayer.parentId)?.parentId
+                : undefined;
+              handleReparentLayer(id, grandParent);
+            }}
+            onGroupSelection={handleGroupSelection}
+            onUngroupSelection={handleUngroupSelection}
             onChangeShapeType={handleChangeShapeType}
             onOpenIconsForLayer={layerId =>
               setIconsModal({ open: true, mode: 'replace', layerId })
             }
-            onTogglePreserveSvgColors={handleTogglePreserveSvgColors}
+            onSetSvgEditMode={handleSetSvgEditMode}
+            onUpdateSvgSlotPaint={updateSvgSlotPaint}
+            onResetSvgSlotPaint={resetSvgSlotPaint}
+            onResetAllSvgSlotPaints={resetAllSvgSlotPaints}
             onRenameState={handleRenameState}
             onUpdateStateInteractions={handleUpdateStateInteractions}
           />
@@ -904,9 +1780,10 @@ export default function Playground({
               type="button"
               className="layer-mini-btn"
               aria-label="Dismiss template notice"
+              title="Dismiss template notice"
               onClick={() => setHandoffNotice(null)}
             >
-              <EditorGlyph name="close" size={14} />
+              <Icon name="close" size={14} />
             </button>
           </div>
         )}
@@ -915,7 +1792,7 @@ export default function Playground({
       <ShapeModal
         open={shapeModalOpen}
         lastSelectedType={lastShapeType}
-        onSelect={handleAddShape}
+        onSelect={shapeType => insertShapeLayer(shapeType)}
         onClose={() => setShapeModalOpen(false)}
       />
 
@@ -946,21 +1823,42 @@ export default function Playground({
         onClose={() => setSavedModalOpen(false)}
       />
 
-      {exportModalOpen && <ExportModal
-        open
-        project={project}
-        onChangeMotionEngine={handleChangeMotionEngine}
-        onExport={format => {
-          pendingSaveRef.current = null;
-          const result = persistActiveComponent(activeId, project, stateIndex, {
-            forceSave: true,
-            exportedFormat: format,
-          });
-          setSavedEntries(result.entries);
-          setSaveStatus(result.status);
-        }}
-        onClose={() => setExportModalOpen(false)}
-      />}
+      {exportModalOpen && (
+        <ExportModal
+          open
+          project={project}
+          onChangeMotionEngine={handleChangeMotionEngine}
+          onExport={format => {
+            pendingSaveRef.current = null;
+            const result = persistActiveComponent(activeId, project, stateIndex, {
+              forceSave: true,
+              exportedFormat: format,
+            });
+            setSavedEntries(result.entries);
+            setSaveStatus(result.status);
+          }}
+          onClose={() => setExportModalOpen(false)}
+        />
+      )}
     </main>
   );
+
+  function batchPatchLayerHelper(layerId: string, patch: Partial<LayerProps>) {
+    commitProjectChange('Edit layer paint', prev => ({
+      project: {
+        ...prev,
+        states: prev.states.map((s, i) => {
+          if (i !== stateIndexRef.current) return s;
+          const prevLayer = s.layers[layerId] ?? {};
+          return {
+            ...s,
+            layers: {
+              ...s.layers,
+              [layerId]: { ...prevLayer, ...patch },
+            },
+          };
+        }),
+      },
+    }));
+  }
 }

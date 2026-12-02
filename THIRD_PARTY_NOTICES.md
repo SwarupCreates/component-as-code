@@ -1,5 +1,13 @@
 # Third-Party Notices
 
+## Google Material Symbols
+
+Component as Code bundles an official Google Fonts Material Symbols Outlined WOFF2 subset under the [Apache License 2.0](public/fonts/Material-Symbols-LICENSE.txt). The subset covers the ligatures in [the icon registry](src/components/iconRegistry.ts) with variable fill and optical size and fixed weight 400 and grade 0. [Subset request](https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&icon_names=add,arrow_back,arrow_downward,arrow_outward,arrow_selector_tool,arrow_upward,category,center_focus_strong,check,chevron_right,close,code,coffee,colorize,content_copy,contrast,dark_mode,delete,description,design_services,download,edit,error,expand_more,fit_screen,folder,grid_view,layers,light_mode,open_in_new,palette,pan_tool,play_arrow,progress_activity,radio_button_unchecked,rectangle,redo,remove,restart_alt,search,select_all,stylus_fountain_pen,undo,ungroup,upload_file,visibility,visibility_off&display=block)
+
+The Symbols browser ships the original 24 px [check_box SVGs](https://github.com/google/material-design-icons/tree/master/symbols/web/check_box) in Outlined, Rounded and Sharp as family specimens. The Select, idle Pan and Pen cursors use the official 24 px filled [arrow_selector_tool](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/arrow_selector_tool/fill1/24px.svg), [pan_tool](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/pan_tool/fill1/24px.svg) and [stylus_fountain_pen](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/stylus_fountain_pen/fill1/24px.svg) paths. They retain upstream viewBoxes and path data, add a cursor contrast outline and rotate and position the nib. The closed hand is a CAC cursor asset. The mobile menu uses the proportions of the official [menu symbol](https://github.com/google/material-design-icons/tree/master/symbols/web/menu/materialsymbolsoutlined) for its animated bars.
+
+The contextual Pen cursors retain the nib asset and add a scaled official [add](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/add/fill1/24px.svg), [remove](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/remove/fill1/24px.svg), or [radio_button_unchecked](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/radio_button_unchecked/fill1/24px.svg) badge. The badge transforms and contrast treatments are CAC additions. The source path geometry and nib hotspot are preserved.
+
 ## tech-stack-icons
 
 Component as Code extracts selected SVG brand marks (`react`, `typescript`, `motion`, `css3`) at build time from `tech-stack-icons` (`https://tech-stack-icons.com`).

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimationEngineSelector } from '../components/AnimationEngineSelector';
 import { CurveEditor } from './CurveEditor';
-import { EditorGlyph } from './EditorIcons';
+import { Icon } from '../components/Icon';
 import {
   ACTION_OPTIONS,
   ANIMATION_OPTIONS,
@@ -311,7 +311,7 @@ export function PrototypePanel({
               }}
             >
               <span>{currentState.name}</span>
-              <EditorGlyph name="edit" size={14} className="file-edit-hint" />
+              <Icon name="edit" size={14} className="file-edit-hint" />
             </button>
           )}
         </div>
@@ -336,7 +336,7 @@ export function PrototypePanel({
             aria-label="Add interaction"
             onClick={handleAddInteraction}
           >
-            <EditorGlyph name="add" size={14} />
+            <Icon name="add" size={14} />
             Add
           </button>
         </div>
@@ -371,7 +371,7 @@ export function PrototypePanel({
                       aria-label={`Remove ${transitionSummary(rule, states)}`}
                       onClick={() => handleDeleteInteraction(rule.id)}
                     >
-                      <EditorGlyph name="close" size={13} />
+                      <Icon name="close" size={13} />
                     </button>
                   </div>
 

@@ -1,7 +1,7 @@
 import { renderGraphicNodes } from './renderGraphicNodes';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TechStackLogo } from '../components/TechStackLogo';
-import { EditorGlyph } from './EditorIcons';
+import { Icon } from '../components/Icon';
 import { convertSvgToReactComponent, parseSvgToGraphic } from './svgToReact';
 import type { SvgGraphic } from './types';
 
@@ -100,9 +100,10 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
             type="button"
             className="icon-button"
             aria-label="Close SVG import modal"
+            title="Close SVG import modal"
             onClick={onClose}
           >
-            <EditorGlyph name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
 
@@ -129,7 +130,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
             className="workbar-tool-btn"
             onClick={() => fileInputRef.current?.click()}
           >
-            <EditorGlyph name="upload" size={15} />
+            <Icon name="upload" size={15} />
             <span>Choose .svg file</span>
           </button>
 
@@ -166,7 +167,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
                 className="tool-chip"
                 onClick={copyReactSvg}
               >
-                <EditorGlyph name={copied ? 'check' : 'copy'} size={13} />
+                <Icon name={copied ? 'check' : 'copy'} size={13} />
                 {copied ? 'Copied' : 'Copy TSX'}
               </button>
             </div>
@@ -208,7 +209,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
                 onClose();
               }}
             >
-              <EditorGlyph name="add" size={16} />
+              <Icon name="add" size={16} />
               <span>Add SVG to canvas</span>
             </button>
           </div>

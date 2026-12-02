@@ -1,7 +1,10 @@
 import { createInitialProject } from './defaults';
+import { normalizeHierarchy } from './hierarchy';
+import { normalizeVectorGeometry } from './vectorPath';
 import { migrateLegacyStateDelays } from './motionMath';
 import { isShapeType } from './shapes';
-import type { ComponentProject } from './types';
+import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './svgPaint';
+import { isImportedSvgGraphic, type ComponentProject } from './types';
 
 const SAVED_COMPONENTS_KEY = 'cac.saved-components.v1';
 const ACTIVE_COMPONENT_KEY = 'cac.active-component-id.v1';
@@ -21,7 +24,7 @@ export function createComponentId(): string {
   return `comp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function normalizeProject(raw: unknown): ComponentProject | null {
+export function normalizeProject(raw: unknown): ComponentProject | null {
   if (!raw || typeof raw !== 'object') return null;
   const candidate = raw as Partial<ComponentProject>;
   if (!Array.isArray(candidate.layers) || !Array.isArray(candidate.states) || candidate.states.length === 0) {
@@ -31,21 +34,103 @@ function normalizeProject(raw: unknown): ComponentProject | null {
     ...st,
     isBase: idx === 0 ? true : Boolean(st.isBase),
     interactions: Array.isArray(st.interactions) ? st.interactions : undefined,
-    root: st.root && typeof st.root === 'object' ? st.root : {},
-    layers: st.layers && typeof st.layers === 'object' ? st.layers : {},
+    root: st.root && typeof st.root === 'object' ? { ...st.root } : {},
+    layers: st.layers && typeof st.layers === 'object' ? { ...st.layers } : {},
   }));
   const states = migrateLegacyStateDelays(normalizedStates);
-  const layers = candidate.layers
+  const rawLayers = candidate.layers
     .filter(layer => layer && typeof layer === 'object' && typeof layer.id === 'string')
-    .map(layer =>
-      layer.kind === 'shape'
-        ? {
-            ...layer,
-            shapeType: isShapeType(layer.shapeType) ? layer.shapeType : ('rectangle' as const),
-          }
-        : layer,
-    );
+    .map(layer => {
+      if (layer.kind === 'group') {
+        return {
+          ...layer,
+          kind: 'group' as const,
+          childrenIds: Array.isArray(layer.childrenIds)
+            ? layer.childrenIds.filter((cid): cid is string => typeof cid === 'string')
+            : [],
+        };
+      }
+      if (layer.kind === 'shape') {
+        return {
+          ...layer,
+          shapeType: isShapeType(layer.shapeType) ? layer.shapeType : ('rectangle' as const),
+        };
+      }
+      if (layer.kind === 'path') {
+        return { ...layer, geometry: normalizeVectorGeometry(layer.geometry) };
+      }
+      if (layer.kind === 'icon' && layer.graphic) {
+        const imported = isImportedSvgGraphic(layer.graphic);
+        const paintSlots = layer.graphic.nodes?.length
+          ? ensureGraphicPaintSlots(layer.graphic)
+          : layer.graphic.paintSlots;
+        return {
+          ...layer,
+          graphic: {
+            ...layer.graphic,
+            sourceKind: layer.graphic.sourceKind ?? (imported ? 'svg' : 'symbol'),
+            ...(paintSlots ? { paintSlots } : {}),
+          },
+        };
+      }
+      return layer;
+    });
+  const layers = normalizeHierarchy(rawLayers);
+
+  // Backfill v1 SVG layer paint seeds non-destructively when svgEditMode / paint unions are absent.
+  const baseState = states[0];
+  if (baseState) {
+    for (const layer of layers) {
+      if (layer.kind !== 'icon' || !layer.graphic) continue;
+      const existing = baseState.layers[layer.id] ?? {};
+      const imported = isImportedSvgGraphic(layer.graphic);
+      if (imported && existing.svgEditMode === undefined) {
+        const seeded = seedLayerPropsFromSvg(
+          layer.graphic,
+          existing.width ?? 68,
+          existing.height ?? 68,
+        );
+        const preserve = layer.graphic.preserveColors !== false;
+        const looksLikeOldIconDefault =
+          existing.fill === '#df5936' && (existing.strokeWidth ?? 0) === 0;
+        baseState.layers[layer.id] = preserve || looksLikeOldIconDefault
+          ? {
+              ...seeded,
+              ...existing,
+              fill: seeded.fill ?? existing.fill,
+              fillOpacity: seeded.fillOpacity ?? existing.fillOpacity,
+              fillPaint: seeded.fillPaint,
+              stroke: seeded.stroke ?? existing.stroke,
+              strokeOpacity: seeded.strokeOpacity ?? existing.strokeOpacity,
+              strokePaint: seeded.strokePaint,
+              strokeWidth: seeded.strokeWidth ?? existing.strokeWidth,
+              strokeLinecap: seeded.strokeLinecap,
+              strokeLinejoin: seeded.strokeLinejoin,
+              svgEditMode: preserve ? 'preserve' : 'override',
+            }
+          : {
+              ...existing,
+              fillPaint: existing.fillPaint ?? {
+                kind: 'solid',
+                color: existing.fill ?? '#22231e',
+                opacity: existing.fillOpacity ?? 1,
+              },
+              strokePaint: existing.strokePaint ?? (
+                (existing.strokeWidth ?? 0) > 0
+                  ? {
+                      kind: 'solid',
+                      color: existing.stroke ?? '#22231e',
+                      opacity: existing.strokeOpacity ?? 1,
+                    }
+                  : { kind: 'none' }
+              ),
+              svgEditMode: preserve ? 'preserve' : 'override',
+            };
+      }
+    }
+  }
   return {
+    schemaVersion: 2,
     fileName: typeof candidate.fileName === 'string' && candidate.fileName.trim() ? candidate.fileName : 'Untitled',
     motionEngine:
       candidate.motionEngine === 'framer-motion' ||

@@ -1,12 +1,12 @@
 import { createShapeDefaults, createIconDefaults } from '../../playground/defaults';
 import { createDefaultTransition } from '../../playground/motionMath';
+import { extractSvgPaintSlots } from '../../playground/svgPaint';
 import type { ComponentProject, MotionEngine, SvgGraphic } from '../../playground/types';
 
 export const CLOUD_STACK_LIMITATIONS: readonly string[] = [
-  'Flat sibling layers replace grouped <motion.g> card+icon parent-child nesting (pending Phase 3 Nested Groups).',
-  'Per-layer transition staggers (0s GCP, 0.05s AWS, 0.10s Azure) flatten to state-level transition timing.',
-  'Outline-to-color opacity crossfade is omitted (layers lack unified opacity & multi-layer crossfades); full-color/gradient SVG artwork is preserved across states.',
-  'Azure SVG linear gradients are preserved via preserveColors cleanly, but gradient stops cannot be edited or animated per state in Inspector yet.',
+  'Flat sibling layers replace grouped <motion.g> card+icon parent-child nesting (pending Phase 3 Batch 2 Nested Groups).',
+  'Per-layer transition staggers (0s GCP, 0.05s AWS, 0.10s Azure) and independent 100ms/400ms icon crossfade delays flatten to state-level transition timing (pending Phase 3 Batch 4–5).',
+  'State-specific uniform dark outline (Collapsed) and original multicolored / gradient SVG crossfades are active via Phase 3 Batch 1, while interactive stop-level gradient animations remain planned.',
   'Combined hover || focus || click toggle + Escape reset is modeled as standard While hovering + On click state rules.',
 ];
 
@@ -30,93 +30,105 @@ const GCP_PATHS = [
   'M60.6871 39.6704C64.0559 41.7923 66.7309 44.8526 68.3832 48.4746L68.3793 48.4752C71.2626 49.7928 73.6428 52.0071 75.1643 54.7877C76.6858 57.5685 77.2671 60.7673 76.8219 63.9056C76.3652 67.0498 74.9102 69.9647 72.671 72.2193C70.4316 74.4739 67.5265 75.9494 64.3849 76.4279L53.1299 78.2554L51.9772 78.2546L50.5708 69.5926L51.6742 69.2898L62.9308 67.4729C66.0409 66.968 68.1568 64.0497 67.6558 60.9645C67.1538 57.8725 64.2239 55.7776 61.1139 56.2826L60.9326 55.1663C60.6886 53.4689 60.0615 51.8492 59.0981 50.4304C58.139 49.018 56.8716 47.8417 55.3923 46.9896L56.3787 47.1467L62.0574 40.9059L60.6871 39.6704Z',
 ];
 
+const AZURE_NODES: SvgGraphic['nodes'] = [
+  {
+    tag: 'defs',
+    attrs: {},
+    children: [
+      {
+        tag: 'linearGradient',
+        attrs: {
+          id: 'cloud-az-g0',
+          x1: '160.659',
+          y1: '3.99934',
+          x2: '196.019',
+          y2: '118.99',
+          gradientUnits: 'userSpaceOnUse',
+        },
+        children: [
+          { tag: 'stop', attrs: { stopColor: '#3CCBF4' }, children: [] },
+          { tag: 'stop', attrs: { offset: '1', stopColor: '#2892DF' }, children: [] },
+        ],
+      },
+      {
+        tag: 'linearGradient',
+        attrs: {
+          id: 'cloud-az-g1',
+          x1: '176.927',
+          y1: '37.3717',
+          x2: '157.552',
+          y2: '75.4427',
+          gradientUnits: 'userSpaceOnUse',
+        },
+        children: [
+          { tag: 'stop', attrs: { stopColor: '#114A8B' }, children: [] },
+          { tag: 'stop', attrs: { offset: '1', stopColor: '#0669BC' }, children: [] },
+        ],
+      },
+    ],
+  },
+  { tag: 'path', attrs: { d: AZURE_PATHS[0], fill: 'url(#cloud-az-g0)' }, children: [] },
+  { tag: 'path', attrs: { d: AZURE_PATHS[1], fill: '#0078D4' }, children: [] },
+  { tag: 'path', attrs: { d: AZURE_PATHS[2], fill: 'url(#cloud-az-g1)' }, children: [] },
+];
+
 const AZURE_GRAPHIC: SvgGraphic = {
   name: 'Azure icon',
   style: 'outlined',
   filled: true,
+  sourceKind: 'svg',
   viewBox: '156.5 35.5 45 46.5',
   rawWidth: 45,
   rawHeight: 46.5,
   preserveColors: true,
   preserveAspectRatio: 'xMidYMid meet',
   paths: AZURE_PATHS,
-  nodes: [
-    {
-      tag: 'defs',
-      attrs: {},
-      children: [
-        {
-          tag: 'linearGradient',
-          attrs: {
-            id: 'cloud-az-g0',
-            x1: '160.659',
-            y1: '3.99934',
-            x2: '196.019',
-            y2: '118.99',
-            gradientUnits: 'userSpaceOnUse',
-          },
-          children: [
-            { tag: 'stop', attrs: { stopColor: '#3CCBF4' }, children: [] },
-            { tag: 'stop', attrs: { offset: '1', stopColor: '#2892DF' }, children: [] },
-          ],
-        },
-        {
-          tag: 'linearGradient',
-          attrs: {
-            id: 'cloud-az-g1',
-            x1: '176.927',
-            y1: '37.3717',
-            x2: '157.552',
-            y2: '75.4427',
-            gradientUnits: 'userSpaceOnUse',
-          },
-          children: [
-            { tag: 'stop', attrs: { stopColor: '#114A8B' }, children: [] },
-            { tag: 'stop', attrs: { offset: '1', stopColor: '#0669BC' }, children: [] },
-          ],
-        },
-      ],
-    },
-    { tag: 'path', attrs: { d: AZURE_PATHS[0], fill: 'url(#cloud-az-g0)' }, children: [] },
-    { tag: 'path', attrs: { d: AZURE_PATHS[1], fill: '#0078D4' }, children: [] },
-    { tag: 'path', attrs: { d: AZURE_PATHS[2], fill: 'url(#cloud-az-g1)' }, children: [] },
-  ],
+  nodes: AZURE_NODES,
+  paintSlots: extractSvgPaintSlots(AZURE_NODES),
 };
+
+const AWS_NODES: SvgGraphic['nodes'] = [
+  { tag: 'path', attrs: { d: AWS_PATHS[0], fill: '#434343' }, children: [] },
+  { tag: 'path', attrs: { d: AWS_PATHS[1], fill: '#434343' }, children: [] },
+  { tag: 'path', attrs: { d: AWS_PATHS[2], fill: '#434343' }, children: [] },
+  { tag: 'path', attrs: { d: AWS_PATHS[3], fill: '#FFFFFF' }, children: [] },
+];
 
 const AWS_GRAPHIC: SvgGraphic = {
   name: 'AWS icon',
   style: 'outlined',
   filled: true,
+  sourceKind: 'svg',
   viewBox: '82.5 49.5 63 34.5',
   rawWidth: 63,
   rawHeight: 34.5,
   preserveColors: true,
   preserveAspectRatio: 'xMidYMid meet',
   paths: AWS_PATHS,
-  nodes: [
-    { tag: 'path', attrs: { d: AWS_PATHS[0], fill: '#434343' }, children: [] },
-    { tag: 'path', attrs: { d: AWS_PATHS[1], fill: '#434343' }, children: [] },
-    { tag: 'path', attrs: { d: AWS_PATHS[2], fill: '#434343' }, children: [] },
-    { tag: 'path', attrs: { d: AWS_PATHS[3], fill: '#FFFFFF' }, children: [] },
-  ],
+  nodes: AWS_NODES,
+  paintSlots: extractSvgPaintSlots(AWS_NODES),
 };
+
+const GCP_NODES: SvgGraphic['nodes'] = [
+  { tag: 'path', attrs: { d: GCP_PATHS[0], fill: '#34A853' }, children: [] },
+  { tag: 'path', attrs: { d: GCP_PATHS[1], fill: '#FBBC05' }, children: [] },
+  { tag: 'path', attrs: { d: GCP_PATHS[2], fill: '#EA4335' }, children: [] },
+  { tag: 'path', attrs: { d: GCP_PATHS[3], fill: '#4285F4' }, children: [] },
+];
 
 const GCP_GRAPHIC: SvgGraphic = {
   name: 'GCP icon',
   style: 'outlined',
   filled: true,
+  sourceKind: 'svg',
   viewBox: '24.4 36.4 53 44.5',
   rawWidth: 53,
   rawHeight: 44.5,
   preserveColors: true,
   preserveAspectRatio: 'xMidYMid meet',
   paths: GCP_PATHS,
-  nodes: [
-    { tag: 'path', attrs: { d: GCP_PATHS[0], fill: '#34A853' }, children: [] },
-    { tag: 'path', attrs: { d: GCP_PATHS[1], fill: '#FBBC05' }, children: [] },
-    { tag: 'path', attrs: { d: GCP_PATHS[2], fill: '#EA4335' }, children: [] },
-    { tag: 'path', attrs: { d: GCP_PATHS[3], fill: '#4285F4' }, children: [] },
-  ],
+  nodes: GCP_NODES,
+  paintSlots: extractSvgPaintSlots(GCP_NODES),
 };
 
 const CLOUD_STACK_SPRING = createDefaultTransition({
@@ -188,12 +200,18 @@ export function createCloudStackProject(engine: MotionEngine = 'framer-motion'):
             height: 46.5,
             rotation: 3.9,
             scale: 1,
-            fill: '#3ccbf4',
+            opacity: 1,
+            fill: '#131317',
             fillOpacity: 1,
+            fillPaint: { kind: 'solid', color: '#131317', opacity: 1 },
             stroke: '#5a5d7b',
             strokeOpacity: 1,
-            strokeWidth: 0,
+            strokePaint: { kind: 'solid', color: '#5a5d7b', opacity: 1 },
+            strokeWidth: 1,
+            strokeLinecap: 'butt',
+            strokeLinejoin: 'miter',
             cornerRadius: 0,
+            svgEditMode: 'override',
           },
           'cs-aws-card': {
             ...cardBase,
@@ -218,12 +236,18 @@ export function createCloudStackProject(engine: MotionEngine = 'framer-motion'):
             height: 34.5,
             rotation: 0.6,
             scale: 0.9,
-            fill: '#434343',
+            opacity: 1,
+            fill: '#131317',
             fillOpacity: 1,
+            fillPaint: { kind: 'solid', color: '#131317', opacity: 1 },
             stroke: '#5a5d7b',
             strokeOpacity: 1,
-            strokeWidth: 0,
+            strokePaint: { kind: 'solid', color: '#5a5d7b', opacity: 1 },
+            strokeWidth: 1,
+            strokeLinecap: 'butt',
+            strokeLinejoin: 'miter',
             cornerRadius: 0,
+            svgEditMode: 'override',
           },
           'cs-gcp-card': {
             ...cardBase,
@@ -248,12 +272,18 @@ export function createCloudStackProject(engine: MotionEngine = 'framer-motion'):
             height: 44.5,
             rotation: -5.2,
             scale: 0.95,
-            fill: '#4285f4',
+            opacity: 1,
+            fill: '#131317',
             fillOpacity: 1,
+            fillPaint: { kind: 'solid', color: '#131317', opacity: 1 },
             stroke: '#5a5d7b',
             strokeOpacity: 1,
-            strokeWidth: 0,
+            strokePaint: { kind: 'solid', color: '#5a5d7b', opacity: 1 },
+            strokeWidth: 1,
+            strokeLinecap: 'butt',
+            strokeLinejoin: 'miter',
             cornerRadius: 0,
+            svgEditMode: 'override',
           },
         },
       },
@@ -284,6 +314,8 @@ export function createCloudStackProject(engine: MotionEngine = 'framer-motion'):
             y: 0.8,
             rotation: -0.4,
             scale: 1,
+            svgEditMode: 'preserve',
+            strokeWidth: 0,
           },
           'cs-aws-card': {
             x: 4.5,
@@ -298,6 +330,8 @@ export function createCloudStackProject(engine: MotionEngine = 'framer-motion'):
             y: -5.3,
             rotation: 0,
             scale: 1,
+            svgEditMode: 'preserve',
+            strokeWidth: 0,
           },
           'cs-gcp-card': {
             x: -62.4,
@@ -312,6 +346,8 @@ export function createCloudStackProject(engine: MotionEngine = 'framer-motion'):
             y: 1.9,
             rotation: -2,
             scale: 1,
+            svgEditMode: 'preserve',
+            strokeWidth: 0,
           },
         },
       },

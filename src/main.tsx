@@ -5,7 +5,6 @@ import { layoutSpring, selectionSpring, useLayoutMotion } from './motion';
 import { Brand, HamburgerIcon, Icon } from './ui';
 import { usePersonalization } from './theme';
 import { PersonalizeLauncher } from './components/PersonalizeLauncher';
-import { EditorGlyph } from './playground/EditorIcons';
 import { localLibraryRegistry } from './library/registry';
 import type { LibraryComponentEntry } from './library/types';
 import { createComponentId, openProjectFromTemplate } from './playground/storage';
@@ -235,7 +234,7 @@ function App() {
                     }}
                   >
                     <span className="nav-link-content">
-                      <EditorGlyph name="palette" size={18} />
+                      <Icon name="palette" size={18} />
                       <span>Personalize</span>
                     </span>
                   </button>

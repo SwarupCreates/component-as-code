@@ -84,7 +84,7 @@ export function parseSvgMarkup(
     if (d) paths.push(d);
   });
   if (!paths.length) return null;
-  return { name, style, filled, viewBox, paths };
+  return { name, style, filled, sourceKind: 'symbol', viewBox, paths };
 }
 
 export async function loadMaterialSymbolsCatalog(signal?: AbortSignal): Promise<string[]> {

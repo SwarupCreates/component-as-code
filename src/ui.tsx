@@ -2,12 +2,12 @@ import React, { type ReactNode } from 'react';
 import { m } from 'motion/react';
 import { layoutSpring, useLayoutMotion } from './motion';
 import { ReactComponent as BrandLogo } from './reactComponents/brandLogo';
+import { Icon } from './components/Icon';
+import type { IconName } from './components/iconRegistry';
 
 export const repository = 'https://github.com/SwarupCreates/component-as-code';
 
-export function Icon({ name, className = '' }: { name: string; className?: string }) {
-  return <span aria-hidden="true" className={'symbol ' + className}>{name}</span>;
-}
+export { Icon };
 
 export function HamburgerIcon({ open }: { open: boolean }) {
   const animateMotion = useLayoutMotion();
@@ -69,7 +69,7 @@ export function Brand() {
 type ActionProps = {
   href: string;
   children: ReactNode;
-  icon?: string;
+  icon?: IconName;
   secondary?: boolean;
   external?: boolean;
 };

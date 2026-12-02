@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { EditorGlyph } from './EditorIcons';
+import { Icon } from '../components/Icon';
 import {
   estimateSpringDurationMs,
   evaluateSpringAt,
@@ -348,7 +348,7 @@ export function CurveEditor({
                 onChange({ easing: 'custom-bezier', bezier: inverted });
               }}
             >
-              <EditorGlyph name="reset" size={14} />
+              <Icon name="reset" size={14} />
             </button>
           </div>
 

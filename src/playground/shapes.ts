@@ -6,6 +6,7 @@ import {
   type LayerProps,
   type ShapeType,
 } from './types';
+import { compileVectorPath } from './vectorPath';
 
 export type ShapeCategory = 'all' | 'basic' | 'polygons' | 'lines' | 'geometric';
 
@@ -425,6 +426,14 @@ export function getShapeDefinition(shapeType: ShapeType | undefined): ShapeDefin
 
 export function isBoxShape(shapeType: ShapeType | undefined): boolean {
   return getShapeDefinition(shapeType).renderAs === 'box';
+}
+
+export function buildLayerVectorGeometry(layer: LayerBase, props: LayerProps) {
+  if (layer.kind === 'path') {
+    return { ...compileVectorPath(layer.geometry), preserveAspectRatio: 'none', minimumStroke: 0 };
+  }
+  const geometry = buildShapeSvgPath(resolveShapeType(layer), props);
+  return { ...geometry, openD: '', preserveAspectRatio: undefined, minimumStroke: geometry.isOpen ? 1 : 0 };
 }
 
 export function resolveShapeLayerProps(

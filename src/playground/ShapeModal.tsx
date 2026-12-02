@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
-import { EditorGlyph } from './EditorIcons';
+import { Icon } from '../components/Icon';
 import {
   SHAPE_CATEGORIES,
   SHAPE_DEFINITIONS,
@@ -118,15 +118,16 @@ export function ShapeModal({
             type="button"
             className="icon-button"
             aria-label="Close shape modal"
+            title="Close shape modal"
             onClick={onClose}
           >
-            <EditorGlyph name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
 
         <div className="icons-modal-toolbar">
           <label className="icons-modal-search">
-            <EditorGlyph name="search" size={16} />
+            <Icon name="search" size={16} />
             <input
               ref={inputRef}
               type="search"

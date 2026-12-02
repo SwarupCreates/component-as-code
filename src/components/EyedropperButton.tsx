@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { EditorGlyph } from '../playground/EditorIcons';
+import { Icon } from './Icon';
 import { parseHexInput, rgbToHex } from '../personalization/colorMath';
 
 type BrowserEyeDropperResult = { sRGBHex: string };
@@ -332,7 +332,7 @@ export function EyedropperButton({
         title={titleText}
         onClick={handleTogglePick}
       >
-        <EditorGlyph name="colorize" size={compact ? 15 : 16} />
+        <Icon name="colorize" size={compact ? 15 : 16} />
       </button>
 
       {pickingMode === 'fallback' &&

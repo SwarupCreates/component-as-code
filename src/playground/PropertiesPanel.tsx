@@ -2,22 +2,36 @@ import React, { useEffect, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { ColorSpectrumPicker } from '../components/ColorSpectrumPicker';
 import { EyedropperButton } from '../components/EyedropperButton';
-import { EditorGlyph } from './EditorIcons';
+import { Icon } from '../components/Icon';
+import {
+  getGroupChildren,
+  getLayerMap,
+  getSiblingLayers,
+  getTopmostSelectedIds,
+} from './hierarchy';
 import { transitionSummary } from './motionMath';
 import { PrototypePanel } from './PrototypePanel';
+import { SelectionColorsSection } from './SelectionColorsSection';
+import { resolveSvgAppearance } from './svgPaint';
 import {
   SHAPE_CATEGORIES,
   SHAPE_DEFINITIONS,
   getShapeDefinition,
+  isBoxShape,
   resolveShapeLayerProps,
   resolveShapeType,
 } from './shapes';
 import { resolveStateInteractions } from './useStateMachine';
+import { isValidSubpath, moveBezierHandle, setHandleMode } from './vectorPath';
+import type { PointEditSelection } from './useVectorPointEditor';
 import {
   clamp,
   isLayerOverridden,
   isRootOverridden,
   normalizeHex,
+  resolveLayerFillPaint,
+  resolveLayerProps,
+  resolveLayerStrokePaint,
   resolveRootProps,
   type ComponentState,
   type LayerBase,
@@ -28,11 +42,24 @@ import {
   type ShapeType,
   type StateInteraction,
   type StateNameValidation,
+  type StrokeLinecap,
+  type StrokeLinejoin,
+  type SvgEditMode,
+  type VectorPaint,
+  type VectorGeometry,
+  type VectorPathLayer,
+  type BezierAnchor,
+  type HandleMode,
 } from './types';
 
 export type InspectorTab = 'design' | 'prototype';
 
 type PropertiesPanelProps = {
+  pointEdit: PointEditSelection | null;
+  onCommitVectorGeometry: (id: string, geometry: VectorGeometry, label: string) => void;
+  onStartPointEdit: (id: string) => void;
+  onDeleteVectorAnchors: (ids: string[]) => void;
+  onRenameLayer: (id: string, name: string) => void;
   preview: boolean;
   inspectorTab: InspectorTab;
   onChangeInspectorTab: (tab: InspectorTab) => void;
@@ -51,11 +78,19 @@ type PropertiesPanelProps = {
     prop: K,
     value: LayerProps[K],
   ) => void;
+  onPatchLayer: (layerId: string, patch: Partial<LayerProps>) => void;
+  onBatchPatchLayers: (layerIds: string[], patch: Partial<LayerProps>) => void;
   onResetLayer: <K extends keyof LayerProps>(layerId: string, prop: K) => void;
   onMoveOrder: (layerId: string, direction: -1 | 1) => void;
+  onReparentOut?: (layerId: string) => void;
+  onGroupSelection: () => void;
+  onUngroupSelection: (groupIds?: string[]) => void;
   onChangeShapeType: (layerId: string, shapeType: ShapeType) => void;
   onOpenIconsForLayer: (layerId: string) => void;
-  onTogglePreserveSvgColors: (layerId: string) => void;
+  onSetSvgEditMode: (layerId: string, mode: SvgEditMode) => void;
+  onUpdateSvgSlotPaint: (layerId: string, slotId: string, paint: VectorPaint) => void;
+  onResetSvgSlotPaint: (layerId: string, slotId: string) => void;
+  onResetAllSvgSlotPaints: (layerId: string) => void;
   onRenameState: (stateId: string, name: string) => StateNameValidation;
   onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[]) => void;
 };
@@ -80,7 +115,7 @@ function OverrideTag({
     >
       <span className="override-dot" aria-hidden="true" />
       <span>Edited</span>
-      <EditorGlyph name="reset" size={12} />
+      <Icon name="reset" size={12} />
     </button>
   );
 }
@@ -88,6 +123,7 @@ function OverrideTag({
 function NumberInput({
   label,
   value,
+  mixed = false,
   min,
   max,
   step = 1,
@@ -98,6 +134,7 @@ function NumberInput({
 }: {
   label: string;
   value: number;
+  mixed?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -107,11 +144,11 @@ function NumberInput({
   onChange: (value: number) => void;
 }) {
   const [focused, setFocused] = useState(false);
-  const [draft, setDraft] = useState(String(value));
+  const [draft, setDraft] = useState(mixed ? '' : String(value));
 
   useEffect(() => {
-    if (!focused) setDraft(String(value));
-  }, [value, focused]);
+    if (!focused) setDraft(mixed ? '' : String(value));
+  }, [value, mixed, focused]);
 
   return (
     <label className={'prop-num-field' + (overridden ? ' is-overridden' : '')}>
@@ -128,7 +165,7 @@ function NumberInput({
               onReset();
             }}
           >
-            <EditorGlyph name="reset" size={11} />
+            <Icon name="reset" size={11} />
           </button>
         )}
       </span>
@@ -136,13 +173,14 @@ function NumberInput({
         <input
           type="number"
           aria-label={label}
-          value={focused ? draft : Number.isFinite(value) ? value : 0}
+          placeholder={mixed ? 'Mixed' : undefined}
+          value={focused ? draft : mixed ? '' : Number.isFinite(value) ? value : 0}
           min={min}
           max={max}
           step={step}
           onFocus={e => {
             setFocused(true);
-            setDraft(String(value));
+            setDraft(mixed ? '' : String(value));
             e.currentTarget.select();
           }}
           onChange={e => {
@@ -181,6 +219,7 @@ function SliderField({
   min,
   max,
   step,
+  disabled = false,
   overridden = false,
   onReset,
   onChange,
@@ -191,12 +230,13 @@ function SliderField({
   min: number;
   max: number;
   step: number;
+  disabled?: boolean;
   overridden?: boolean;
   onReset?: () => void;
   onChange: (value: number) => void;
 }) {
   return (
-    <div className="prop-slider-field">
+    <div className={'prop-slider-field' + (disabled ? ' is-disabled' : '')}>
       <div className="prop-slider-head">
         <span>{label}</span>
         <div className="prop-slider-meta">
@@ -212,6 +252,7 @@ function SliderField({
         min={min}
         max={max}
         step={step}
+        disabled={disabled}
         value={value}
         onChange={e => onChange(Number(e.target.value))}
       />
@@ -223,75 +264,115 @@ function ColorOpacityField({
   title,
   color,
   opacity,
+  isNone = false,
+  allowNone = false,
   colorOverridden,
   opacityOverridden,
   onColorChange,
   onOpacityChange,
+  onToggleNone,
   onResetColor,
   onResetOpacity,
 }: {
   title: string;
   color: string;
   opacity: number;
+  isNone?: boolean;
+  allowNone?: boolean;
   colorOverridden: boolean;
   opacityOverridden: boolean;
   onColorChange: (hex: string) => void;
   onOpacityChange: (alpha: number) => void;
+  onToggleNone?: (makeNone: boolean) => void;
   onResetColor: () => void;
   onResetOpacity: () => void;
 }) {
-  const [hexDraft, setHexDraft] = useState(color);
+  const safeHex = normalizeHex(color);
+  const [hexFocused, setHexFocused] = useState(false);
+  const [hexDraft, setHexDraft] = useState(isNone ? 'none' : safeHex);
   const [spectrumOpen, setSpectrumOpen] = useState(false);
   useEffect(() => {
-    setHexDraft(color);
-  }, [color]);
+    if (!hexFocused) {
+      setHexDraft(isNone ? 'none' : safeHex);
+    }
+  }, [isNone, safeHex, hexFocused]);
 
-  const pct = Math.round(opacity * 100);
-  const safeHex = normalizeHex(color);
+  const pct = isNone ? 0 : Math.round(opacity * 100);
+  const displayedHex = hexFocused ? hexDraft : isNone ? 'none' : safeHex;
 
   return (
     <div className="prop-group">
       <div className="prop-group-head">
         <h5>{title}</h5>
-        <OverrideTag
-          overridden={colorOverridden}
-          label={`${title} color`}
-          onReset={onResetColor}
-        />
+        <div className="prop-group-head-actions">
+          {allowNone && onToggleNone && (
+            <button
+              type="button"
+              className={'none-paint-btn' + (isNone ? ' is-active' : '')}
+              aria-label={`Set ${title} to none`}
+              aria-pressed={isNone}
+              title={isNone ? `Enable ${title.toLowerCase()} color` : `Set ${title.toLowerCase()} to none`}
+              onClick={() => onToggleNone(!isNone)}
+            >
+              None
+            </button>
+          )}
+          <OverrideTag
+            overridden={colorOverridden}
+            label={`${title} color`}
+            onReset={onResetColor}
+          />
+        </div>
       </div>
 
       <div className="color-hex-row">
         <button
           type="button"
-          className={'swatch-picker swatch-picker-btn' + (spectrumOpen ? ' is-open' : '')}
+          className={
+            'swatch-picker swatch-picker-btn' +
+            (isNone ? ' is-none' : '') +
+            (spectrumOpen ? ' is-open' : '')
+          }
           title={`Open ${title.toLowerCase()} color spectrum`}
           aria-label={`${title} color`}
           aria-expanded={spectrumOpen}
-          style={{ backgroundColor: safeHex }}
+          style={isNone ? undefined : { backgroundColor: safeHex }}
           onClick={() => setSpectrumOpen(open => !open)}
         />
         <input
           type="text"
-          className="hex-input"
+          className={'hex-input' + (isNone ? ' is-none-text' : '')}
           aria-label={`${title} hex value`}
-          value={hexDraft}
+          value={displayedHex}
           maxLength={7}
+          onFocus={e => {
+            setHexFocused(true);
+            setHexDraft(isNone ? 'none' : safeHex);
+            e.currentTarget.select();
+          }}
           onChange={e => {
             const v = e.target.value;
             setHexDraft(v);
+            if (allowNone && onToggleNone && v.trim().toLowerCase() === 'none') {
+              onToggleNone(true);
+              return;
+            }
             if (/^#?[0-9a-fA-F]{6}$/.test(v.trim())) {
               const formatted = v.trim().startsWith('#') ? v.trim() : '#' + v.trim();
               onColorChange(formatted.toLowerCase());
             }
           }}
-          onBlur={() => setHexDraft(color)}
+          onBlur={() => {
+            setHexFocused(false);
+            setHexDraft(isNone ? 'none' : safeHex);
+          }}
         />
         <EyedropperButton
           label={title}
           compact
           onPick={nextHex => onColorChange(nextHex)}
         />
-        <span className="opacity-pill">{pct}%</span>
+        <span className="opacity-pill">{isNone ? 'None' : `${pct}%`}</span>
       </div>
 
       {spectrumOpen && (
@@ -309,10 +390,11 @@ function ColorOpacityField({
       <SliderField
         label={`${title} opacity`}
         value={pct}
-        display={`${pct}%`}
+        display={isNone ? 'None' : `${pct}%`}
         min={0}
         max={100}
         step={1}
+        disabled={isNone}
         overridden={opacityOverridden}
         onReset={onResetOpacity}
         onChange={nextPct => onOpacityChange(clamp(nextPct / 100, 0, 1))}
@@ -321,7 +403,87 @@ function ColorOpacityField({
   );
 }
 
+function VectorInspector({ layer, editing, onCommit, onEdit, onDelete, onRename }: {
+  layer: VectorPathLayer;
+  editing: PointEditSelection | null;
+  onCommit: PropertiesPanelProps['onCommitVectorGeometry'];
+  onEdit: () => void;
+  onDelete: PropertiesPanelProps['onDeleteVectorAnchors'];
+  onRename: PropertiesPanelProps['onRenameLayer'];
+}) {
+  const ids = editing?.anchorIds ?? [];
+  const points = layer.geometry.subpaths.flatMap(path => path.anchors.flatMap((anchor, index) =>
+    ids.includes(anchor.id) ? [{ path, anchor, index }] : []));
+  const active = points.length === 1 ? points[0] : undefined;
+  const { geometry } = layer;
+  const update = (anchor: BezierAnchor, label: string) => onCommit(layer.id, {
+    ...geometry,
+    subpaths: geometry.subpaths.map(path => path.id === active?.path.id ? {
+      ...path, anchors: path.anchors.map(a => a.id === anchor.id ? anchor : a),
+    } : path),
+  }, label);
+  const canDelete = points.length > 0 && geometry.subpaths.every(path =>
+    isValidSubpath({ ...path, anchors: path.anchors.filter(anchor => !ids.includes(anchor.id)) }));
+  return <section className="prop-group" aria-label="Vector path">
+    <h5>Vector path</h5>
+    <label className="proto-inline-field">
+      <span className="proto-inline-label">Name</span>
+      <input key={layer.name} aria-label="Vector layer name" defaultValue={layer.name}
+        onBlur={e => {
+          const value = e.currentTarget.value.trim();
+          if (value && value !== layer.name) onRename(layer.id, value);
+          else e.currentTarget.value = layer.name;
+        }}
+        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      />
+    </label>
+    {geometry.subpaths.some(path => path.closed) && <label className="proto-inline-field">
+      <span className="proto-inline-label">Fill rule</span>
+      <select aria-label="Fill rule" value={geometry.fillRule}
+        onChange={e => onCommit(layer.id, { ...geometry, fillRule: e.target.value as VectorGeometry['fillRule'] }, 'Change fill rule')}>
+        <option value="nonzero">Nonzero</option><option value="evenodd">Even–odd</option>
+      </select>
+    </label>}
+    {!geometry.subpaths.some(path => path.closed) && <p className="coord-hint">Fill is None on open paths.</p>}
+    {!editing ? <button className="tool-chip" type="button" onClick={onEdit}>
+      <Icon name="edit" size="compact" />Edit points
+    </button> : <>
+      <p className="coord-hint">Shift-click to select multiple points. Click a segment to insert. Alt-click an anchor to delete or Alt-drag a handle to make it independent. Escape exits.</p>
+      <button className="tool-chip" type="button" disabled={!canDelete} onClick={() => onDelete(ids)}>
+        <Icon name="delete" size="compact" />Delete selected anchors
+      </button>
+      {active && <>
+        <div className="prop-grid-2">
+          <NumberInput label="Anchor X" value={active.anchor.x} onChange={x => update({ ...active.anchor, x }, 'Set anchor X')} />
+          <NumberInput label="Anchor Y" value={active.anchor.y} onChange={y => update({ ...active.anchor, y }, 'Set anchor Y')} />
+        </div>
+        <label className="proto-inline-field">
+          <span className="proto-inline-label">Handle mode</span>
+          <select aria-label="Handle mode" value={active.anchor.handleMode}
+            onChange={e => update(setHandleMode(active.path, active.index, e.target.value as HandleMode), 'Change handle mode')}>
+            <option value="corner">Corner</option><option value="smooth">Smooth</option>
+            <option value="mirrored">Mirrored</option><option value="independent">Independent</option>
+          </select>
+        </label>
+        {active.anchor.handleMode !== 'corner' && (['inHandle', 'outHandle'] as const).map(side => {
+          const handle = active.anchor[side] ?? { dx: 0, dy: 0 };
+          const label = side === 'inHandle' ? 'Incoming' : 'Outgoing';
+          return <div className="prop-grid-2" key={side}>
+            <NumberInput label={label + ' handle X'} value={handle.dx} onChange={dx => update(moveBezierHandle(active.anchor, side, { ...handle, dx }), 'Set handle X')} />
+            <NumberInput label={label + ' handle Y'} value={handle.dy} onChange={dy => update(moveBezierHandle(active.anchor, side, { ...handle, dy }), 'Set handle Y')} />
+          </div>;
+        })}
+      </>}
+    </>}
+  </section>;
+}
+
 export function PropertiesPanel({
+  pointEdit,
+  onCommitVectorGeometry,
+  onStartPointEdit,
+  onDeleteVectorAnchors,
+  onRenameLayer,
   preview,
   inspectorTab,
   onChangeInspectorTab,
@@ -336,11 +498,19 @@ export function PropertiesPanel({
   onUpdateRoot,
   onResetRoot,
   onUpdateLayer,
+  onPatchLayer,
+  onBatchPatchLayers,
   onResetLayer,
   onMoveOrder,
+  onReparentOut,
+  onGroupSelection,
+  onUngroupSelection,
   onChangeShapeType,
   onOpenIconsForLayer,
-  onTogglePreserveSvgColors,
+  onSetSvgEditMode,
+  onUpdateSvgSlotPaint,
+  onResetSvgSlotPaint,
+  onResetAllSvgSlotPaints,
   onRenameState,
   onUpdateStateInteractions,
 }: PropertiesPanelProps) {
@@ -446,7 +616,7 @@ export function PropertiesPanel({
                   onUpdateRoot('y', 0);
                 }}
               >
-                <EditorGlyph name="center" size={13} />
+                <Icon name="center" size={13} />
                 Center
               </button>
             )}
@@ -505,7 +675,225 @@ export function PropertiesPanel({
     );
   }
 
-  const layer = layers.find(l => l.id === selection.id);
+  if (selection.type === 'none') {
+    return (
+      <aside className="inspector" aria-label="Properties">
+        {inspectorHead}
+        <p className="inspector-note">
+          Nothing selected. Click a layer on the canvas or in Layers, or select Root.
+        </p>
+      </aside>
+    );
+  }
+
+  const layerMap = getLayerMap(layers);
+  const selectedIds = selection.ids.filter(id => layerMap.has(id));
+  if (selectedIds.length === 0) {
+    return (
+      <aside className="inspector" aria-label="Properties">
+        {inspectorHead}
+        <p className="inspector-note">Select a layer or Component root to inspect properties.</p>
+      </aside>
+    );
+  }
+
+  // Multi-selection shared/mixed property inspector
+  if (selectedIds.length > 1) {
+    const topmostIds = getTopmostSelectedIds(layers, selectedIds);
+    const activeIds = topmostIds.length > 0 ? topmostIds : selectedIds;
+    const activePropsList = activeIds.map(id => resolveLayerProps(states, stateIndex, id));
+    const sharedNum = (pick: (p: LayerProps) => number) => {
+      const vals = activePropsList.map(pick);
+      const first = vals[0];
+      const allEqual = vals.every(v => Math.abs(v - first) < 1e-3);
+      return { value: first, mixed: !allEqual };
+    };
+    const sharedX = sharedNum(p => p.x);
+    const sharedY = sharedNum(p => p.y);
+    const sharedRot = sharedNum(p => p.rotation);
+    const sharedScale = sharedNum(p => p.scale);
+    const sharedOp = sharedNum(p => clamp(p.opacity ?? 1, 0, 1));
+    const hasSelectedGroup = selectedIds.some(id => layerMap.get(id)?.kind === 'group');
+    const paintableIds = selectedIds.filter(id => {
+      const l = layerMap.get(id);
+      if (!l || l.kind === 'group') return false;
+      if (l.kind === 'shape') return getShapeDefinition(resolveShapeType(l)).editable.fill;
+      if (l.kind === 'path') return l.geometry.subpaths.some(path => path.closed);
+      const app = resolveSvgAppearance(l, states, stateIndex);
+      return !app.isImportedSvg || app.mode === 'override';
+    });
+    const sharedFillStates = paintableIds.map(id => {
+      const p = resolveLayerProps(states, stateIndex, id);
+      const fp = resolveLayerFillPaint(p);
+      return fp.kind === 'solid' ? fp.color.toLowerCase() : fp.kind;
+    });
+    const hasPaintable = paintableIds.length > 0;
+    const isMixedFill =
+      hasPaintable && new Set(sharedFillStates).size > 1;
+    const firstPaintableProps = hasPaintable
+      ? resolveLayerProps(states, stateIndex, paintableIds[0])
+      : null;
+    const firstPaintableFill = firstPaintableProps
+      ? resolveLayerFillPaint(firstPaintableProps)
+      : { kind: 'none' as const };
+    const isMixedOpacityPct = Math.round(sharedOp.value * 100);
+
+    return (
+      <aside className="inspector" aria-label="Properties">
+        {inspectorHead}
+        <div className="inspector-body">
+          <div className="inspector-title-row">
+            <div>
+              <h4>{selectedIds.length} layers selected</h4>
+              <span className="layer-type-caption">
+                {topmostIds.length < selectedIds.length
+                  ? `Multi-selection · ${topmostIds.length} topmost`
+                  : 'Multi-selection'}
+              </span>
+            </div>
+            <div className="order-actions">
+              <button
+                type="button"
+                className="tool-chip"
+                onClick={onGroupSelection}
+                title="Group selection (Ctrl+G)"
+              >
+                <Icon name="group" size={13} />
+                <span>Group</span>
+              </button>
+              {hasSelectedGroup && (
+                <button
+                  type="button"
+                  className="tool-chip"
+                  onClick={() => onUngroupSelection(selectedIds)}
+                  title="Ungroup selected groups (Ctrl+Shift+G)"
+                >
+                  <Icon name="ungroup" size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="prop-group">
+            <h5>Shared Position</h5>
+            <div className="prop-grid-2">
+              <NumberInput
+                label="X"
+                value={sharedX.value}
+                mixed={sharedX.mixed}
+                unit="px"
+                onChange={v => onBatchPatchLayers(activeIds, { x: v })}
+              />
+              <NumberInput
+                label="Y"
+                value={sharedY.value}
+                mixed={sharedY.mixed}
+                unit="px"
+                onChange={v => onBatchPatchLayers(activeIds, { y: v })}
+              />
+            </div>
+          </div>
+
+          <div className="prop-group">
+            <div className="prop-group-head">
+              <h5>Shared Transform</h5>
+              {(sharedRot.mixed || sharedScale.mixed || sharedOp.mixed) && (
+                <span className="mixed-badge">Mixed values</span>
+              )}
+            </div>
+            <SliderField
+              label="Rotation"
+              value={sharedRot.value}
+              display={sharedRot.mixed ? 'Mixed' : `${sharedRot.value}°`}
+              min={-180}
+              max={180}
+              step={1}
+              onChange={v => onBatchPatchLayers(activeIds, { rotation: v })}
+            />
+            <SliderField
+              label="Scale"
+              value={sharedScale.value}
+              display={sharedScale.mixed ? 'Mixed' : `${sharedScale.value.toFixed(2)}×`}
+              min={0.25}
+              max={2.5}
+              step={0.01}
+              onChange={v => onBatchPatchLayers(activeIds, { scale: v })}
+            />
+            <SliderField
+              label="Layer opacity"
+              value={isMixedOpacityPct}
+              display={sharedOp.mixed ? 'Mixed' : `${isMixedOpacityPct}%`}
+              min={0}
+              max={100}
+              step={1}
+              onChange={v => onBatchPatchLayers(activeIds, { opacity: clamp(v / 100, 0, 1) })}
+            />
+          </div>
+
+          {hasPaintable && firstPaintableProps && (
+            <div className="prop-group">
+              <div className="prop-group-head">
+                <h5>Shared Fill</h5>
+                {isMixedFill && <span className="mixed-badge">Mixed</span>}
+              </div>
+              <ColorOpacityField
+                title="Fill color"
+                color={
+                  isMixedFill
+                    ? '#888888'
+                    : firstPaintableFill.kind === 'solid'
+                      ? firstPaintableFill.color
+                      : firstPaintableProps.fill
+                }
+                opacity={firstPaintableProps.fillOpacity}
+                isNone={!isMixedFill && firstPaintableFill.kind === 'none'}
+                allowNone
+                colorOverridden={false}
+                opacityOverridden={false}
+                onColorChange={v =>
+                  onBatchPatchLayers(paintableIds, {
+                    fill: v,
+                    fillPaint: { kind: 'solid', color: v, opacity: 1 },
+                    fillOpacity: 1,
+                  })
+                }
+                onOpacityChange={v =>
+                  onBatchPatchLayers(paintableIds, {
+                    fillOpacity: v,
+                    fillPaint: {
+                      kind: 'solid',
+                      color:
+                        firstPaintableFill.kind === 'solid'
+                          ? firstPaintableFill.color
+                          : firstPaintableProps.fill,
+                      opacity: v,
+                    },
+                  })
+                }
+                onToggleNone={makeNone =>
+                  onBatchPatchLayers(paintableIds, {
+                    fillPaint: makeNone
+                      ? { kind: 'none' }
+                      : { kind: 'solid', color: normalizeHex(firstPaintableProps.fill, '#fffaf1'), opacity: 1 },
+                  })
+                }
+                onResetColor={() => {}}
+                onResetOpacity={() => {}}
+              />
+            </div>
+          )}
+
+          {paintableIds.length < selectedIds.length && (
+            <p className="coord-hint">
+              {selectedIds.length - paintableIds.length} selected group/preserved SVG item(s) keep their individual paints.
+            </p>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
+  const layer = layerMap.get(selectedIds[0]);
   if (!layer) {
     return (
       <aside className="inspector" aria-label="Properties">
@@ -515,11 +903,26 @@ export function PropertiesPanel({
     );
   }
 
+  const isGroup = layer.kind === 'group';
+  const siblings = getSiblingLayers(layers, layer.parentId);
+  const siblingIdx = siblings.findIndex(l => l.id === layer.id);
+  const groupChildCount = isGroup ? getGroupChildren(layers, layer.id).length : 0;
   const shapeDef = getShapeDefinition(resolveShapeType(layer));
   const props = resolveShapeLayerProps(states, stateIndex, layer);
   const rootProps = resolveRootProps(states, stateIndex);
-  const layerIdx = layers.findIndex(l => l.id === layer.id);
   const maxCornerRadius = Math.max(40, Math.round(Math.min(props.width, props.height) / 2));
+  const svgAppearance = layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
+  const isImportedSvg = Boolean(svgAppearance?.isImportedSvg);
+  const showUniformPaintControls =
+    !isGroup &&
+    (layer.kind === 'shape' || !svgAppearance || !isImportedSvg || svgAppearance.mode === 'override');
+  const layerOpacityPct = Math.round(clamp(props.opacity ?? 1, 0, 1) * 100);
+  const isFillNone = showUniformPaintControls && svgAppearance
+    ? svgAppearance.fillPaint.kind === 'none'
+    : (layer.kind === 'shape' || layer.kind === 'path') && props.fillPaint?.kind === 'none';
+  const isStrokeNone = showUniformPaintControls && svgAppearance
+    ? svgAppearance.strokePaint.kind === 'none'
+    : (layer.kind === 'shape' || layer.kind === 'path') && props.strokePaint?.kind === 'none';
 
   return (
     <aside className="inspector" aria-label="Properties">
@@ -530,31 +933,58 @@ export function PropertiesPanel({
           <div>
             <h4>{layer.name}</h4>
             <span className="layer-type-caption">
-              {layer.kind === 'shape'
-                ? `Vector shape · ${shapeDef.name}`
-                : `Symbol · ${layer.graphic?.name ?? 'icon'}`}
+              {isGroup
+                ? `Group · ${groupChildCount} ${groupChildCount === 1 ? 'item' : 'items'}`
+                : layer.kind === 'shape'
+                  ? `Vector shape · ${shapeDef.name}`
+                  : layer.kind === 'path' ? 'Native vector path' : isImportedSvg
+                    ? `Imported SVG · ${layer.graphic?.name ?? 'SVG'}`
+                    : `Symbol · ${layer.graphic?.name ?? 'icon'}`}
             </span>
           </div>
           <div className="order-actions">
+            {isGroup && (
+              <button
+                type="button"
+                className="tool-chip"
+                title="Ungroup (Ctrl+Shift+G)"
+                aria-label="Ungroup"
+                onClick={() => onUngroupSelection([layer.id])}
+              >
+                <Icon name="ungroup" size={13} />
+                <span>Ungroup</span>
+              </button>
+            )}
+            {layer.parentId && onReparentOut && (
+              <button
+                type="button"
+                className="layer-mini-btn"
+                title="Move out of parent group"
+                aria-label="Move out of parent group"
+                onClick={() => onReparentOut(layer.id)}
+              >
+                <Icon name="arrowBack" size={14} />
+              </button>
+            )}
             <button
               type="button"
               className="layer-mini-btn"
-              disabled={layerIdx <= 0}
+              disabled={siblingIdx <= 0}
               title="Send backward"
               aria-label="Send layer backward"
               onClick={() => onMoveOrder(layer.id, -1)}
             >
-              <EditorGlyph name="arrowDown" size={14} />
+              <Icon name="arrowDown" size={14} />
             </button>
             <button
               type="button"
               className="layer-mini-btn"
-              disabled={layerIdx >= layers.length - 1}
+              disabled={siblingIdx >= siblings.length - 1}
               title="Bring forward"
               aria-label="Bring layer forward"
               onClick={() => onMoveOrder(layer.id, 1)}
             >
-              <EditorGlyph name="arrowUp" size={14} />
+              <Icon name="arrowUp" size={14} />
             </button>
           </div>
         </div>
@@ -583,26 +1013,47 @@ export function PropertiesPanel({
           </div>
         )}
 
-        {layer.kind === 'icon' && (
+        {layer.kind === 'icon' && !isImportedSvg && (
           <div className="prop-group">
             <button
               type="button"
               className="browse-icons-btn"
               onClick={() => onOpenIconsForLayer(layer.id)}
             >
-              <EditorGlyph name="interests" size={16} />
+              <Icon name="interests" size={16} />
               <span>Change Material Symbol</span>
             </button>
-            {layer.graphic?.nodes?.length ? (
-              <label className="svg-preserve-toggle">
-                <input
-                  type="checkbox"
-                  checked={Boolean(layer.graphic.preserveColors)}
-                  onChange={() => onTogglePreserveSvgColors(layer.id)}
-                />
-                <span>Preserve original SVG colors</span>
-              </label>
-            ) : null}
+          </div>
+        )}
+
+        {layer.kind === 'icon' && isImportedSvg && svgAppearance && (
+          <div className="prop-group">
+            <div className="prop-group-head">
+              <h5>SVG Paint Mode</h5>
+              <OverrideTag
+                overridden={isLayerOverridden(currentState, layer.id, 'svgEditMode')}
+                label="SVG paint mode"
+                onReset={() => onResetLayer(layer.id, 'svgEditMode')}
+              />
+            </div>
+            <label className="svg-preserve-toggle">
+              <input
+                type="checkbox"
+                checked={svgAppearance.mode === 'preserve'}
+                onChange={() =>
+                  onSetSvgEditMode(
+                    layer.id,
+                    svgAppearance.mode === 'preserve' ? 'override' : 'preserve',
+                  )
+                }
+              />
+              <span>Preserve original SVG colors</span>
+            </label>
+            <p className="coord-hint">
+              {svgAppearance.mode === 'preserve'
+                ? 'Selection Colors active below; original gradients & stroke attributes preserved.'
+                : 'Uniform Fill & Stroke overrides active for this state; original SVG paints kept non-destructively.'}
+            </p>
           </div>
         )}
 
@@ -702,6 +1153,17 @@ export function PropertiesPanel({
             overridden={isLayerOverridden(currentState, layer.id, 'scale')}
             onReset={() => onResetLayer(layer.id, 'scale')}
             onChange={v => onUpdateLayer(layer.id, 'scale', v)}
+          />
+          <SliderField
+            label="Layer opacity"
+            value={layerOpacityPct}
+            display={`${layerOpacityPct}%`}
+            min={0}
+            max={100}
+            step={1}
+            overridden={isLayerOverridden(currentState, layer.id, 'opacity')}
+            onReset={() => onResetLayer(layer.id, 'opacity')}
+            onChange={v => onUpdateLayer(layer.id, 'opacity', clamp(v / 100, 0, 1))}
           />
           {layer.kind === 'shape' && shapeDef.editable.cornerRadius && (
             <SliderField
@@ -891,45 +1353,174 @@ export function PropertiesPanel({
             </div>
           )}
 
-        {(layer.kind !== 'shape' || shapeDef.editable.fill) && (
+        {isImportedSvg && svgAppearance?.mode === 'preserve' && (
+          <SelectionColorsSection
+            slots={svgAppearance.slots}
+            slotOverrides={svgAppearance.slotOverrides}
+            onUpdateSlot={(slotId, paint) => onUpdateSvgSlotPaint(layer.id, slotId, paint)}
+            onResetSlot={slotId => onResetSvgSlotPaint(layer.id, slotId)}
+            onResetAll={() => onResetAllSvgSlotPaints(layer.id)}
+          />
+        )}
+
+        {layer.kind === 'path' && <VectorInspector layer={layer}
+          editing={pointEdit?.layerId === layer.id ? pointEdit : null} onCommit={onCommitVectorGeometry}
+          onEdit={() => onStartPointEdit(layer.id)} onDelete={onDeleteVectorAnchors} onRename={onRenameLayer} />}
+
+        {showUniformPaintControls && (layer.kind === 'path' ? layer.geometry.subpaths.some(path => path.closed) : layer.kind !== 'shape' || shapeDef.editable.fill) && (
           <ColorOpacityField
             title="Fill"
             color={props.fill}
             opacity={props.fillOpacity}
-            colorOverridden={isLayerOverridden(currentState, layer.id, 'fill')}
-            opacityOverridden={isLayerOverridden(currentState, layer.id, 'fillOpacity')}
-            onColorChange={v => onUpdateLayer(layer.id, 'fill', v)}
-            onOpacityChange={v => onUpdateLayer(layer.id, 'fillOpacity', v)}
-            onResetColor={() => onResetLayer(layer.id, 'fill')}
-            onResetOpacity={() => onResetLayer(layer.id, 'fillOpacity')}
+            isNone={isFillNone}
+            allowNone
+            colorOverridden={
+              isLayerOverridden(currentState, layer.id, 'fill') ||
+              isLayerOverridden(currentState, layer.id, 'fillPaint')
+            }
+            opacityOverridden={
+              isLayerOverridden(currentState, layer.id, 'fillOpacity') ||
+              isLayerOverridden(currentState, layer.id, 'fillPaint')
+            }
+            onColorChange={v =>
+              onPatchLayer(layer.id, {
+                fill: v,
+                fillPaint: { kind: 'solid', color: v, opacity: props.fillOpacity },
+              })
+            }
+            onOpacityChange={v =>
+              onPatchLayer(layer.id, {
+                fillOpacity: v,
+                fillPaint: { kind: 'solid', color: props.fill, opacity: v },
+              })
+            }
+            onToggleNone={makeNone =>
+              onPatchLayer(layer.id, {
+                fillPaint: makeNone
+                  ? { kind: 'none' }
+                  : { kind: 'solid', color: normalizeHex(props.fill, '#fffaf1'), opacity: props.fillOpacity || 1 },
+              })
+            }
+            onResetColor={() => {
+              onResetLayer(layer.id, 'fill');
+              onResetLayer(layer.id, 'fillPaint');
+            }}
+            onResetOpacity={() => {
+              onResetLayer(layer.id, 'fillOpacity');
+              onResetLayer(layer.id, 'fillPaint');
+            }}
           />
         )}
 
-        <ColorOpacityField
-          title="Stroke"
-          color={props.stroke}
-          opacity={props.strokeOpacity}
-          colorOverridden={isLayerOverridden(currentState, layer.id, 'stroke')}
-          opacityOverridden={isLayerOverridden(currentState, layer.id, 'strokeOpacity')}
-          onColorChange={v => onUpdateLayer(layer.id, 'stroke', v)}
-          onOpacityChange={v => onUpdateLayer(layer.id, 'strokeOpacity', v)}
-          onResetColor={() => onResetLayer(layer.id, 'stroke')}
-          onResetOpacity={() => onResetLayer(layer.id, 'strokeOpacity')}
-        />
+        {showUniformPaintControls && (
+          <>
+            <ColorOpacityField
+              title="Stroke"
+              color={props.stroke}
+              opacity={props.strokeOpacity}
+              isNone={isStrokeNone}
+              allowNone
+              colorOverridden={
+                isLayerOverridden(currentState, layer.id, 'stroke') ||
+                isLayerOverridden(currentState, layer.id, 'strokePaint')
+              }
+              opacityOverridden={
+                isLayerOverridden(currentState, layer.id, 'strokeOpacity') ||
+                isLayerOverridden(currentState, layer.id, 'strokePaint')
+              }
+              onColorChange={v =>
+                onPatchLayer(layer.id, {
+                  stroke: v,
+                  strokePaint: { kind: 'solid', color: v, opacity: props.strokeOpacity },
+                })
+              }
+              onOpacityChange={v =>
+                onPatchLayer(layer.id, {
+                  strokeOpacity: v,
+                  strokePaint: { kind: 'solid', color: props.stroke, opacity: v },
+                })
+              }
+              onToggleNone={makeNone =>
+                onPatchLayer(
+                  layer.id,
+                  makeNone
+                    ? { strokePaint: { kind: 'none' }, strokeWidth: 0 }
+                    : {
+                        strokePaint: {
+                          kind: 'solid',
+                          color: normalizeHex(props.stroke, '#22231e'),
+                          opacity: props.strokeOpacity || 1,
+                        },
+                        strokeWidth: props.strokeWidth > 0 ? props.strokeWidth : 2,
+                      },
+                )
+              }
+              onResetColor={() => {
+                onResetLayer(layer.id, 'stroke');
+                onResetLayer(layer.id, 'strokePaint');
+              }}
+              onResetOpacity={() => {
+                onResetLayer(layer.id, 'strokeOpacity');
+                onResetLayer(layer.id, 'strokePaint');
+              }}
+            />
 
-        <div className="prop-group stroke-thickness-group">
-          <SliderField
-            label="Stroke thickness"
-            value={props.strokeWidth}
-            display={`${props.strokeWidth}px`}
-            min={layer.kind === 'shape' && shapeDef.isOpenPath ? 1 : 0}
-            max={24}
-            step={0.5}
-            overridden={isLayerOverridden(currentState, layer.id, 'strokeWidth')}
-            onReset={() => onResetLayer(layer.id, 'strokeWidth')}
-            onChange={v => onUpdateLayer(layer.id, 'strokeWidth', v)}
-          />
-        </div>
+            <div className="prop-group stroke-thickness-group">
+              <SliderField
+                label="Stroke thickness"
+                value={props.strokeWidth}
+                display={`${props.strokeWidth}px`}
+                min={layer.kind === 'shape' && shapeDef.isOpenPath ? 1 : 0}
+                max={24}
+                step={0.5}
+                overridden={isLayerOverridden(currentState, layer.id, 'strokeWidth')}
+                onReset={() => onResetLayer(layer.id, 'strokeWidth')}
+                onChange={v => {
+                  if (v > 0 && isStrokeNone) {
+                    onPatchLayer(layer.id, {
+                      strokeWidth: v,
+                      strokePaint: {
+                        kind: 'solid',
+                        color: normalizeHex(props.stroke, '#22231e'),
+                        opacity: props.strokeOpacity || 1,
+                      },
+                    });
+                  } else {
+                    onUpdateLayer(layer.id, 'strokeWidth', v);
+                  }
+                }}
+              />
+              {(isImportedSvg || layer.kind === 'icon' || layer.kind === 'path' || !isBoxShape(shapeDef.type)) && props.strokeWidth > 0 && (
+                <div className="prop-grid-2 stroke-style-grid">
+                  <label className="proto-inline-field">
+                    <span className="proto-inline-label">Cap</span>
+                    <select
+                      aria-label="Stroke cap"
+                      value={props.strokeLinecap ?? (isImportedSvg ? 'butt' : 'round')}
+                      onChange={e => onUpdateLayer(layer.id, 'strokeLinecap', e.target.value as StrokeLinecap)}
+                    >
+                      <option value="butt">Butt</option>
+                      <option value="round">Round</option>
+                      <option value="square">Square</option>
+                    </select>
+                  </label>
+                  <label className="proto-inline-field">
+                    <span className="proto-inline-label">Join</span>
+                    <select
+                      aria-label="Stroke join"
+                      value={props.strokeLinejoin ?? (isImportedSvg ? 'miter' : 'round')}
+                      onChange={e => onUpdateLayer(layer.id, 'strokeLinejoin', e.target.value as StrokeLinejoin)}
+                    >
+                      <option value="miter">Miter</option>
+                      <option value="round">Round</option>
+                      <option value="bevel">Bevel</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </aside>
   );

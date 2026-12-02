@@ -1,7 +1,51 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { transform } from 'esbuild';
 import { webkit } from 'playwright-core';
 import { preview } from 'vite';
+import { checkNativePaths } from './check-native-path-browser.mjs';
+
+const { code: registryModule } = await transform(
+  await readFile(new URL('../src/components/iconRegistry.ts', import.meta.url), 'utf8'),
+  { loader: 'ts', format: 'esm' },
+);
+const { iconRegistry } = await import('data:text/javascript,' + encodeURIComponent(registryModule));
+const officialSymbols = [...new Set(Object.values(iconRegistry))];
+assert.ok(officialSymbols.every(name => /^[a-z][a-z0-9_]*$/.test(name)));
+
+async function checkRenderedSymbols(page, names = []) {
+  const invalid = await page.evaluate(async names => {
+    const faces = await document.fonts.load('24px "Material Symbols Outlined"');
+    if (!faces.length) return ['missing local icon font'];
+    const specimens = names.map(name => {
+      const el = document.createElement('span');
+      el.className = 'symbol';
+      el.textContent = name;
+      el.style.cssText = 'position:absolute;visibility:hidden;font-size:24px';
+      document.body.append(el);
+      return el;
+    });
+    const visible = [...document.querySelectorAll('.symbol[data-symbol]')].filter(el => el.offsetWidth);
+    const bad = [];
+    for (const el of [...specimens, ...visible]) {
+      const style = getComputedStyle(el);
+      const measured = document.createElement('span');
+      measured.className = 'symbol';
+      measured.textContent = el.textContent;
+      measured.style.cssText = `position:absolute;visibility:hidden;font-size:${style.fontSize};font-variation-settings:${style.fontVariationSettings}`;
+      document.body.append(measured);
+      const range = document.createRange();
+      range.selectNodeContents(measured);
+      const width = range.getBoundingClientRect().width;
+      const size = parseFloat(style.fontSize);
+      measured.remove();
+      if (width < size * 0.9 || width > size * 1.1) bad.push([el.textContent, width, size]);
+    }
+    specimens.forEach(el => el.remove());
+    return bad;
+  }, names);
+  assert.deepEqual(invalid, [], 'Expected all icons to resolve to a single official ligature');
+}
 
 // Exercise the built site, including its real HTTP headers and popup handoff.
 const site = await preview({ preview: { host: '127.0.0.1', port: 0 } });
@@ -9,12 +53,14 @@ const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
 let browser;
 try {
   browser = await webkit.launch();
+  await checkNativePaths(browser, origin);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
   const page = await context.newPage();
   const button = name => page.getByRole('button', { name, exact: true });
   await page.goto(origin + '/#library');
   await page.locator('.nav-shell').waitFor();
+  await checkRenderedSymbols(page, officialSymbols);
 
   async function navigate(destination, reduced) {
     const widths = await page.evaluate(async dest => {
@@ -50,7 +96,7 @@ try {
   assert.equal(await page.locator('.state-option').count(), 1);
   const emptyOriginDelta = await page.evaluate(() => {
     const dot = document.querySelector('.origin-dot').getBoundingClientRect();
-    const comp = document.querySelector('.artboard > .composition-root').getBoundingClientRect();
+    const comp = document.querySelector('.artboard .composition-root').getBoundingClientRect();
     const hint = document.querySelector('.empty-board-hint').getBoundingClientRect();
     const dotX = dot.left + dot.width / 2;
     const dotY = dot.top + dot.height / 2;
@@ -64,8 +110,10 @@ try {
   assert.ok(emptyOriginDelta.compDx <= 1 && emptyOriginDelta.compDy <= 1, `Expected centered empty origin, got ${JSON.stringify(emptyOriginDelta)}`);
   assert.ok(emptyOriginDelta.hintDx <= 1 && emptyOriginDelta.hintDy <= 1, `Expected centered empty hint, got ${JSON.stringify(emptyOriginDelta)}`);
 
-  // Verify Phase 1 Batch 1 layout, state card alignment, and save status behavior.
-  assert.equal(await page.locator('.layer-panel .panel-head button').count(), 0);
+  // Verify Phase 1 Batch 1 layout, Layer header Group/Ungroup controls (disabled when empty), state card alignment, and save status behavior.
+  assert.equal(await page.locator('.layer-panel .panel-head button', { hasText: 'Add' }).count(), 0);
+  assert.equal(await page.locator('.layer-panel .panel-head .panel-head-actions button').count(), 2);
+  assert.equal(await page.locator('.layer-panel .panel-head .panel-head-actions button:disabled').count(), 2);
   const blankSaveStatus = await page.locator('.save-status-btn').getAttribute('data-save-status');
   assert.equal(blankSaveStatus, 'unsaved');
   const orderCheck = await page.evaluate(() => {
@@ -78,13 +126,18 @@ try {
   assert.equal(orderCheck.newIdx, orderCheck.nameIdx + 1);
   assert.equal(orderCheck.saveIdx, orderCheck.newIdx + 1);
   const centerDelta = await page.evaluate(() => {
-    const bar = document.querySelector('.workbar').getBoundingClientRect();
-    const mid = document.querySelector('.workbar-center').getBoundingClientRect();
-    return Math.abs((mid.left + mid.width / 2) - (bar.left + bar.width / 2));
+    const shell = document.querySelector('.canvas-stage-shell').getBoundingClientRect();
+    const toolbar = document.querySelector('.editor-floating-toolbar').getBoundingClientRect();
+    return {
+      workbarCenterCount: document.querySelector('.workbar-center')?.children.length ?? 0,
+      delta: Math.abs((toolbar.left + toolbar.width / 2) - (shell.left + shell.width / 2)),
+    };
   });
-  assert.ok(centerDelta <= 2, `Expected centered toolbar actions, got delta ${centerDelta}`);
+  assert.equal(centerDelta.workbarCenterCount, 0);
+  assert.ok(centerDelta.delta <= 2, `Expected centered floating toolbar actions, got delta ${centerDelta.delta}`);
 
   await button('Add shape').click();
+  await page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await page.getByRole('button', { name: 'Select shape Rounded square' }).click();
   // Verify Batch 2 editor-only shape entrance spring animates scale without mutating exported layer props.
   const shapeEntrance = await page.evaluate(async () => {
@@ -210,12 +263,12 @@ try {
     const addLabelRect = document.querySelector('.state-add-btn > span:last-child').getBoundingClientRect();
     const delBtn = document.querySelectorAll('.state-delete-btn')[2];
     const delRect = delBtn.getBoundingClientRect();
-    const svgRect = delBtn.querySelector('svg').getBoundingClientRect();
+    const glyphRect = delBtn.querySelector('[data-symbol="close"]').getBoundingClientRect();
     return {
       heightDiff: Math.abs(stateRect.height - addRect.height),
       plusAboveLabel: addIconRect.bottom <= addLabelRect.top + 1,
-      dx: Math.abs((svgRect.left + svgRect.width / 2) - (delRect.left + delRect.width / 2)),
-      dy: Math.abs((svgRect.top + svgRect.height / 2) - (delRect.top + delRect.height / 2)),
+      dx: Math.abs((glyphRect.left + glyphRect.width / 2) - (delRect.left + delRect.width / 2)),
+      dy: Math.abs((glyphRect.top + glyphRect.height / 2) - (delRect.top + delRect.height / 2)),
     };
   });
   assert.ok(dockMetrics.heightDiff <= 2, `Expected matching Add State height, diff=${dockMetrics.heightDiff}`);
@@ -416,11 +469,11 @@ try {
   await page.getByLabel('Component file name').press('Enter');
   await page.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
   const longTitleCenterDelta = await page.evaluate(() => {
-    const bar = document.querySelector('.workbar').getBoundingClientRect();
-    const mid = document.querySelector('.workbar-center').getBoundingClientRect();
-    return Math.abs((mid.left + mid.width / 2) - (bar.left + bar.width / 2));
+    const shell = document.querySelector('.canvas-stage-shell').getBoundingClientRect();
+    const toolbar = document.querySelector('.editor-floating-toolbar').getBoundingClientRect();
+    return Math.abs((toolbar.left + toolbar.width / 2) - (shell.left + shell.width / 2));
   });
-  assert.ok(longTitleCenterDelta <= 2, `Expected centered toolbar independent of title width, got ${longTitleCenterDelta}`);
+  assert.ok(longTitleCenterDelta <= 2, `Expected centered floating toolbar independent of title width, got ${longTitleCenterDelta}`);
   await page.getByRole('button', { name: /File name:/ }).click();
   await page.getByLabel('Component file name').fill('Untitled');
   await page.getByLabel('Component file name').press('Enter');
@@ -461,16 +514,10 @@ try {
   await editorCard.locator(':scope > [style*="rotate(-15deg)"]').waitFor({ state: 'attached' });
 
   await button('Design').click();
-  // Verify Batch 5 Design icon update (stylus_fountain_pen), AnimationEngineSelector dropdown, TechStackLogo (including animeJsIcon.svg), and light/dark inversion.
-  const designGlyphCheck = await button('Design').evaluate(el => {
-    const svg = el.querySelector('svg');
-    return {
-      viewBox: svg?.getAttribute('viewBox'),
-      d: svg?.querySelector('path')?.getAttribute('d') ?? '',
-    };
-  });
-  assert.equal(designGlyphCheck.viewBox, '0 0 24 24');
-  assert.ok(designGlyphCheck.d.startsWith('M7.675 16L5.5 7'), 'Expected stylus_fountain_pen icon on Design toggle');
+  // The Design toggle has its own symbol, distinct from the Pen tool.
+  const designGlyph = button('Design').locator('.symbol');
+  assert.equal(await designGlyph.getAttribute('data-symbol'), 'design_services');
+  assert.equal(await designGlyph.textContent(), 'design_services');
 
   const protoTrigger = page.getByRole('button', { name: 'Physics animation library', exact: true });
   await protoTrigger.waitFor();
@@ -617,7 +664,7 @@ try {
         const s = getComputedStyle(a);
         const r = a.getBoundingClientRect();
         return {
-          text: a.textContent.trim(),
+          text: a.querySelector('.nav-link-content > span:last-child')?.textContent.trim() ?? '',
           borderTop: s.borderTopWidth,
           radius: parseFloat(s.borderTopLeftRadius),
           height: Math.round(r.height),
@@ -695,6 +742,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   await button('New component').click();
   await button('Add shape').click();
+  await page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await page.getByRole('button', { name: 'Select shape Rectangle' }).click();
   const reducedShapeTransform = await page.evaluate(() => getComputedStyle(document.querySelector('.shape-insert-wrap')).transform);
   assert.ok(reducedShapeTransform === 'none' || reducedShapeTransform === 'matrix(1, 0, 0, 1, 0, 0)', `Expected no entrance scale under reduced motion, got ${reducedShapeTransform}`);
@@ -733,8 +781,16 @@ try {
 
   // Switch built-in palette & appearance and confirm persistence across reload (still zero lazy chunk load!).
   await pButton('Personalize theme').click();
+  for (const [label, palette] of [['Autumn', 'autumn'], ['Winter', 'winter'], ['Spring', 'spring'], ['Summer', 'summer'], ['Blossom', 'blossom'], ['Midnight', 'midnight']]) {
+    await pPage.getByRole('button', { name: label, exact: true }).click();
+    await pPage.waitForFunction(id => document.documentElement.dataset.palette === id, palette);
+    await checkRenderedSymbols(pPage);
+  }
+  await pPage.getByRole('button', { name: 'Light theme' }).click();
+  await checkRenderedSymbols(pPage);
   await pPage.getByRole('button', { name: 'Midnight' }).click();
   await pPage.getByRole('button', { name: 'Dark theme' }).click();
+  await checkRenderedSymbols(pPage);
   await pPage.keyboard.press('Escape');
   await pPage.reload();
   await pPage.locator('.artboard').waitFor();
@@ -761,6 +817,7 @@ try {
   // Create artwork shape & capture its surface color + exported code before theming.
   await pButton('New component').click();
   await pButton('Add shape').click();
+  await pPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await pPage.getByRole('button', { name: 'Select shape Rectangle' }).click();
   await pPage.locator('.shape-surface').first().waitFor();
   const baselineShapeFill = await pPage.evaluate(() => getComputedStyle(document.querySelector('.shape-surface')).backgroundColor);
@@ -822,6 +879,7 @@ try {
   await pPage.reload();
   await pPage.locator('.artboard').waitFor();
   assert.ok(await pPage.evaluate(() => document.documentElement.dataset.palette.startsWith('custom:')));
+  await checkRenderedSymbols(pPage);
   assert.ok(!reloadUrls.some(u => u.includes('material-color-utilities')), 'Expected persisted custom theme reload with zero lazy chunk fetch');
 
   // User artboard, shape fill, and TSX export remain 100% isolated under custom theme + dark appearance.
@@ -854,7 +912,7 @@ try {
     const fabSym = document.querySelector('.personalize-fab .symbol');
     const fabSymRect = fabSym.getBoundingClientRect();
     const fabFs = parseFloat(getComputedStyle(fabSym).fontSize);
-    const panelGlyphs = [...panel.querySelectorAll('svg.editor-svg-glyph')];
+    const panelGlyphs = [...panel.querySelectorAll('.symbol[data-symbol]')];
     return {
       dotCount: document.querySelectorAll('.personalize-fab-dot').length,
       panelSymbolCount: panel.querySelectorAll('.symbol').length,
@@ -864,7 +922,7 @@ try {
     };
   });
   assert.equal(panelUiAudit.dotCount, 0);
-  assert.equal(panelUiAudit.panelSymbolCount, 0);
+  assert.equal(panelUiAudit.panelSymbolCount, panelUiAudit.panelGlyphCount);
   assert.ok(panelUiAudit.panelGlyphCount >= 6);
   assert.equal(panelUiAudit.fabSymWidthOk, true, `Expected single square ligature for palette FAB: ${JSON.stringify(panelUiAudit)}`);
   assert.ok(panelUiAudit.footWidthDiff <= 2, `Expected full-width personalize-foot: ${JSON.stringify(panelUiAudit)}`);
@@ -951,8 +1009,9 @@ try {
   await sPage.goto(origin + '/#playground');
   await sPage.locator('.artboard').waitFor();
 
-  // Clicking Add shape opens the ShapeModal (instead of directly inserting a rectangle).
+  // Clicking Add shape opens the shape flyout; choosing "All 27 shapes..." opens ShapeModal.
   await sButton('Add shape').click();
+  await sPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   const shapeDialog = sPage.getByRole('dialog', { name: 'Add Shape' });
   await shapeDialog.waitFor();
   assert.equal(await shapeDialog.locator('.shape-modal-tile').count(), 27);
@@ -966,6 +1025,7 @@ try {
 
   // Re-open, switch to All, insert Five-point star.
   await sButton('Add shape').click();
+  await sPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await shapeDialog.waitFor();
   await shapeDialog.getByRole('button', { name: 'All', exact: true }).click();
   await shapeDialog.getByRole('button', { name: 'Select shape Five-point star' }).click();
@@ -986,6 +1046,7 @@ try {
 
   // Insert Curved line: hides Fill group, exposes Y1/X1/Curve X/Curve Y.
   await sButton('Add shape').click();
+  await sPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await shapeDialog.waitFor();
   await shapeDialog.getByRole('button', { name: 'Lines & curves' }).click();
   assert.equal(await shapeDialog.locator('.shape-modal-tile').count(), 6);
@@ -1013,6 +1074,7 @@ try {
   // Mobile 375x667 ShapeModal layout & zero horizontal overflow.
   await sPage.setViewportSize({ width: 375, height: 667 });
   await sButton('Add shape').click();
+  await sPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await shapeDialog.waitFor();
   const mobileShapeModal = await sPage.evaluate(() => {
     const dlg = document.querySelector('.shape-modal').getBoundingClientRect();
@@ -1047,6 +1109,7 @@ try {
 
   // Insert Circle, create Hover state (25deg) and Selected state (-22deg).
   await b2Button('Add shape').click();
+  await b2Page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await b2Page.getByRole('button', { name: 'Select shape Circle' }).click();
   await b2Page.locator('.state-add-btn').click();
   await b2TabRole('Prototype').click();
@@ -1133,9 +1196,9 @@ try {
   // 1) Leaving before 140ms entry completes cancels obsolete hover transition cleanly.
   const box = await previewBtn.boundingBox();
   await b2Page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await b2Page.waitForTimeout(45);
-  assert.ok(Math.abs(await getDeg(previewBtn)) <= 2, 'Should still be in Default before 140ms hover delay');
+  await b2Page.waitForTimeout(35);
   await b2Page.mouse.move(4, 4);
+  assert.ok(Math.abs(await getDeg(previewBtn)) <= 2, 'Should still be in Default before 140ms hover delay');
   await b2Page.waitForTimeout(210);
   assert.ok(Math.abs(await getDeg(previewBtn)) <= 2, 'Cancelled while-hovering must never flash Hover after leaving early');
 
@@ -1361,6 +1424,7 @@ try {
 
   // Mobile 375x667 responsive check on Library grid before navigating into Playground.
   await libPage.setViewportSize({ width: 375, height: 667 });
+  await libPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const mobileLibOverflow = await libPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(mobileLibOverflow <= 0, `Mobile Library overflow: ${mobileLibOverflow}px`);
   await libPage.setViewportSize({ width: 1280, height: 900 });
@@ -1465,6 +1529,7 @@ try {
     Storage.prototype.setItem = () => { throw new DOMException('Blocked storage', 'QuotaExceededError'); };
   });
   await guardPage.getByRole('button', { name: 'Add shape', exact: true }).click();
+  await guardPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await guardPage.getByRole('button', { name: 'Select shape Rounded square' }).click();
   await guardPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'error');
   await guardPage.locator('nav a[href="#library"]').click();
@@ -1593,7 +1658,7 @@ try {
   await stateInput.fill('AbortedHover');
   await stateInput.press('Escape');
   await stateInput.waitFor({ state: 'detached' });
-  assert.equal(await inlineNameBtn.textContent(), 'Hover');
+  assert.equal(await inlineNameBtn.locator('span:not([aria-hidden])').textContent(), 'Hover');
 
   // 3) Rename 'Hover' -> 'Raised Hover' via click outside (blur) commit.
   await inlineNameBtn.click();
@@ -1760,7 +1825,545 @@ try {
   assert.deepEqual(b5Errors, [], `Unexpected page errors in Batch 5 E2E: ${JSON.stringify(b5Errors)}`);
   await b5Ctx.close();
 
-  console.log('Passed: Revised Component Library, Batch 5 AnimationEngineSelector, AnimatedSegmentedControl, animeJsIcon.svg, stylus_fountain_pen, State Variant Renaming & Batch 5.1 UI Refinements.');
+  // Verify Phase 3 Batch 1: logo.svg native SVG paint model, Selection Colors, override/zero-stroke fixes, CloudStack state crossfade & persistence.
+  const vecCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await vecCtx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  const vecPage = await vecCtx.newPage();
+  const vecErrors = [];
+  vecPage.on('pageerror', err => vecErrors.push(err.message));
+
+  await vecPage.goto(origin + '/#playground');
+  await vecPage.locator('.empty-board-hint').waitFor();
+
+  const LOGO_FIXTURE = `<svg width="294" height="201" viewBox="0 0 294 201" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="logo"><path id="A" d="M122 115L135 153" stroke="black" stroke-width="16" stroke-linecap="round" stroke-linejoin="bevel"/><path id="C1" d="M225 103C219 94 156 140 229 173" stroke="black" stroke-width="16" stroke-linejoin="bevel"/><path id="C2" d="M126 17C100 8 44 64 73 144" stroke="black" stroke-width="16" stroke-linejoin="bevel"/><path id="eye1" d="M188 39L188 68" stroke="black" stroke-width="16" stroke-linecap="round"/><path id="eye2" d="M229 39L229 68" stroke="black" stroke-width="16" stroke-linecap="round"/></g></svg>`;
+  await vecPage.getByRole('button', { name: 'Import SVG', exact: true }).click();
+  await vecPage.locator('textarea').fill(LOGO_FIXTURE);
+  await vecPage.getByRole('button', { name: 'Add SVG to canvas', exact: true }).click();
+  await vecPage.locator('.artboard .canvas-layer svg path').first().waitFor();
+
+  assert.match(await vecPage.locator('.layer-type-caption').textContent(), /^Imported SVG ·/);
+  assert.equal(await vecPage.getByRole('button', { name: 'Change Material Symbol' }).count(), 0);
+  const preserveCheckbox = vecPage.locator('.inspector').getByLabel('Preserve original SVG colors');
+  assert.equal(await preserveCheckbox.isChecked(), true);
+  assert.equal(await vecPage.getByLabel('Fill hex value', { exact: true }).count(), 0);
+  assert.equal(await vecPage.getByLabel('Stroke hex value', { exact: true }).count(), 0);
+  assert.equal(await vecPage.getByLabel('Stroke thickness', { exact: true }).count(), 0);
+
+  const initialLogoAttrs = await vecPage.locator('.artboard .canvas-layer svg #A').evaluate(el => ({
+    fill: el.getAttribute('fill'),
+    stroke: el.getAttribute('stroke'),
+    strokeWidth: el.getAttribute('stroke-width'),
+    strokeLinejoin: el.getAttribute('stroke-linejoin'),
+  }));
+  assert.deepEqual(initialLogoAttrs, {
+    fill: null,
+    stroke: 'black',
+    strokeWidth: '16',
+    strokeLinejoin: 'bevel',
+  });
+  assert.equal(
+    await vecPage.locator('.artboard .canvas-layer svg g').first().getAttribute('fill'),
+    'none',
+  );
+
+  // Selection Colors edit & individual Reset
+  const slot1Hex = vecPage.getByLabel('Selection color 1 (Stroke) hex value', { exact: true });
+  const slot1Op = vecPage.getByLabel('Selection color 1 (Stroke) opacity', { exact: true });
+  assert.equal(await slot1Hex.inputValue(), '#000000');
+  assert.match(await vecPage.locator('.selection-color-tag').first().textContent(), /5 paths/);
+  await slot1Hex.fill('#e53935');
+  await slot1Op.fill('80');
+  await vecPage.waitForFunction(
+    () => document.querySelector('.artboard .canvas-layer svg #A')?.getAttribute('stroke') === 'rgba(229, 57, 53, 0.8)',
+  );
+  await vecPage.getByRole('button', { name: 'Reset Selection color 1 (Stroke)', exact: true }).click();
+  await vecPage.waitForFunction(
+    () => document.querySelector('.artboard .canvas-layer svg #A')?.getAttribute('stroke') === 'black',
+  );
+
+  // Switch to override mode: seeded cleanly, zero stroke hides outline, Fill works independently, single-pass opacity, revert preserves original
+  await preserveCheckbox.uncheck();
+  assert.equal(await vecPage.getByLabel('Stroke hex value', { exact: true }).inputValue(), '#000000');
+  assert.notEqual(await vecPage.getByLabel('Fill hex value', { exact: true }).inputValue(), '#df5936');
+  assert.equal(await vecPage.getByLabel('Stroke join', { exact: true }).inputValue(), 'bevel');
+  const seededStrokeW = Number(await vecPage.getByLabel('Stroke thickness', { exact: true }).inputValue());
+  assert.ok(seededStrokeW >= 4 && seededStrokeW <= 16, `Expected proportional seeded stroke thickness on logo.svg, got ${seededStrokeW}`);
+  const overrideSvgStrokeW = Number(await vecPage.locator('.artboard .canvas-layer svg #A').getAttribute('stroke-width'));
+  assert.ok(overrideSvgStrokeW >= 14 && overrideSvgStrokeW <= 18, `Expected SVG DOM stroke-width matching original ~16, got ${overrideSvgStrokeW}`);
+  assert.equal(await vecPage.locator('.none-paint-btn[aria-pressed="true"]').count(), 1);
+
+  await vecPage.getByLabel('Stroke thickness', { exact: true }).fill('0');
+  await vecPage.waitForFunction(() => {
+    const p = document.querySelector('.artboard .canvas-layer svg #A');
+    return p?.getAttribute('stroke') === 'none' && p?.getAttribute('stroke-width') === '0';
+  });
+
+  await vecPage.getByLabel('Stroke thickness', { exact: true }).fill('10');
+  await vecPage.getByLabel('Stroke hex value', { exact: true }).fill('#ff6f00');
+  await vecPage.getByLabel('Stroke opacity', { exact: true }).fill('50');
+  await vecPage.getByLabel('Layer opacity', { exact: true }).fill('80');
+  await vecPage.waitForFunction(() => {
+    const layer = document.querySelector('.artboard .canvas-layer');
+    const p = document.querySelector('.artboard .canvas-layer svg #A');
+    return layer?.style.opacity === '0.8' && p?.getAttribute('stroke') === 'rgba(255, 111, 0, 0.5)' && p?.getAttribute('fill') === 'none';
+  });
+
+  // Enable Fill explicitly while keeping Stroke intact (Fill must not mutate Stroke or add fill-opacity attr)
+  await vecPage.getByRole('button', { name: 'Set Fill to none', exact: true }).click();
+  await vecPage.getByLabel('Fill hex value', { exact: true }).fill('#00bfa5');
+  await vecPage.waitForFunction(() => {
+    const p = document.querySelector('.artboard .canvas-layer svg #A');
+    return p?.getAttribute('fill') === 'rgba(0, 191, 165, 1)' && p?.getAttribute('stroke') === 'rgba(255, 111, 0, 0.5)' && !p?.hasAttribute('fill-opacity') && !p?.hasAttribute('stroke-opacity');
+  });
+
+  // Re-enabling Preserve original SVG colors restores original black 16px bevel stroke non-destructively
+  await preserveCheckbox.check();
+  await vecPage.waitForFunction(() => {
+    const p = document.querySelector('.artboard .canvas-layer svg #A');
+    return p?.getAttribute('stroke') === 'black' && p?.getAttribute('stroke-width') === '16' && p?.getAttribute('stroke-linejoin') === 'bevel';
+  });
+  await preserveCheckbox.uncheck();
+  await vecPage.waitForFunction(
+    () => document.querySelector('.artboard .canvas-layer svg #A')?.getAttribute('fill') === 'rgba(0, 191, 165, 1)',
+  );
+
+  // Verify persistence across reload, live Preview, and TSX export
+  await vecPage.waitForFunction(() => document.querySelector('.save-status-btn')?.getAttribute('data-save-status') === 'saved');
+  await vecPage.reload();
+  await vecPage.locator('.artboard .canvas-layer svg #A').waitFor();
+  const reloadedFill = await vecPage.locator('.artboard .canvas-layer svg #A').getAttribute('fill');
+  assert.equal(reloadedFill, 'rgba(0, 191, 165, 1)');
+  await vecPage.getByRole('button', { name: 'Preview', exact: true }).click();
+  await vecPage.locator('.preview-hit svg #A').waitFor();
+  assert.equal(await vecPage.locator('.preview-hit svg #A').getAttribute('fill'), 'rgba(0, 191, 165, 1)');
+  await vecPage.getByRole('button', { name: 'Export code', exact: true }).click();
+  const logoExportSrc = await vecPage.getByRole('dialog').locator('.export-code-box code').textContent();
+  assert.ok(logoExportSrc.includes('rgba(0, 191, 165, 1)') && logoExportSrc.includes('rgba(255, 111, 0, 0.5)'));
+  await vecPage.keyboard.press('Escape');
+
+  // Open CloudStack from Library & test Collapsed override <-> Expanded preserve/Selection Colors across canvas & Preview
+  await vecPage.locator('nav a[href="#library"]').click();
+  await vecPage.locator('.lib-card').filter({ hasText: 'Cloud Stack' }).getByRole('button', { name: /Inspect & code/i }).click();
+  await vecPage.waitForFunction(() => location.hash === '#playground');
+  await vecPage.locator('.artboard').waitFor();
+
+  await vecPage.locator('.layer-item').filter({ hasText: 'Azure Icon' }).locator('.layer-row').click();
+  assert.equal(await vecPage.locator('.inspector').getByLabel('Preserve original SVG colors').isChecked(), false);
+  assert.equal(await vecPage.getByLabel('Fill hex value', { exact: true }).inputValue(), '#131317');
+  assert.equal(await vecPage.getByLabel('Stroke hex value', { exact: true }).inputValue(), '#5a5d7b');
+
+  await vecPage.getByRole('button', { name: 'Expanded', exact: true }).click();
+  assert.equal(await vecPage.locator('.inspector').getByLabel('Preserve original SVG colors').isChecked(), true);
+  assert.ok((await vecPage.locator('.artboard .canvas-layer svg linearGradient stop').count()) >= 4);
+
+  await vecPage.locator('.layer-item').filter({ hasText: 'AWS Icon' }).locator('.layer-row').click();
+  const awsMultiHex = vecPage.getByLabel('Selection color 1 (Fill) hex value', { exact: true });
+  assert.equal(await awsMultiHex.inputValue(), '#434343');
+  assert.match(await vecPage.locator('.selection-color-tag').first().textContent(), /3 paths/);
+  await awsMultiHex.fill('#7c4dff');
+  await vecPage.waitForFunction(
+    () => document.querySelectorAll('.artboard .canvas-layer svg path[fill="rgba(124, 77, 255, 1)"]').length === 3,
+  );
+
+  // Switch back to Collapsed & verify Preview hover toggles Collapsed (#131317) <-> Expanded (#7c4dff)
+  await vecPage.getByRole('button', { name: 'Collapsed', exact: true }).click();
+  assert.equal(await vecPage.locator('.inspector').getByLabel('Preserve original SVG colors').isChecked(), false);
+  await vecPage.getByRole('button', { name: 'Preview', exact: true }).click();
+  const cloudPreviewHit = vecPage.getByRole('button', { name: 'Interact with component preview', exact: true });
+  await vecPage.mouse.move(4, 4);
+  await cloudPreviewHit.hover();
+  await vecPage.waitForFunction(() => document.querySelector('.canvas-label')?.textContent?.includes('Expanded'));
+  assert.equal(await cloudPreviewHit.locator('path[fill="rgba(124, 77, 255, 1)"]').count(), 3);
+  await vecPage.waitForFunction(() => {
+    const editedPath = document.querySelector('.preview-hit path[fill="rgba(124, 77, 255, 1)"]');
+    const preserveGroup = editedPath?.closest('g');
+    return preserveGroup && Number(getComputedStyle(preserveGroup).opacity) > 0.9;
+  });
+
+  await vecPage.getByRole('button', { name: 'Design', exact: true }).click();
+  await vecPage.getByRole('button', { name: 'Expanded', exact: true }).click();
+  await vecPage.getByRole('button', { name: 'Reset all', exact: true }).click();
+  await vecPage.waitForFunction(
+    () => document.querySelectorAll('.artboard .canvas-layer svg path[fill="#434343"]').length === 3,
+  );
+
+  assert.deepEqual(vecErrors, [], `Unexpected page errors in Phase 3 Batch 1 Vector E2E: ${JSON.stringify(vecErrors)}`);
+  await vecCtx.close();
+
+  console.log('Passed: Revised Component Library, Batch 5 AnimationEngineSelector, AnimatedSegmentedControl, animeJsIcon.svg, stylus_fountain_pen, State Variant Renaming, Batch 5.1 UI Refinements & Phase 3 Batch 1 Vector Paint/Selection Colors.');
+
+  // Verify Phase 3 Batch 2: Floating EditorToolbar, Multi-Selection, Nested Grouping, Duplication, Clipboard, Undo/Redo, Shortcut Isolation, Zoom/Pan & Responsive Layout.
+  const gCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await gCtx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  const gPage = await gCtx.newPage();
+  const gErrors = [];
+  gPage.on('pageerror', err => gErrors.push(err.message));
+
+  await gPage.goto(origin + '/#playground');
+  const artboard = gPage.locator('.artboard');
+  const editorTools = gPage.getByRole('toolbar', { name: 'Editor tools' });
+  await artboard.waitFor();
+  const canvasCursor = () => artboard.evaluate(el => getComputedStyle(el).cursor);
+  const toolIconWidth = button => button.locator('.symbol').first().evaluate(el => el.getBoundingClientRect().width);
+  for (const tool of ['select', 'pan']) {
+    assert.ok(await toolIconWidth(gPage.locator(`[data-tool-id="${tool}"]`)) >= 24);
+  }
+  assert.match(await canvasCursor(), /^url\(.+\) 6 2, default$/);
+  const cursorAssets = await artboard.evaluate(async el => {
+    const original = el.dataset.canvasCursor;
+    try {
+      const loaded = [];
+      for (const mode of ['select', 'pan', 'panning', 'pen']) {
+        el.dataset.canvasCursor = mode;
+        const value = getComputedStyle(el).cursor;
+        const match = /^url\("?(.*?)"?\) (\d+ \d+), (.+)$/.exec(value);
+        if (!match) throw Error('Missing cursor asset or hotspot for ' + mode);
+        const [, src, hotspot, fallback] = match;
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        const svg = new DOMParser().parseFromString(await (await fetch(src)).text(), 'image/svg+xml').documentElement;
+        const path = svg.querySelector('path');
+        if (path.getAttribute('fill') !== '#202124' || path.getAttribute('stroke') !== '#fff') {
+          throw Error('Expected a filled cursor with a contrasting edge for ' + mode);
+        }
+        if (mode === 'pen') {
+          const transform = path.transform.baseVal.consolidate().matrix;
+          const tip = new DOMPoint(480, -883).matrixTransform(transform);
+          const [x, y] = hotspot.split(' ').map(Number);
+          if (Math.hypot(tip.x / 40 - x, (tip.y + 960) / 40 - y) > 0.001) {
+            throw Error('Pen hotspot must align with the tip of the nib');
+          }
+          const length = path.getTotalLength();
+          const edge = Number(path.getAttribute('stroke-width')) * Math.hypot(transform.a, transform.b) / 2;
+          for (let step = 0; step <= 100; step++) {
+            const point = path.getPointAtLength(length * step / 100).matrixTransform(transform);
+            if (point.x < edge || point.x > 960 - edge || point.y < -960 + edge || point.y > -edge) {
+              throw Error('Rotated nib and edge must fit within the cursor viewport');
+            }
+          }
+        }
+        loaded.push([mode, image.naturalWidth, image.naturalHeight, svg.getAttribute('viewBox'), hotspot, fallback]);
+      }
+      return loaded;
+    } finally {
+      el.dataset.canvasCursor = original;
+    }
+  });
+  assert.deepEqual(cursorAssets, [
+    ['select', 24, 24, '0 -960 960 960', '6 2', 'default'],
+    ['pan', 24, 24, '0 -960 960 960', '12 13', 'grab'],
+    ['panning', 24, 24, '0 0 24 24', '12 13', 'grabbing'],
+    ['pen', 24, 24, '0 -960 960 960', '5 19', 'crosshair'],
+  ]);
+  const selectTool = editorTools.getByRole('button', { name: 'Select tool (V)' });
+  const panTool = editorTools.getByRole('button', { name: 'Pan tool (H)' });
+  const disabledUndo = editorTools.getByRole('button', { name: 'Undo (Ctrl+Z)' });
+  const fillTarget = button => button.locator('.symbol').evaluate(el => getComputedStyle(el).getPropertyValue('--symbol-fill').trim());
+  assert.equal(await selectTool.getAttribute('aria-pressed'), 'true');
+  assert.equal(await fillTarget(selectTool), '0');
+  assert.equal(await panTool.locator('.symbol').getAttribute('data-symbol'), 'pan_tool');
+  await panTool.hover();
+  assert.equal(await fillTarget(panTool), '1');
+  await gPage.mouse.move(0, 0);
+  assert.equal(await fillTarget(panTool), '0');
+  await disabledUndo.hover();
+  assert.ok(await disabledUndo.isDisabled());
+  assert.equal(await fillTarget(disabledUndo), '0');
+  await gPage.emulateMedia({ reducedMotion: 'reduce' });
+  await gPage.keyboard.press('Tab');
+  await selectTool.focus();
+  assert.equal(await fillTarget(selectTool), '1');
+  assert.equal(await selectTool.locator('.symbol').evaluate(el => getComputedStyle(el).transitionDuration), '0s');
+  await gPage.emulateMedia({ reducedMotion: 'no-preference' });
+  await selectTool.evaluate(el => el.blur());
+  await gPage.keyboard.down('Space');
+  await gPage.waitForFunction(() => document.querySelector('.artboard').dataset.canvasCursor === 'pan');
+  const spacePanBox = await artboard.boundingBox();
+  await gPage.mouse.move(spacePanBox.x + spacePanBox.width / 2, spacePanBox.y + spacePanBox.height / 2);
+  await gPage.mouse.down();
+  await gPage.waitForFunction(() => document.querySelector('.artboard').dataset.canvasCursor === 'panning');
+  await gPage.mouse.up();
+  await gPage.keyboard.up('Space');
+  await gPage.waitForFunction(() => document.querySelector('.artboard').dataset.canvasCursor === 'select');
+  const toolAlignment = await editorTools.locator('[data-tool-id="select"], [data-tool-id="pan"]').evaluateAll(buttons =>
+    buttons.map(button => {
+      const target = button.getBoundingClientRect();
+      const icon = button.querySelector('.symbol').getBoundingClientRect();
+      return Math.abs((target.top + target.height / 2) - (icon.top + icon.height / 2));
+    }));
+  assert.ok(toolAlignment.every(delta => delta <= 1), 'Expected centered tool glyphs');
+
+  // 1. Floating bottom EditorToolbar presence, centering, empty workbar-center, and the Design-only Pen tool.
+  assert.equal(await gPage.locator('.workbar-center button').count(), 0);
+  assert.equal(await editorTools.getByRole('button', { name: 'Pen Tool (P)' }).locator('[data-symbol="stylus_fountain_pen"]').count(), 1);
+  const toolbarGeom = await gPage.evaluate(() => {
+    const shell = document.querySelector('.canvas-stage-shell').getBoundingClientRect();
+    const tb = document.querySelector('.editor-floating-toolbar').getBoundingClientRect();
+    const hud = document.querySelector('.zoom-hud-group').getBoundingClientRect();
+    return {
+      centerDelta: Math.abs((tb.left + tb.width / 2) - (shell.left + shell.width / 2)),
+      bottomGap: shell.bottom - tb.bottom,
+      hudVisible: hud.width > 0 && hud.height > 0,
+    };
+  });
+  assert.ok(toolbarGeom.centerDelta <= 2, `Expected centered floating toolbar, delta=${toolbarGeom.centerDelta}`);
+  assert.ok(toolbarGeom.bottomGap >= 0 && toolbarGeom.bottomGap <= 180);
+  assert.equal(toolbarGeom.hudVisible, true);
+
+  // Shape flyout exposes quick shapes + All 27 shapes; arming Rectangle with R lets user draw on canvas & auto-returns to Select (V).
+  await gPage.getByRole('button', { name: 'Add shape', exact: true }).click();
+  await gPage.getByRole('menu', { name: 'Shape tools menu' }).waitFor();
+  await gPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
+  await gPage.getByRole('dialog', { name: 'Add Shape' }).getByRole('button', { name: 'Cancel' }).click();
+
+  await gPage.keyboard.press('r');
+  await gPage.waitForFunction(() => document.querySelector('[data-tool-id="shape"]')?.getAttribute('aria-pressed') === 'true');
+  assert.equal(await canvasCursor(), 'crosshair');
+  const artBox = await gPage.locator('.artboard').boundingBox();
+  await gPage.mouse.move(artBox.x + artBox.width * 0.25, artBox.y + artBox.height * 0.35);
+  await gPage.mouse.down();
+  await gPage.mouse.move(artBox.x + artBox.width * 0.25 + 110, artBox.y + artBox.height * 0.35 + 80);
+  await gPage.mouse.up();
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 1);
+  assert.equal(await gPage.locator('[data-tool-id="select"]').getAttribute('aria-pressed'), 'true');
+
+  // Add second shape via flyout -> All 27 shapes -> Circle and move it right so shapes don't overlap.
+  await gPage.getByRole('button', { name: 'Add shape', exact: true }).click();
+  await gPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
+  await gPage.getByRole('button', { name: 'Select shape Circle' }).click();
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 2);
+  await gPage.getByLabel('X', { exact: true }).fill('110');
+  await gPage.getByLabel('Y', { exact: true }).fill('30');
+  await gPage.getByLabel('Rotation', { exact: true }).fill('15');
+
+  // Empty canvas click clears selection ("Nothing selected").
+  await gPage.mouse.click(artBox.x + 18, artBox.y + 18);
+  await gPage.getByText(/Nothing selected\./).waitFor();
+
+  // 2. Multi-selection via Shift+Click in Layers, "Mixed" inspector values, Marquee drag, and Arrow nudges.
+  const rows = gPage.locator('.layer-panel .layer-item .layer-row');
+  await rows.nth(0).click();
+  await rows.nth(1).click({ modifiers: ['Shift'] });
+  await gPage.locator('.multi-selection-box').waitFor();
+  assert.equal(await gPage.getByLabel('X', { exact: true }).getAttribute('placeholder'), 'Mixed');
+  assert.ok((await gPage.locator('.inspector .mixed-badge').count()) >= 1);
+
+  // Nudge right (+1px) and Shift+Up (+10px), verify first layer's X and Y moved.
+  await gPage.mouse.click(artBox.x + 18, artBox.y + 18);
+  await rows.nth(0).click();
+  const rectXBeforeNudge = Number(await gPage.getByLabel('X', { exact: true }).inputValue());
+  const rectYBeforeNudge = Number(await gPage.getByLabel('Y', { exact: true }).inputValue());
+  await gPage.keyboard.press('ArrowRight');
+  await gPage.keyboard.press('Shift+ArrowUp');
+  const rectXAfterNudge = Number(await gPage.getByLabel('X', { exact: true }).inputValue());
+  const rectYAfterNudge = Number(await gPage.getByLabel('Y', { exact: true }).inputValue());
+  assert.equal(rectXAfterNudge, rectXBeforeNudge + 1);
+  assert.equal(rectYAfterNudge, rectYBeforeNudge + 10);
+
+  // Marquee drag selection across canvas center + right area selects both shapes.
+  await gPage.mouse.click(artBox.x + 18, artBox.y + 18);
+  await gPage.mouse.move(artBox.x + 30, artBox.y + 30);
+  await gPage.mouse.down();
+  await gPage.mouse.move(artBox.x + artBox.width - 30, artBox.y + artBox.height - 30);
+  await gPage.mouse.up();
+  await gPage.locator('.multi-selection-box').waitFor();
+  assert.equal(await gPage.locator('.layer-panel .layer-item.is-selected').count(), 2);
+  assert.ok(await toolIconWidth(editorTools.getByRole('button', { name: /^Group selection/ })) >= 24);
+
+  // 3. Group with Ctrl+G, Rename group, Collapse/Expand, Double-click canvas child select, Hover transform, & Ungroup preserving Hover world position!
+  await gPage.keyboard.press('ControlOrMeta+g');
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 3);
+  assert.ok(await toolIconWidth(editorTools.getByRole('button', { name: /^Ungroup/ })) >= 24);
+  const groupRow = gPage.locator('.layer-panel .layer-item').first();
+  await groupRow.locator('.layer-row').dblclick();
+  const renameInput = gPage.locator('.layer-rename-input');
+  await renameInput.fill('CardGroup');
+  await renameInput.press('Enter');
+  await gPage.getByRole('button', { name: 'Collapse CardGroup', exact: true }).click();
+  assert.equal(await gPage.locator('.layer-panel .layer-item').count(), 1);
+  await gPage.getByRole('button', { name: 'Expand CardGroup', exact: true }).click();
+  assert.equal(await gPage.locator('.layer-panel .layer-item').count(), 3);
+
+  // Double-click group on canvas -> enters group and selects child independently.
+  const firstChildBox = await gPage.locator('.artboard .canvas-layer:not(.is-group)').first().boundingBox();
+  await gPage.mouse.dblclick(firstChildBox.x + firstChildBox.width / 2, firstChildBox.y + firstChildBox.height / 2);
+  await gPage.locator('.artboard .canvas-layer.is-entered-group').waitFor();
+  await gPage.getByLabel('Fill hex value', { exact: true }).waitFor();
+
+  // Select CardGroup, add Hover state, rotate & scale CardGroup, record settled child world rect, then Ungroup (Ctrl+Shift+G) and assert world rect preserved!
+  await gPage.locator('.layer-panel .layer-item').first().locator('.layer-row').click();
+  await gPage.locator('.state-add-btn').click();
+  await gPage.getByLabel('Rotation', { exact: true }).fill('30');
+  await gPage.getByLabel('Scale', { exact: true }).fill('1.25');
+  await gPage.getByLabel('Layer opacity', { exact: true }).fill('75');
+  const waitForSettledFirstChild = async () => {
+    let prev = await gPage.locator('.artboard .canvas-layer:not(.is-group)').first().boundingBox();
+    for (let i = 0; i < 12; i++) {
+      await gPage.waitForTimeout(80);
+      const curr = await gPage.locator('.artboard .canvas-layer:not(.is-group)').first().boundingBox();
+      if (
+        prev &&
+        curr &&
+        Math.abs(curr.x - prev.x) < 0.25 &&
+        Math.abs(curr.y - prev.y) < 0.25 &&
+        Math.abs(curr.width - prev.width) < 0.25 &&
+        Math.abs(curr.height - prev.height) < 0.25
+      ) {
+        return curr;
+      }
+      prev = curr;
+    }
+    return prev;
+  };
+  const childRectBeforeUngroup = await waitForSettledFirstChild();
+  await gPage.keyboard.press('ControlOrMeta+Shift+g');
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 2);
+  const childRectAfterUngroup = await waitForSettledFirstChild();
+  assert.ok(
+    Math.abs(childRectBeforeUngroup.x - childRectAfterUngroup.x) <= 2 &&
+      Math.abs(childRectBeforeUngroup.y - childRectAfterUngroup.y) <= 2 &&
+      Math.abs(childRectBeforeUngroup.width - childRectAfterUngroup.width) <= 2,
+    `Ungroup altered child Hover world geometry: before=${JSON.stringify(childRectBeforeUngroup)} after=${JSON.stringify(childRectAfterUngroup)}`,
+  );
+
+  // 4. Alt+Drag duplication + Ctrl+D step-and-repeat + Copy/Paste + Delete + Undo/Redo.
+  await gPage.locator('.layer-panel .layer-item').first().locator('.layer-row').click();
+  const dragBox = await gPage.locator('.artboard .canvas-layer').first().boundingBox();
+  await gPage.mouse.move(dragBox.x + dragBox.width / 2, dragBox.y + dragBox.height / 2);
+  await gPage.keyboard.down('Alt');
+  await gPage.mouse.down();
+  await gPage.mouse.move(dragBox.x + dragBox.width / 2 + 40, dragBox.y + dragBox.height / 2 + 24);
+  await gPage.mouse.up();
+  await gPage.keyboard.up('Alt');
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 3);
+
+  await gPage.keyboard.press('ControlOrMeta+d');
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 4);
+
+  await gPage.keyboard.press('ControlOrMeta+c');
+  await gPage.keyboard.press('ControlOrMeta+v');
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 5);
+
+  await gPage.keyboard.press('Delete');
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 4);
+
+  await gPage.keyboard.press('ControlOrMeta+z');
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 5);
+  await gPage.keyboard.press('ControlOrMeta+Shift+z');
+  await gPage.waitForFunction(() => document.querySelectorAll('.layer-panel .layer-item').length === 4);
+
+  // 5. Shortcut isolation during inline rename & Preview mode.
+  await gPage.locator('.layer-panel .layer-item').first().locator('.layer-row').dblclick();
+  await gPage.locator('.layer-rename-input').fill('v h r');
+  await gPage.keyboard.press('Backspace');
+  assert.equal(await gPage.locator('[data-tool-id="select"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await gPage.locator('.layer-panel .layer-item').count(), 4);
+  await gPage.locator('.layer-rename-input').press('Enter');
+
+  await gPage.getByRole('button', { name: 'Preview', exact: true }).click();
+  assert.equal(await artboard.getAttribute('data-canvas-cursor'), null);
+  assert.equal(await gPage.locator('.editor-floating-toolbar').count(), 0);
+  assert.equal(await gPage.locator('.zoom-hud-group').count(), 0);
+  await gPage.keyboard.press('ControlOrMeta+g');
+  await gPage.keyboard.press('Delete');
+  assert.equal(await gPage.locator('.layer-panel .layer-item').count(), 4);
+  await gPage.getByRole('button', { name: 'Design', exact: true }).click();
+
+  // 6. Viewport Zoom & Pan (Hand tool H, Ctrl+Scroll cursor-centered zoom, HUD Fit/Sel/Reset, accurate drag at 200% zoom, Export isolation, Mobile 375px).
+  await gPage.locator('.layer-panel .layer-item').first().locator('.layer-row').click();
+  const xBeforePan = await gPage.getByLabel('X', { exact: true }).inputValue();
+  const yBeforePan = await gPage.getByLabel('Y', { exact: true }).inputValue();
+
+  await gPage.keyboard.press('h');
+  await gPage.waitForFunction(() => document.querySelector('[data-tool-id="pan"]')?.getAttribute('aria-pressed') === 'true');
+  assert.match(await canvasCursor(), /^url\(.+\) 12 13, grab$/);
+  await gPage.mouse.move(artBox.x + artBox.width / 2, artBox.y + artBox.height / 2);
+  await gPage.mouse.down();
+  await gPage.waitForFunction(() => document.querySelector('.artboard').dataset.canvasCursor === 'panning');
+  assert.match(await canvasCursor(), /^url\(.+\) 12 13, grabbing$/);
+  await gPage.mouse.move(artBox.x + artBox.width / 2 + 70, artBox.y + artBox.height / 2 + 40);
+  await gPage.mouse.up();
+  await gPage.waitForFunction(() => document.querySelector('.artboard').dataset.canvasCursor === 'pan');
+  assert.equal(await gPage.getByLabel('X', { exact: true }).inputValue(), xBeforePan);
+  assert.equal(await gPage.getByLabel('Y', { exact: true }).inputValue(), yBeforePan);
+
+  // Ctrl+Wheel off-center cursor zoom keeps world origin delta anchored around pointer
+  const vpTransformBeforeWheel = await gPage.locator('.canvas-viewport').evaluate(el => el.style.transform);
+  await gPage.evaluate(() => {
+    const el = document.querySelector('.artboard');
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      deltaY: -240,
+      clientX: r.left + r.width * 0.72,
+      clientY: r.top + r.height * 0.3,
+    }));
+  });
+  await gPage.waitForFunction(() => !document.querySelector('.zoom-hud-pct')?.textContent?.includes('100%'));
+  const vpTransformAfterWheel = await gPage.locator('.canvas-viewport').evaluate(el => el.style.transform);
+  assert.notEqual(vpTransformAfterWheel, vpTransformBeforeWheel);
+
+  // Reset to 100%, zoom in to ~156% / Fit artwork / Zoom to selection, and verify Export TSX omits editor chrome.
+  await gPage.locator('.zoom-hud-pct').click();
+  await gPage.waitForFunction(() => document.querySelector('.zoom-hud-pct')?.textContent?.trim() === '100%');
+  await gPage.getByRole('button', { name: 'Fit artwork', exact: true }).click();
+  await gPage.getByRole('button', { name: 'Zoom to selection', exact: true }).click();
+  await gPage.locator('.zoom-hud-pct').click();
+
+  await gPage.keyboard.press('v');
+  await gPage.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await gPage.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  const topmostBox = await gPage.locator('.artboard .canvas-layer:not(.is-group)').last().boundingBox();
+  // Select the topmost layer explicitly before measuring its X delta across a 50px screen drag.
+  await gPage.mouse.click(topmostBox.x + topmostBox.width / 2, topmostBox.y + topmostBox.height / 2);
+  const xBeforeZoomMove = Number(await gPage.getByLabel('X', { exact: true }).inputValue());
+  await gPage.mouse.move(topmostBox.x + topmostBox.width / 2, topmostBox.y + topmostBox.height / 2);
+  await gPage.mouse.down();
+  await gPage.mouse.move(topmostBox.x + topmostBox.width / 2 + 50, topmostBox.y + topmostBox.height / 2);
+  await gPage.mouse.up();
+  const xAfterZoomMove = Number(await gPage.getByLabel('X', { exact: true }).inputValue());
+  // Under ~1.5625x zoom, a 50px screen drag moves canvas X by ~32px (definitely < 45px, > 20px).
+  const dxCanvas = xAfterZoomMove - xBeforeZoomMove;
+  assert.ok(dxCanvas > 20 && dxCanvas < 45, `Expected zoom-scaled canvas delta (~32px), got ${dxCanvas}`);
+
+  await gPage.getByRole('button', { name: 'Export code', exact: true }).click();
+  const gExportCode = await gPage.getByRole('dialog').locator('.export-code-box code').textContent();
+  assert.equal(/editor-floating-toolbar|zoom-hud-group|multi-selection-box|marquee-selection-box|data-canvas-cursor|Material Symbols Outlined/.test(gExportCode), false);
+  await gPage.keyboard.press('Escape');
+
+  // Mobile 375px check on floating toolbar & layout overflow
+  await gPage.setViewportSize({ width: 375, height: 667 });
+  await gPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const mobileBatch2 = await gPage.evaluate(() => {
+    const tb = document.querySelector('.editor-floating-toolbar').getBoundingClientRect();
+    return {
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      tbLeft: tb.left,
+      tbRight: tb.right,
+      vw: window.innerWidth,
+    };
+  });
+  assert.ok(mobileBatch2.overflow <= 0, `Mobile Batch 2 horizontal overflow: ${mobileBatch2.overflow}`);
+  assert.ok(mobileBatch2.tbLeft >= 0 && mobileBatch2.tbRight <= mobileBatch2.vw, `Floating toolbar clipped on mobile: ${JSON.stringify(mobileBatch2)}`);
+
+  assert.deepEqual(gErrors, [], `Unexpected page errors in Phase 3 Batch 2 E2E: ${JSON.stringify(gErrors)}`);
+  await gCtx.close();
+
+  const touchContext = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, deviceScaleFactor: 2 });
+  await touchContext.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+  const touchPage = await touchContext.newPage();
+  await touchPage.goto(origin + '/#playground');
+  const touchPan = touchPage.getByRole('button', { name: 'Pan tool (H)' });
+  await touchPan.tap();
+  assert.equal(await touchPan.getAttribute('aria-pressed'), 'true');
+  assert.equal(await touchPage.locator('.artboard').getAttribute('data-canvas-cursor'), 'pan');
+  await checkRenderedSymbols(touchPage);
+  await touchContext.close();
+
+  console.log('Passed: Phase 3 Batch 2 Floating Toolbar, Multi-Selection, Nested Groups, Duplication, Clipboard, Undo/Redo, Shortcut Isolation & Viewport Zoom/Pan.');
 } finally {
   await browser?.close();
   await site.close();

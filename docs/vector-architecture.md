@@ -1,6 +1,6 @@
-# CAC Native Vector, Grouping & Animation Architecture (Proposed)
+# CAC Native Vector, Grouping & Animation Architecture
 
-- **Status:** Approved for planning only (Phase 2 Batch 5.1 UI refinements complete; Phase 3 Batches 1–6 pending implementation approval). Do not implement runtime schema changes until each batch is explicitly authorized. Nested hierarchical grouping (`GroupLayer`) remains strictly scoped to **Phase 3 Batch 2** with no Batch 5.1 workaround.
+- **Status.** Phase 3 Batches 1–3 are implemented. SVG paint, nested grouping, selection, viewport and history support native path drawing and point editing. Batch 3 adds layer-local Bézier geometry and shares the vector rendering path across Design, Live Preview and standalone exports. Per-layer timelines and morphing, CloudStack reconciliation and SVG-to-layers decomposition remain in Batches 4–6.
 
 ## 1. Root-Cause Findings from Current SVG Pipeline
 
@@ -33,9 +33,9 @@ Unify shapes, imported SVG artwork, and future Pen Tool drawings under one discr
 
 1. **`GroupLayer` (`kind: 'group'`)**: `{ id, name, kind: 'group', visible, locked?, childrenIds: string[], clipToBounds? }`. Stores parent-relative `{ x, y, rotation, scale, opacity }` per state and per-layer timing overrides. Grouping/ungrouping preserves visual world-space placement via inverse 2D affine SRT transform compensation; cycle prevention guards drag-and-drop and keyboard reparenting.
 2. **`ShapeLayer` (`kind: 'shape'`)**: Preserves existing 27 procedural primitives from [shapes.ts](../src/playground/shapes.ts), gains `opacity`, stroke caps/joins/dash, and gradient fills.
-3. **`VectorPathLayer` (`kind: 'path'`)**: **Shared by BOTH decomposed SVG paths AND Pen Tool drawings**:
-   - `viewBox?: string` / local geometry frame `{ width, height }`, `fillRule`.
-   - `subpaths: VectorSubpath[]`, each `{ id, closed: boolean, anchors: BezierAnchor[] }` where `BezierAnchor` stores `{ id, x, y, inHandle?: { dx, dy }, outHandle?: { dx, dy }, handleMode: 'corner' | 'smooth' | 'mirrored' | 'independent' }`.
+3. **`VectorPathLayer` (`kind: 'path'`)** is the canonical model for Pen drawings and future decomposed SVG paths.
+   - `geometry` stores a centered local frame `{ width, height }` and `fillRule`. SVG `viewBox` is derived.
+   - `geometry.subpaths: VectorSubpath[]` stores `{ id, closed: boolean, anchors: BezierAnchor[] }`. Each anchor stores `{ id, x, y, inHandle?, outHandle?, handleMode }`. Handles are relative `{ dx, dy }` offsets. Modes are `corner`, `smooth`, `mirrored` and `independent`.
    - Compiles deterministically to SVG `d` strings (`M`/`L`/`C`/`Z`) with cubic Bézier fidelity; supports open stroked paths (`fill: { kind: 'none' }`) and closed filled/stroked paths across all renderers.
 4. **`SvgAssetLayer` (`kind: 'svg'`, migrating `kind: 'icon'`)**:
    - Retains `graphic: SvgGraphic` for Material Symbols, multi-stop preserved assets, and unsupported SVG fallback subtrees (`<filter>`, `<pattern>`, `<mask>`, `<textPath>`, complex `<style>` animations).
@@ -46,12 +46,25 @@ Unify shapes, imported SVG artwork, and future Pen Tool drawings under one discr
 
 ## 3. Native Pen Tool Integration
 
+Batch 3 uses additive schema v2. `kind: 'path'` stores a canonical `VectorGeometry` with a centered local frame, fill rule and ordered subpaths. Each path layer uses the same per-state transform, dimensions, paint and opacity as other CAC layers. A subpath retains direction and its centerline. Coordinates use the editor’s Cartesian Y axis and invert only when compiling SVG. Compound paths with both open and closed contours render the open contours separately so SVG’s implicit closing fill stays off their strokes. Width and height scale the local frame independently. Fit and group bounds use cubic extrema.
+
 - Toolbar entry alongside **Add shape**, **Icons**, and **Import SVG** (`Pen` tool mode toggle in Playground Design view).
 - Interactive canvas overlay operating directly on `VectorPathLayer.subpaths`:
   - Click adds corner anchor; click-and-drag sets mirrored cubic Bézier handles (`outHandle`, inverse `inHandle`); `Alt`/modifier or Inspector switches handles to `corner | smooth | mirrored | independent`.
-  - Clicking start anchor closes subpath (`closed: true`); pressing `Enter`/`Escape` finishes an open path (`closed: false` with `fill: { kind: 'none' }`).
-  - Point edit sub-mode supports dragging anchors/handles, inserting points along segments, deleting anchors, and state-local paint/opacity/transform overrides via an app-level undo/redo history stack (Phase 3 Batch 3).
+  - Clicking the start anchor closes the subpath once it has three distinct points. Enter finishes a valid open path with no fill. Escape or switching tools discards an unfinished draft. Each completed drawing is one history entry.
+  - Point edit sub-mode supports dragging anchors/handles, inserting points along segments, deleting anchors, and state-local paint/opacity/transform overrides via the Batch 2 `history.ts` undo/redo stack (extended to anchor/handle edits in Phase 3 Batch 3; cross-project paste maps Base and trimmed case-insensitive state names while cleanly omitting unmatched source states).
   - Exports directly as standard `<path>` / `<motion.path>` / Anime.js `<path>` geometry identical to decomposed SVG layers—zero separate canvas or exporter pipeline.
+
+### Batch 3 manual acceptance
+
+| Fixture | Steps and expected result |
+| --- | --- |
+| Open handwriting | Press P, then mix clicks and drags to trace a stroke. Enter leaves a stroke-only layer. Press V, double-click the path, select an anchor and drag a handle. Undo restores the previous curve in one step. |
+| Closed shape | Add three or more anchors, drag at least one, and click the first anchor with the closure cursor visible. Edit fill, cap, join and fill rule. In point mode, click a segment to insert an anchor without changing the curve. Alt-click or Delete removes an anchor when enough points remain. |
+| Nested paths | Group two paths, rotate and scale the group, then group it again. Zoom in and choose Edit points from the child inspector. Drag an anchor, then exit point mode and duplicate or copy and paste the layer. Verify geometry on reload. |
+| State styles | Author Default and Hover with differing path paint, opacity and rotation. Add a hover interaction in Prototype. Compare Live Preview with Preview in New Tab under Motion, Anime.js and CSS. |
+
+The Pen currently creates one layer per completed drawing. The underlying model and renderers support multiple contours per layer. The vector fixture exercises that case. State-specific geometry, stroke reveal and SVG decomposition are deferred. Browser coverage starts from a blank board and uses real pointer and keyboard events. [Browser fixtures](../scripts/check-native-path-browser.mjs)
 
 ## 4. Per-Layer Timing & Multi-Engine Compatibility Matrix
 
@@ -65,11 +78,16 @@ Add optional `layerTransitions?: Record<string, Partial<Pick<TransitionConfig, '
 | Path geometry morphing (`d`) | Live preview | Interpolated `d` when command topology matches; snap otherwise | Topologically matched `animate({ d })`; `setAttribute` fallback | Not natively interpolatable across arbitrary strings | Inspector + Export note states instant snap on mismatched topology or CSS target |
 | Linear / radial gradient stops & transitions | Live preview + Inspector stops | `useId()` `<linearGradient>`; interpolated stops if stop counts match | `useId()` defs; Anime stop attribute animation | `useId()` defs; discrete swap on gradient states | Documented badge in Export when CSS swaps gradient stops discretely |
 
-## 5. Selection Colors, Paint Mode Discipline & State-Specific SVG Styling (Batch 1 Extension)
+## 5. Selection Colors, Paint Mode Discipline & State-Specific SVG Styling (Implemented in Batch 1)
 
-- **Figma-inspired Selection Colors panel (Phase 3 Batch 1):** When an imported SVG (`SvgAssetLayer`) in `'preserve'` mode—or any vector selection—contains distinct discovered fill/stroke paints, Inspector surfaces a compact **Selection Colors** list showing each detected swatch alongside its color/opacity editor and per-swatch / **"Reset all colors"** restore actions. Users can recolor individual discovered colors across multi-color SVGs without destroying internal contrast or losing the original artwork mapping.
-- **Explicit `'preserve'` vs `'override'` separation & `strokeWidth: 0` fix:** Uniform global **Fill / Stroke** inputs are disabled or clearly gated while `'preserve'` mode is active so edits never appear interactive yet silent. Switching to `'override'` explicitly seeds Inspector values from the SVG (`logo.svg` seeds `fill: none`, `stroke: #000000`, `strokeWidth: 16`, `strokeLinejoin: bevel`), allows zero `strokeWidth: 0` to truly suppress inherited strokes, and distinguishes **path-stroke editing** (styling vector strokes directly) from **silhouette outline effects** (outer contour wrapping the combined graphic).
-- **State-specific SVG paint overrides & crossfades:** Each state can independently override Selection Color mappings or uniform override paints and animate paint/opacity transitions cleanly across **Framer Motion**, **Anime.js**, and **CSS**, enabling authentic state contrasts (for example `CloudStack`'s Collapsed `#131317` / `#5A5D7B` dark outline motif vs Expanded multi-color gradient brand icons) without duplicating layers manually (paired with full hierarchical groups in **Phase 3 Batch 2** and per-layer staggers in **Batch 4–5**).
+- **Figma-inspired Selection Colors ([SelectionColorsSection.tsx](../src/playground/SelectionColorsSection.tsx), [svgPaint.ts](../src/playground/svgPaint.ts)):** When an imported SVG (`sourceKind: 'svg'`) is in `'preserve'` mode, `extractSvgPaintSlots` discovers distinct `fill`, `stroke`, and referenced `<linearGradient>`/`<radialGradient>` `stop` paint slots keyed by deterministic slot IDs (keeping shared multi-path paints grouped and isolating `fill="none"` without hijacking strokes). The Inspector renders per-slot HEX, color spectrum, eyedropper, opacity `%`, `None` toggle (for fills/strokes), per-slot reset, and `Reset all`, propagating edits cleanly across Canvas, Thumbnails, Live Preview, and TSX/JSX exports.
+- **Explicit `'preserve'` vs `'override'` separation & `logo.svg` bug fixes ([renderGraphicNodes.ts](../src/playground/renderGraphicNodes.ts), [svgToReact.ts](../src/playground/svgToReact.ts)):** When `'preserve'` is active, inert uniform Fill/Stroke inputs are hidden and `"Change Material Symbol"` is hidden for imported SVGs (`isImportedSvgGraphic`). Switching to `'override'` seeds Fill (`'none'` when absent), Stroke, proportional Thickness, Cap, and Join directly from the imported SVG (never overwriting with `#df5936`/`0` placeholders), fixes `strokeWidth: 0` so strokes hide reliably (`stroke="none" stroke-width="0"`), allows explicit Fill recoloring even when root `fill="none"` is present, eliminates duplicate `fill-opacity`/`stroke-opacity` multiplication, and preserves original multi-color/gradient metadata when toggling back to `'preserve'`.
+- **State-specific SVG paint overrides & crossfades ([LiveAnimatedComposition.tsx](../src/playground/LiveAnimatedComposition.tsx), [codegen.ts](../src/playground/codegen.ts)):** States resolve `svgEditMode`, Selection Color overrides, and uniform paint overrides independently. Mixed-mode SVGs (e.g. `CloudStack` Collapsed `#131317` / `#5a5d7b` uniform outline <-> Expanded multi-color/gradient brand artwork) share one deduplicated `<defs>` subtree (`nodeFilter: 'defs-only'`) and smoothly crossfade `preserve` and `override` visual `<g>` layers across **Framer Motion**, **Anime.js**, and **CSS** with authored state transition timing.
 
-## 6. Security & Isolation Guarantees Retained
+## 6. Future Vector Animation Acceptance Benchmarks (Batches 2–6)
+
+1. **Expressive Animated CAC Brand Logo (`logo.svg` -> Batches 2, 4, 6):** Keeping Batch 1's bevel strokes (`strokeWidth: 16`, `strokeLinejoin: 'bevel'`) and clean root `fill="none"`, future vector hierarchy (`"Convert to editable layers"` -> `<g id="logo">` + child `VectorPathLayer`s `A`, `C1`, `C2`, `eye1`, `eye2`) will unlock per-path origin transforms, eye blinking, anticipation/squash-stretch, expressive facial poses, and path morphing (`d`) across states.
+2. **Calligraphic Stroke-Reveal Lettering (Apple `hello` / `hola` handwriting benchmark -> Batches 3–4):** Authoring open single/multi-stroke Bézier paths with normalized `pathLength` / `stroke-dasharray` and `stroke-dashoffset` keyframes and custom cubic/spring timing curves across **Framer Motion**, **Anime.js**, and **CSS** exports.
+
+## 7. Security & Isolation Guarantees Retained
 - Strict SVG tag/attribute allowlist, `on*` removal, CSS `@import`/`expression()`/`javascript:` sanitization, `<image>` `data:image/*` restriction, zero external network fetches (`check:browser` + `check:exports`), unique `useId()` ID scoping per component instance, CSP opaque-origin isolation in `export-preview.html`, and strict separation from CAC Personalize chrome themes.

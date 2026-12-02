@@ -1,4 +1,15 @@
-import type { SvgGraphic, SvgNode } from './types';
+import {
+  buildSlotLookupMaps,
+  extractSvgPaintSlots,
+  isSvgDefTag,
+  parseInlineStyleString,
+  resolveNodePaintDirectives,
+  SVG_SHAPE_TAGS,
+  type ResolvedSvgAppearance,
+} from './svgPaint';
+import type { SvgEditMode, SvgGraphic, SvgNode } from './types';
+
+export { parseInlineStyleString };
 
 const ALLOWED_SVG_TAGS = new Set([
   'svg',
@@ -257,7 +268,7 @@ const NUMERIC_SVG_ATTRS = new Set([
 ]);
 
 const TEXT_CONTAINER_TAGS = new Set(['title', 'desc', 'style', 'text', 'tspan', 'textpath']);
-const SHAPE_TAGS = new Set(['path', 'circle', 'rect', 'ellipse', 'polygon', 'polyline', 'line']);
+const SHAPE_TAGS = SVG_SHAPE_TAGS;
 
 export function mapSvgAttrName(attr: string): string {
   const mapped = SVG_ATTR_TO_REACT[attr] ?? SVG_ATTR_TO_REACT[attr.toLowerCase()];
@@ -272,63 +283,6 @@ export function mapSvgAttrName(attr: string): string {
 export function normalizeSvgTagName(tag: string): string {
   const lower = tag.toLowerCase();
   return TAG_CASE_MAP[lower] ?? lower;
-}
-
-function cssPropToCamel(prop: string): string {
-  const trimmed = prop.trim();
-  if (trimmed.startsWith('--')) return trimmed;
-  return trimmed.toLowerCase().replace(/^-([a-z])/, (_, c: string) => c.toUpperCase()).replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
-}
-
-function splitCssDeclarations(styleStr: string): string[] {
-  const parts: string[] = [];
-  let current = '';
-  let depth = 0;
-  let quote: '"' | "'" | null = null;
-
-  for (let i = 0; i < styleStr.length; i++) {
-    const ch = styleStr[i];
-    if (quote) {
-      current += ch;
-      if (ch === quote && styleStr[i - 1] !== '\\') quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      current += ch;
-    } else if (ch === '(') {
-      depth++;
-      current += ch;
-    } else if (ch === ')' && depth > 0) {
-      depth--;
-      current += ch;
-    } else if (ch === ';' && depth === 0) {
-      if (current.trim()) parts.push(current);
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) parts.push(current);
-  return parts;
-}
-
-export function parseInlineStyleString(
-  styleStr: string,
-  overridePaint: 'none' | 'fill' | 'stroke' | false = false,
-): Record<string, string | number> {
-  const out: Record<string, string | number> = {};
-  for (const part of splitCssDeclarations(styleStr)) {
-    const colon = part.indexOf(':');
-    if (colon <= 0) continue;
-    const key = cssPropToCamel(part.slice(0, colon));
-    const val = part.slice(colon + 1).trim();
-    if (!key || !val) continue;
-    if (/expression\s*\(|javascript:|vbscript:/i.test(val)) continue;
-    if (overridePaint && (key === 'fill' || key === 'stroke' || key === 'strokeWidth')) continue;
-    out[key] = /^-?\d+(\.\d+)?$/.test(val) ? Number(val) : val;
-  }
-  return out;
 }
 
 function isSafeAttrValue(tagLower: string, name: string, value: string): boolean {
@@ -450,6 +404,10 @@ export function parseSvgToGraphic(
     ),
   );
 
+  const finalNodes: SvgNode[] = Object.keys(presentation).length
+    ? [{ tag: 'g', attrs: presentation, children: nodes }]
+    : nodes;
+
   return {
     rootAttrs,
     sourceNodes: nodes,
@@ -457,11 +415,11 @@ export function parseSvgToGraphic(
       name,
       style: 'outlined',
       filled: false,
+      sourceKind: 'svg',
       viewBox,
       paths,
-      nodes: Object.keys(presentation).length
-        ? [{ tag: 'g', attrs: presentation, children: nodes }]
-        : nodes,
+      nodes: finalNodes,
+      paintSlots: extractSvgPaintSlots(finalNodes),
       preserveAspectRatio: rootAttrs.preserveAspectRatio,
       preserveColors: true,
       rawWidth: Number.isFinite(rawW) && rawW > 0 ? rawW : undefined,
@@ -554,7 +512,7 @@ function formatJsxAttr(
   value: string,
   prefix?: string,
   referencedIds?: Set<string>,
-  overridePaint: 'none' | 'fill' | 'stroke' | false = false,
+  overridePaint: Set<string> | 'none' | 'fill' | 'stroke' | false = false,
   cssPropertiesType?: string,
 ): string | null {
   if (key === 'style') {
@@ -592,41 +550,189 @@ export function resolveNodeFillNone(node: SvgNode, inheritedFillNone: boolean): 
   return inheritedFillNone;
 }
 
+export type SerializeSvgJsxOptions = {
+  paint?: string;
+  prefix?: string;
+  pathTransition?: string;
+  referencedIds?: Set<string>;
+  inheritedFillNone?: boolean;
+  cssPropertiesType?: string;
+  appearance?: ResolvedSvgAppearance;
+  modeOverride?: SvgEditMode;
+  nodeFilter?: 'all' | 'defs-only' | 'visual-only';
+  prefixPath?: string;
+  lookups?: ReturnType<typeof buildSlotLookupMaps>;
+  slotMapExpr?: string;
+  slotByPathAndChannel?: Map<string, string>;
+  stopSlotByPath?: Map<string, string>;
+  animated?: {
+    engine: 'framer-motion' | 'animejs' | 'css';
+    txExpr: string;
+    cssTransitionExpr?: string;
+    initPaintExpr?: string;
+    initSlotMapExpr?: string;
+    refArrayName?: string;
+    refIndex?: { current: number };
+    refTargets?: Array<{
+      index: number;
+      fillExpr?: string;
+      strokeExpr?: string;
+      strokeWidthExpr?: string;
+      strokeLinecapExpr?: string;
+      strokeLinejoinExpr?: string;
+      stopColorExpr?: string;
+      stopOpacityExpr?: string;
+    }>;
+  };
+};
+
+function nodeContainsDefTag(node: SvgNode): boolean {
+  if (isSvgDefTag(node.tag)) return true;
+  return node.children.some(child => child.tag !== '#text' && nodeContainsDefTag(child));
+}
+
 export function serializeSvgNodesToJsx(
   nodes: SvgNode[],
   indent = 4,
-  options: {
-    paint?: string;
-    prefix?: string;
-    pathTransition?: string;
-    referencedIds?: Set<string>;
-    inheritedFillNone?: boolean;
-    cssPropertiesType?: string;
-  } = {},
+  options: SerializeSvgJsxOptions = {},
 ): string {
   const pad = ' '.repeat(indent);
   const refs = options.referencedIds ?? collectReferencedIds(nodes);
   const inheritedNone = options.inheritedFillNone ?? false;
+  const filter = options.nodeFilter ?? 'all';
+  const appearance = options.appearance;
+  const lookups =
+    options.lookups ??
+    (appearance ? buildSlotLookupMaps(appearance.slots, appearance.slotOverrides) : undefined);
 
-  return nodes
-    .map(node => {
-      if (node.tag === '#text') {
-        return `${pad}{${JSON.stringify(node.text ?? '')}}`;
+  const lines: string[] = [];
+
+  nodes.forEach((node, index) => {
+    const nodePath = options.prefixPath ? `${options.prefixPath}.${index}` : `${index}`;
+
+    if (node.tag === '#text') {
+      if (filter !== 'defs-only') {
+        lines.push(`${pad}{${JSON.stringify(node.text ?? '')}}`);
+      }
+      return;
+    }
+
+    const isDef = isSvgDefTag(node.tag);
+    if (filter === 'visual-only' && isDef) {
+      return;
+    }
+    if (filter === 'defs-only') {
+      if (!isDef && !nodeContainsDefTag(node)) return;
+      if (!isDef && node.tag.toLowerCase() === 'g') {
+        const nestedDefs = serializeSvgNodesToJsx(node.children, indent, {
+          ...options,
+          referencedIds: refs,
+          prefixPath: nodePath,
+          lookups,
+        });
+        if (nestedDefs) lines.push(nestedDefs);
+        return;
+      }
+    }
+
+    const fillNone = resolveNodeFillNone(node, inheritedNone);
+    const attrs: Record<string, string> = { ...node.attrs };
+    const isShape = SHAPE_TAGS.has(node.tag);
+    const mode = options.modeOverride ?? appearance?.mode;
+
+    if (appearance && lookups) {
+      const directives = resolveNodePaintDirectives(
+        node,
+        nodePath,
+        appearance,
+        lookups,
+        mode,
+      );
+      for (const k of directives.stripAttrKeys) {
+        delete attrs[k];
       }
 
-      const fillNone = resolveNodeFillNone(node, inheritedNone);
-      const attrs = { ...node.attrs };
-      const isShape = SHAPE_TAGS.has(node.tag);
-      const paint = isShape && options.paint ? options.paint : undefined;
-      const origStrokeWidth = attrs.strokeWidth;
+      const cssTransitionProp = options.animated?.cssTransitionExpr;
+      const animEngine = options.animated?.engine;
+      const paintExpr = options.paint;
+      const isOverrideShape = mode === 'override' && isShape && Boolean(paintExpr);
+      const fillSlotId =
+        mode === 'preserve' && isShape
+          ? options.slotByPathAndChannel?.get(`${nodePath}:fill`)
+          : undefined;
+      const strokeSlotId =
+        mode === 'preserve' && isShape
+          ? options.slotByPathAndChannel?.get(`${nodePath}:stroke`)
+          : undefined;
+      const stopSlotId =
+        mode === 'preserve' && node.tag.toLowerCase() === 'stop'
+          ? options.stopSlotByPath?.get(nodePath)
+          : undefined;
 
-      if (paint) {
-        delete attrs.fill;
-        delete attrs.stroke;
-        delete attrs.strokeWidth;
-      }
-      if (node.tag === 'path' && options.pathTransition) {
-        attrs.style = 'transition:' + options.pathTransition + ';' + (attrs.style ?? '');
+      const dynamicProps: Record<string, string> = {};
+      const initJsxProps: Record<string, string> = {};
+      const useAnimeInit =
+        animEngine === 'animejs' &&
+        (isShape || node.tag.toLowerCase() === 'stop');
+      const initPaint =
+        useAnimeInit && options.animated?.initPaintExpr
+          ? options.animated.initPaintExpr
+          : paintExpr;
+      const initSlotMap =
+        useAnimeInit && options.animated?.initSlotMapExpr
+          ? options.animated.initSlotMapExpr
+          : options.slotMapExpr;
+
+      if (isOverrideShape && paintExpr) {
+        dynamicProps.fill = `${paintExpr}.fill`;
+        dynamicProps.stroke = `${paintExpr}.stroke`;
+        dynamicProps.strokeWidth = `${paintExpr}.strokeWidth`;
+        dynamicProps.strokeLinecap = `${paintExpr}.strokeLinecap`;
+        dynamicProps.strokeLinejoin = `${paintExpr}.strokeLinejoin`;
+        if (initPaint) {
+          initJsxProps.fill = `${initPaint}.fill`;
+          initJsxProps.stroke = `${initPaint}.stroke`;
+          initJsxProps.strokeWidth = `${initPaint}.strokeWidth`;
+          initJsxProps.strokeLinecap = `${paintExpr}.strokeLinecap`;
+          initJsxProps.strokeLinejoin = `${paintExpr}.strokeLinejoin`;
+        }
+      } else if (mode === 'preserve') {
+        if (fillSlotId && options.slotMapExpr) {
+          delete attrs.fill;
+          delete attrs.fillOpacity;
+          directives.stripStyleKeys.add('fill');
+          directives.stripStyleKeys.add('fillOpacity');
+          const fallbackFill = JSON.stringify(
+            typeof directives.applyAttrs.fill === 'string'
+              ? directives.applyAttrs.fill
+              : node.attrs.fill ?? 'none',
+          );
+          dynamicProps.fill = `(${options.slotMapExpr}[${JSON.stringify(fillSlotId)}] ?? ${fallbackFill})`;
+          initJsxProps.fill = `(${initSlotMap}[${JSON.stringify(fillSlotId)}] ?? ${fallbackFill})`;
+        }
+        if (strokeSlotId && options.slotMapExpr) {
+          delete attrs.stroke;
+          delete attrs.strokeOpacity;
+          directives.stripStyleKeys.add('stroke');
+          directives.stripStyleKeys.add('strokeOpacity');
+          const fallbackStroke = JSON.stringify(
+            typeof directives.applyAttrs.stroke === 'string'
+              ? directives.applyAttrs.stroke
+              : node.attrs.stroke ?? 'none',
+          );
+          dynamicProps.stroke = `(${options.slotMapExpr}[${JSON.stringify(strokeSlotId)}] ?? ${fallbackStroke})`;
+          initJsxProps.stroke = `(${initSlotMap}[${JSON.stringify(strokeSlotId)}] ?? ${fallbackStroke})`;
+        }
+        if (stopSlotId && options.slotMapExpr) {
+          delete attrs.stopColor;
+          delete attrs.stopOpacity;
+          directives.stripStyleKeys.add('stopColor');
+          directives.stripStyleKeys.add('stopOpacity');
+          dynamicProps.stopColor = `${options.slotMapExpr}[${JSON.stringify(`${stopSlotId}:color`)}]`;
+          dynamicProps.stopOpacity = `${options.slotMapExpr}[${JSON.stringify(`${stopSlotId}:opacity`)}]`;
+          initJsxProps.stopColor = `${initSlotMap}[${JSON.stringify(`${stopSlotId}:color`)}]`;
+          initJsxProps.stopOpacity = `${initSlotMap}[${JSON.stringify(`${stopSlotId}:opacity`)}]`;
+        }
       }
 
       const attrLines = Object.entries(attrs)
@@ -636,45 +742,157 @@ export function serializeSvgNodesToJsx(
             v,
             options.prefix,
             refs,
-            paint ? (fillNone ? 'stroke' : 'fill') : false,
+            directives.stripStyleKeys,
             options.cssPropertiesType,
           ),
         )
         .filter((item): item is string => item !== null);
 
-      if (paint) {
-        if (fillNone) {
-          attrLines.push('fill="none"');
-          attrLines.push(`stroke={${paint}.strokeWidth > 0 ? ${paint}.stroke : ${paint}.fill}`);
-          if (origStrokeWidth !== undefined) {
-            const fallbackSw = /^-?\d+(\.\d+)?$/.test(origStrokeWidth.trim())
-              ? Number(origStrokeWidth.trim())
-              : JSON.stringify(origStrokeWidth);
-            attrLines.push(`strokeWidth={${paint}.strokeWidth > 0 ? ${paint}.strokeWidth : ${fallbackSw}}`);
+      const hasDynamicShapePaint =
+        isOverrideShape || Boolean(dynamicProps.fill) || Boolean(dynamicProps.stroke);
+      const useFramerShape = animEngine === 'framer-motion' && isShape && hasDynamicShapePaint;
+      const useAnimeShape =
+        animEngine === 'animejs' &&
+        ((isShape && hasDynamicShapePaint) || (node.tag.toLowerCase() === 'stop' && Boolean(dynamicProps.stopColor)));
+      const useCssShape = animEngine === 'css' && isShape && hasDynamicShapePaint && Boolean(cssTransitionProp);
+
+      if (useFramerShape && options.animated) {
+        const animateEntries: string[] = [];
+        if (dynamicProps.fill) animateEntries.push(`fill: ${dynamicProps.fill}`);
+        if (dynamicProps.stroke) animateEntries.push(`stroke: ${dynamicProps.stroke}`);
+        if (dynamicProps.strokeWidth) animateEntries.push(`strokeWidth: ${dynamicProps.strokeWidth}`);
+        if (dynamicProps.strokeLinecap) attrLines.push(`strokeLinecap={${dynamicProps.strokeLinecap}}`);
+        if (dynamicProps.strokeLinejoin) attrLines.push(`strokeLinejoin={${dynamicProps.strokeLinejoin}}`);
+        attrLines.push('initial={false}');
+        attrLines.push(`animate={{ ${animateEntries.join(', ')} }}`);
+        attrLines.push(`transition={${options.animated.txExpr}}`);
+      } else {
+        const jsxDynamic = useAnimeShape ? initJsxProps : dynamicProps;
+        for (const [k, exprCode] of Object.entries(jsxDynamic)) {
+          attrLines.push(`${k}={${exprCode}}`);
+        }
+        for (const [k, staticVal] of Object.entries(directives.applyAttrs)) {
+          if (Object.hasOwn(dynamicProps, k)) continue;
+          attrLines.push(
+            typeof staticVal === 'number'
+              ? `${k}={${staticVal}}`
+              : `${k}=${JSON.stringify(staticVal)}`,
+          );
+        }
+        if (useCssShape && cssTransitionProp) {
+          const styleIdx = attrLines.findIndex(item => item.startsWith('style={{'));
+          if (styleIdx >= 0) {
+            attrLines[styleIdx] = attrLines[styleIdx].replace(
+              'style={{ ',
+              `style={{ transition: ${cssTransitionProp}, `,
+            );
           } else {
-            attrLines.push(`strokeWidth={${paint}.strokeWidth > 0 ? ${paint}.strokeWidth : undefined}`);
+            attrLines.push(`style={{ transition: ${cssTransitionProp} }}`);
           }
-        } else {
-          attrLines.push(`fill={${paint}.fill} stroke={${paint}.stroke} strokeWidth={${paint}.strokeWidth}`);
+        }
+        if (useAnimeShape && options.animated?.refArrayName && options.animated.refIndex) {
+          const rIdx = options.animated.refIndex.current++;
+          attrLines.push(
+            `ref={el => { ${options.animated.refArrayName}.current[${rIdx}] = el; }}`,
+          );
+          options.animated.refTargets?.push({
+            index: rIdx,
+            fillExpr: dynamicProps.fill,
+            strokeExpr: dynamicProps.stroke,
+            strokeWidthExpr: dynamicProps.strokeWidth,
+            strokeLinecapExpr: dynamicProps.strokeLinecap,
+            strokeLinejoinExpr: dynamicProps.strokeLinejoin,
+            stopColorExpr: dynamicProps.stopColor,
+            stopOpacityExpr: dynamicProps.stopOpacity,
+          });
         }
       }
 
+      const tagName = useFramerShape ? `motion.${node.tag}` : node.tag;
       const attrStr = attrLines.join(' ');
-      const open = attrStr ? `${pad}<${node.tag} ${attrStr}` : `${pad}<${node.tag}`;
+      const open = attrStr ? `${pad}<${tagName} ${attrStr}` : `${pad}<${tagName}`;
       if (node.text !== undefined && node.children.length === 0) {
-        return `${open}>{${JSON.stringify(node.text)}}</${node.tag}>`;
+        lines.push(`${open}>{${JSON.stringify(node.text)}}</${tagName}>`);
+        return;
       }
       if (!node.children.length) {
-        return `${open} />`;
+        lines.push(`${open} />`);
+        return;
       }
+      const nextChildFilter = filter === 'defs-only' && isDef ? 'all' : filter;
       const inner = serializeSvgNodesToJsx(node.children, indent + 2, {
         ...options,
+        nodeFilter: nextChildFilter,
         referencedIds: refs,
         inheritedFillNone: fillNone,
+        prefixPath: nodePath,
+        lookups,
       });
-      return `${open}>\n${inner}\n${pad}</${node.tag}>`;
-    })
-    .join('\n');
+      if (inner) {
+        lines.push(`${open}>\n${inner}\n${pad}</${tagName}>`);
+      } else {
+        lines.push(`${open} />`);
+      }
+      return;
+    }
+
+    // Legacy fallback path (preserveColors or plain standalone SVG export without layer overrides)
+    const paint = isShape && options.paint ? options.paint : undefined;
+    if (paint) {
+      delete attrs.fill;
+      delete attrs.fillOpacity;
+      delete attrs.stroke;
+      delete attrs.strokeOpacity;
+      delete attrs.strokeWidth;
+    }
+    if (node.tag === 'path' && options.pathTransition) {
+      attrs.style = 'transition:' + options.pathTransition + ';' + (attrs.style ?? '');
+    }
+
+    const attrLines = Object.entries(attrs)
+      .map(([k, v]) =>
+        formatJsxAttr(
+          k,
+          v,
+          options.prefix,
+          refs,
+          paint ? (fillNone ? 'stroke' : 'fill') : false,
+          options.cssPropertiesType,
+        ),
+      )
+      .filter((item): item is string => item !== null);
+
+    if (paint) {
+      if (fillNone) {
+        attrLines.push('fill="none"');
+        attrLines.push(`stroke={${paint}.strokeWidth > 0 ? ${paint}.stroke : 'none'}`);
+        attrLines.push(`strokeWidth={${paint}.strokeWidth}`);
+      } else {
+        attrLines.push(`fill={${paint}.fill} stroke={${paint}.stroke} strokeWidth={${paint}.strokeWidth}`);
+      }
+    }
+
+    const attrStr = attrLines.join(' ');
+    const open = attrStr ? `${pad}<${node.tag} ${attrStr}` : `${pad}<${node.tag}`;
+    if (node.text !== undefined && node.children.length === 0) {
+      lines.push(`${open}>{${JSON.stringify(node.text)}}</${node.tag}>`);
+      return;
+    }
+    if (!node.children.length) {
+      lines.push(`${open} />`);
+      return;
+    }
+    const inner = serializeSvgNodesToJsx(node.children, indent + 2, {
+      ...options,
+      referencedIds: refs,
+      inheritedFillNone: fillNone,
+      prefixPath: nodePath,
+      lookups,
+    });
+    lines.push(`${open}>\n${inner}\n${pad}</${node.tag}>`);
+  });
+
+  return lines.join('\n');
 }
 
 export function sanitizeIdentifier(raw: string, fallback = 'SvgComponent'): string {

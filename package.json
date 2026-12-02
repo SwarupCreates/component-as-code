@@ -9,6 +9,8 @@
     "check:exports": "node scripts/check-exports.mjs",
     "check:shapes": "node scripts/check-shapes.mjs",
     "check:personalize": "node scripts/check-personalize.mjs",
+    "check:vectors": "node scripts/check-vectors.mjs",
+    "check:grouping": "node scripts/check-grouping.mjs",
     "check:browser": "node scripts/check-browser.mjs",
     "dev": "vite --host 127.0.0.1 --port 4317 --strictPort",
     "build": "tsc --noEmit && vite build",

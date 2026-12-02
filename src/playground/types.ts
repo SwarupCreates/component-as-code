@@ -1,4 +1,22 @@
-export type LayerKind = 'shape' | 'icon';
+export type LayerKind = 'shape' | 'icon' | 'group' | 'path';
+
+export type HandleMode = 'corner' | 'smooth' | 'mirrored' | 'independent';
+export type BezierHandle = { dx: number; dy: number };
+export type BezierAnchor = {
+  id: string;
+  x: number;
+  y: number;
+  inHandle?: BezierHandle;
+  outHandle?: BezierHandle;
+  handleMode: HandleMode;
+};
+export type VectorSubpath = { id: string; closed: boolean; anchors: BezierAnchor[] };
+export type VectorGeometry = {
+  width: number;
+  height: number;
+  fillRule: 'nonzero' | 'evenodd';
+  subpaths: VectorSubpath[];
+};
 
 export type ShapeType =
   | 'rectangle'
@@ -31,6 +49,32 @@ export type ShapeType =
 
 export type SymbolStyle = 'outlined' | 'rounded' | 'sharp';
 
+export type VectorPaint =
+  | { kind: 'none' }
+  | { kind: 'solid'; color: string; opacity: number }
+  | { kind: 'gradient'; gradientId: string; opacity: number };
+
+export type StrokeLinecap = 'butt' | 'round' | 'square';
+export type StrokeLinejoin = 'miter' | 'round' | 'bevel';
+export type FillRule = 'nonzero' | 'evenodd';
+export type SvgEditMode = 'preserve' | 'override';
+
+export type SvgPaintSlot = {
+  id: string;
+  channel: 'fill' | 'stroke' | 'stop';
+  paint: VectorPaint;
+  nodePaths: string[];
+  label?: string;
+  gradientId?: string;
+  stopIndex?: number;
+  offset?: string;
+  isInherited?: boolean;
+};
+
+export type SvgPaintOverride = {
+  paint: VectorPaint;
+};
+
 export type SvgNode = {
   tag: string;
   attrs: Record<string, string>;
@@ -44,7 +88,9 @@ export type SvgGraphic = {
   filled: boolean;
   viewBox: string;
   paths: string[];
+  sourceKind?: 'symbol' | 'svg';
   nodes?: SvgNode[];
+  paintSlots?: SvgPaintSlot[];
   preserveColors?: boolean;
   rawWidth?: number;
   rawHeight?: number;
@@ -58,11 +104,16 @@ export type LayerProps = {
   height: number;
   rotation: number;
   scale: number;
+  opacity?: number;
   fill: string;
   fillOpacity: number;
+  fillPaint?: VectorPaint;
   stroke: string;
   strokeOpacity: number;
+  strokePaint?: VectorPaint;
   strokeWidth: number;
+  strokeLinecap?: StrokeLinecap;
+  strokeLinejoin?: StrokeLinejoin;
   cornerRadius: number;
   sides?: number;
   points?: number;
@@ -77,6 +128,8 @@ export type LayerProps = {
   lineY2?: number;
   curveCx?: number;
   curveCy?: number;
+  svgEditMode?: SvgEditMode;
+  svgPaintOverrides?: Record<string, SvgPaintOverride>;
 };
 
 export type RootProps = {
@@ -86,14 +139,18 @@ export type RootProps = {
   scale: number;
 };
 
-export type LayerBase = {
+type LayerFields = {
   id: string;
   name: string;
-  kind: LayerKind;
   shapeType?: ShapeType;
   visible: boolean;
   graphic?: SvgGraphic;
+  parentId?: string;
+  childrenIds?: string[];
 };
+
+export type VectorPathLayer = LayerFields & { kind: 'path'; geometry: VectorGeometry };
+export type LayerBase = VectorPathLayer | (LayerFields & { kind: Exclude<LayerKind, 'path'> });
 
 export type MotionEngine = 'framer-motion' | 'animejs' | 'css';
 
@@ -192,28 +249,44 @@ export type ComponentState = {
 };
 
 export type ComponentProject = {
+  schemaVersion?: 1 | 2;
   fileName: string;
   motionEngine?: MotionEngine;
   layers: LayerBase[];
   states: ComponentState[];
 };
 
-export type Selection = { type: 'root' } | { type: 'layer'; id: string };
+export type Selection =
+  | { type: 'none' }
+  | { type: 'root' }
+  | { type: 'layers'; ids: string[]; anchorId?: string };
+
+export function singleLayerSelection(id: string): Selection {
+  return { type: 'layers', ids: [id], anchorId: id };
+}
+
+export function getSelectedLayerIds(selection: Selection): string[] {
+  return selection.type === 'layers' ? selection.ids : [];
+}
+
+export function isLayerSelected(selection: Selection, layerId: string): boolean {
+  return selection.type === 'layers' && selection.ids.includes(layerId);
+}
 
 export function getBaseState(states: ComponentState[]): ComponentState {
   return states.find(s => s.isBase) ?? states[0];
 }
 
 export function resolveRootProps(states: ComponentState[], stateIndex: number): RootProps {
-  const base = getBaseState(states);
+  const base = getBaseState(states) as ComponentState | undefined;
   const current = states[stateIndex] ?? base;
   return {
     x: 0,
     y: 0,
     rotation: 0,
     scale: 1,
-    ...base.root,
-    ...(current.id === base.id ? {} : current.root),
+    ...(base?.root ?? {}),
+    ...(current && base && current.id !== base.id ? current.root : {}),
   };
 }
 
@@ -222,7 +295,7 @@ export function resolveLayerProps(
   stateIndex: number,
   layerId: string,
 ): LayerProps {
-  const base = getBaseState(states);
+  const base = getBaseState(states) as ComponentState | undefined;
   const current = states[stateIndex] ?? base;
   const fallback: LayerProps = {
     x: 0,
@@ -231,6 +304,7 @@ export function resolveLayerProps(
     height: 120,
     rotation: 0,
     scale: 1,
+    opacity: 1,
     fill: '#fffaf1',
     fillOpacity: 1,
     stroke: '#22231e',
@@ -238,11 +312,116 @@ export function resolveLayerProps(
     strokeWidth: 0,
     cornerRadius: 16,
   };
-  return {
+  const baseLayer = base?.layers?.[layerId] ?? {};
+  const stateLayer =
+    current && base && current.id !== base.id ? (current.layers?.[layerId] ?? {}) : {};
+  const mergedSlotOverrides =
+    baseLayer.svgPaintOverrides || stateLayer.svgPaintOverrides
+      ? {
+          ...(baseLayer.svgPaintOverrides ?? {}),
+          ...(stateLayer.svgPaintOverrides ?? {}),
+        }
+      : undefined;
+  const merged: LayerProps = {
     ...fallback,
-    ...(base.layers[layerId] ?? {}),
-    ...(current.id === base.id ? {} : current.layers[layerId] ?? {}),
+    ...baseLayer,
+    ...stateLayer,
+    ...(mergedSlotOverrides ? { svgPaintOverrides: mergedSlotOverrides } : {}),
   };
+  if (
+    current &&
+    base &&
+    current.id !== base.id &&
+    stateLayer.fillPaint === undefined &&
+    (stateLayer.fill !== undefined || stateLayer.fillOpacity !== undefined)
+  ) {
+    if (stateLayer.fill === 'none') {
+      merged.fillPaint = { kind: 'none' };
+    } else if (stateLayer.fill !== undefined || merged.fillPaint?.kind !== 'none') {
+      merged.fillPaint = {
+        kind: 'solid',
+        color: normalizeHex(merged.fill, '#22231e'),
+        opacity: clamp(merged.fillOpacity, 0, 1),
+      };
+    }
+  }
+  if (
+    current &&
+    base &&
+    current.id !== base.id &&
+    stateLayer.strokePaint === undefined &&
+    (stateLayer.stroke !== undefined || stateLayer.strokeOpacity !== undefined)
+  ) {
+    if (stateLayer.stroke === 'none') {
+      merged.strokePaint = { kind: 'none' };
+    } else if (stateLayer.stroke !== undefined || merged.strokePaint?.kind !== 'none') {
+      merged.strokePaint = {
+        kind: 'solid',
+        color: normalizeHex(merged.stroke, '#22231e'),
+        opacity: clamp(merged.strokeOpacity, 0, 1),
+      };
+    }
+  }
+  return merged;
+}
+
+export function isImportedSvgGraphic(graphic?: SvgGraphic): boolean {
+  if (!graphic) return false;
+  if (graphic.sourceKind === 'svg') return true;
+  if (graphic.sourceKind === 'symbol') return false;
+  return Boolean(graphic.nodes?.length);
+}
+
+export function resolveLayerFillPaint(props: LayerProps): VectorPaint {
+  if (props.fillPaint) {
+    if (props.fillPaint.kind === 'none') return { kind: 'none' };
+    if (props.fillPaint.kind === 'gradient') {
+      return {
+        kind: 'gradient',
+        gradientId: props.fillPaint.gradientId,
+        opacity: clamp(props.fillPaint.opacity, 0, 1),
+      };
+    }
+    return {
+      kind: 'solid',
+      color: normalizeHex(props.fillPaint.color, normalizeHex(props.fill, '#22231e')),
+      opacity: clamp(props.fillPaint.opacity, 0, 1),
+    };
+  }
+  return {
+    kind: 'solid',
+    color: normalizeHex(props.fill, '#22231e'),
+    opacity: clamp(props.fillOpacity, 0, 1),
+  };
+}
+
+export function resolveLayerStrokePaint(props: LayerProps): VectorPaint {
+  if (props.strokePaint) {
+    if (props.strokePaint.kind === 'none') return { kind: 'none' };
+    if (props.strokePaint.kind === 'gradient') {
+      return {
+        kind: 'gradient',
+        gradientId: props.strokePaint.gradientId,
+        opacity: clamp(props.strokePaint.opacity, 0, 1),
+      };
+    }
+    return {
+      kind: 'solid',
+      color: normalizeHex(props.strokePaint.color, normalizeHex(props.stroke, '#22231e')),
+      opacity: clamp(props.strokePaint.opacity, 0, 1),
+    };
+  }
+  return {
+    kind: 'solid',
+    color: normalizeHex(props.stroke, '#22231e'),
+    opacity: clamp(props.strokeOpacity, 0, 1),
+  };
+}
+
+export function vectorPaintToCss(paint: VectorPaint, fallbackGradientCss = 'none'): string {
+  if (paint.kind === 'none') return 'none';
+  if (paint.kind === 'gradient') return fallbackGradientCss;
+  return colorWithOpacity(paint.color, paint.opacity);
 }
 
 export function isRootOverridden<K extends keyof RootProps>(

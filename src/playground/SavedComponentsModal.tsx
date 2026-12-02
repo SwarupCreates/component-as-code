@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { ComponentComposition } from './CanvasStage';
-import { EditorGlyph } from './EditorIcons';
+import { Icon } from '../components/Icon';
 import type { SavedComponentEntry } from './storage';
 
 function formatSavedTime(ts: number): string {
@@ -71,16 +71,17 @@ export function SavedComponentsModal({
                 onClose();
               }}
             >
-              <EditorGlyph name="add" size={16} />
+              <Icon name="add" size={16} />
               <span>New blank board</span>
             </button>
             <button
               type="button"
               className="icon-button"
               aria-label="Close saved components"
+              title="Close saved components"
               onClick={onClose}
             >
-              <EditorGlyph name="close" size={18} />
+              <Icon name="close" size={18} />
             </button>
           </div>
         </div>
@@ -138,7 +139,7 @@ export function SavedComponentsModal({
                       aria-label={`Duplicate ${project.fileName}`}
                       onClick={() => onDuplicateEntry(entry.id)}
                     >
-                      <EditorGlyph name="copy" size={14} />
+                      <Icon name="copy" size={14} />
                     </button>
                     <button
                       type="button"
@@ -147,7 +148,7 @@ export function SavedComponentsModal({
                       aria-label={`Delete ${project.fileName}`}
                       onClick={() => onDeleteEntry(entry.id)}
                     >
-                      <EditorGlyph name="delete" size={14} />
+                      <Icon name="delete" size={14} />
                     </button>
                   </div>
                 </div>

@@ -1,6 +1,9 @@
+import outlinedSpecimen from './symbol-specimens/outlined.svg';
+import roundedSpecimen from './symbol-specimens/rounded.svg';
+import sharpSpecimen from './symbol-specimens/sharp.svg';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
-import { EditorGlyph } from './EditorIcons';
+import { Icon } from '../components/Icon';
 import {
   fetchMaterialSymbolSvg,
   searchMaterialSymbols,
@@ -80,29 +83,11 @@ const STYLES: { id: SymbolStyle; label: string; description: string }[] = [
   { id: 'sharp', label: 'Sharp', description: 'Crisp 90-degree corners with zero radius' },
 ];
 
+const familySpecimens = { outlined: outlinedSpecimen, rounded: roundedSpecimen, sharp: sharpSpecimen };
+
 function FamilySpecimen({ family }: { family: SymbolStyle }) {
-  if (family === 'rounded') {
-    return (
-      <svg className="icons-family-preview" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <rect x="3" y="3" width="14" height="14" rx="4.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M7.5 10.2 9.4 12.1 13 8.2" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  }
-  if (family === 'sharp') {
-    return (
-      <svg className="icons-family-preview" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <rect x="3" y="3" width="14" height="14" rx="0" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="miter" />
-        <path d="M7.2 10.3 9.3 12.4 13.2 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" strokeLinejoin="miter" />
-      </svg>
-    );
-  }
-  return (
-    <svg className="icons-family-preview" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <rect x="3" y="3" width="14" height="14" rx="2" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M7.4 10.2 9.4 12.2 13 8.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="butt" strokeLinejoin="miter" />
-    </svg>
-  );
+  const style = { '--symbol-specimen': `url("${familySpecimens[family]}")` } as React.CSSProperties;
+  return <span className="icons-family-preview" aria-hidden="true" style={style} />;
 }
 
 export function IconsModal({
@@ -180,15 +165,16 @@ export function IconsModal({
             type="button"
             className="icon-button"
             aria-label="Close icons modal"
+            title="Close icons modal"
             onClick={onClose}
           >
-            <EditorGlyph name="close" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
 
         <div className="icons-modal-toolbar">
           <label className="icons-modal-search">
-            <EditorGlyph name="search" size={16} />
+            <Icon name="search" size={16} />
             <input
               ref={inputRef}
               type="search"

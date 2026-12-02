@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { selectionSpring, useLayoutMotion } from '../motion';
-import { EditorGlyph } from '../playground/EditorIcons';
+import { Icon } from './Icon';
 import {
   SUPPORTED_MOTION_ENGINES,
   getMotionEngineMeta,
@@ -176,7 +176,7 @@ export function AnimationEngineSelector({
           animate={{ rotate: open ? 180 : 0 }}
           transition={menuTransition}
         >
-          <EditorGlyph name="chevronDown" size={18} />
+          <Icon name="chevronDown" size={18} />
         </m.span>
       </button>
 
@@ -222,7 +222,7 @@ export function AnimationEngineSelector({
                   </span>
                   {selected && (
                     <span className="engine-selector-check" aria-hidden="true">
-                      <EditorGlyph name="check" size={16} />
+                      <Icon name="check" size={16} />
                     </span>
                   )}
                 </button>
