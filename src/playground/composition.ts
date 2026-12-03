@@ -1,6 +1,6 @@
 import { getLayerMap } from './hierarchy';
 import { getWorldBoundingBox } from './transforms';
-import { resolveRootProps, type ComponentProject, type ComponentState, type RootProps } from './types';
+import { resolveRootProps, type ComponentProject, type ComponentState, type LayerProps, type RootProps } from './types';
 
 // These describe authored components. App-shell motion has its own presets.
 export const componentTransitions = {
@@ -12,6 +12,14 @@ export const componentTransitions = {
 
 export function transformStyle(props: RootProps): string {
   return `translate(${props.x}px, ${-props.y}px) rotate(${props.rotation}deg) scale(${props.scale})`;
+}
+
+export function hasArtworkReflection(states: ComponentState[], id: string) {
+  return states.some(state => state.layers[id]?.flipX === true || state.layers[id]?.flipY === true);
+}
+
+export function artworkReflection(props: Pick<LayerProps, 'flipX' | 'flipY'>) {
+  return `scale(${props.flipX === true ? -1 : 1}, ${props.flipY === true ? -1 : 1})`;
 }
 
 export function interactionStates(states: ComponentState[]) {

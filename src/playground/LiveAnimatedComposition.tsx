@@ -1,13 +1,14 @@
+import { reflectArtwork } from './reflectArtwork';
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, m, useReducedMotion, type Transition } from 'motion/react';
 import { animate, cubicBezier, spring, type AnimationParams, type JSAnimation } from 'animejs';
 import { resolveLayerTimings } from './layerTiming';
-import { compileStrokeContours, hasStrokeTrim, trimTransitionProperties } from './strokeTrim';
+import { compileStrokeContours, hasStrokeTrim, hasStrokePattern, resolveStrokePattern, patternTransitionProperties, trimTransitionProperties } from './strokeTrim';
 import { hasStatePathGeometry, pathTopology } from './vectorPath';
 import { NativePaintLayers } from './NativePaintLayers';
 import { nativePaintFrames, nativePaintId, nativeStrokeIds } from './nativePaint';
 import { TrimmedVectorStroke } from './TrimmedVectorStroke';
-import { transformStyle } from './composition';
+import { transformStyle, hasArtworkReflection } from './composition';
 import { flattenVisibleInTreeOrder, getGroupChildren, getRootLayers } from './hierarchy';
 import {
   isSpringEasing,
@@ -385,7 +386,7 @@ function FramerAnimatedComposition({
           transformTemplate={formatMotionTransform}
           transition={frameTx}
         >
-          {children.map(renderMotionLayer)}
+          {reflectArtwork(states, layer.id, props, children.map(renderMotionLayer))}
         </m.div>
       );
     }
@@ -395,6 +396,8 @@ function FramerAnimatedComposition({
     const strokePaint = resolveLayerStrokePaint(props);
     const fillCss = vectorPaintToCss(fillPaint);
     const strokeCss = vectorPaintToCss(strokePaint);
+    const frames = nativePaintFrames(states, layer);
+    const patterned = hasStrokePattern(states, layer.id);
     const svgAppearance = layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
 
     return (
@@ -416,8 +419,9 @@ function FramerAnimatedComposition({
         transformTemplate={formatMotionTransform}
         transition={frameTx}
       >
+        {reflectArtwork(states, layer.id, props, <>
         {(layer.kind === 'shape' || layer.kind === 'path') ? (
-          (layer.kind === 'shape' && isBoxShape(shapeType)) ? (
+          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
             <m.div
               className="shape-surface"
               initial={false}
@@ -435,12 +439,11 @@ function FramerAnimatedComposition({
             const morphable = geometry && hasStatePathGeometry(states, layer.id);
             const geom = buildLayerVectorGeometry(layer, props, Boolean(morphable));
             const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
-            const transition = cssPropertiesTransition(trimTransitionProperties, cssTimingSuffix(
-              resolved?.motion.config ?? config, resolved?.motion.delayMs ?? delayMs, reduceMotion || !isSmart,
-            ));
-            const frames = layer.kind === 'path' ? nativePaintFrames(states, layer) : null;
+            const patternTiming = cssTimingSuffix(resolved?.motion.config ?? config, resolved?.motion.delayMs ?? delayMs, reduceMotion || !isSmart);
+            const transition = cssPropertiesTransition(trimTransitionProperties, patternTiming);
             const tracks = frames?.[stateIndex] ?? frames?.[0];
             const id = tracks ? nativePaintId(instance, layer.id) : undefined;
+            const pattern = patterned && !trimmed ? resolveStrokePattern(props) : undefined;
             const paths = <>
                 <m.path
                   id={id ? id + '-path' : undefined}
@@ -454,16 +457,20 @@ function FramerAnimatedComposition({
                         : 'none',
                     strokeWidth: strokePaint.kind === 'none' ? 0 : Math.max(geom.minimumStroke, props.strokeWidth),
                   }}
+                  className={pattern ? 'shape-pattern-stroke' : undefined}
+                  style={pattern ? { ...pattern, transition: cssPropertiesTransition(['stroke-dasharray', 'stroke-dashoffset'], patternTiming) } : undefined}
                   fillRule={geom.fillRule}
                   strokeLinecap={props.strokeLinecap ?? 'round'}
                   strokeLinejoin={props.strokeLinejoin ?? 'round'}
                   transition={layerTx}
                 />
                 {!trimmed && geom.openD && <m.path id={id ? id + '-open' : undefined} d={geom.openD} fill="none" initial={false}
+                  className={pattern ? 'shape-pattern-stroke' : undefined}
+                  style={pattern ? { ...pattern, transition: cssPropertiesTransition(['stroke-dasharray', 'stroke-dashoffset'], patternTiming) } : undefined}
                   animate={{ d: geom.openD, stroke: id ? undefined : strokePaint.kind === 'none' ? 'none' : strokeCss, strokeWidth: props.strokeWidth }}
                   strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'}
                   transition={layerTx} />}
-                {trimmed && <TrimmedVectorStroke paintId={id} geometry={geometry!} props={props} transition={transition} morph={morphable ? layerTx : undefined} />}
+                {trimmed && <TrimmedVectorStroke paintId={id} geometry={geometry!} props={props} transition={transition} morph={morphable ? layerTx : undefined} patterned={patterned} patternTiming={patternTiming ?? undefined} />}
               </>;
             return (
               <svg
@@ -477,10 +484,10 @@ function FramerAnimatedComposition({
                 style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
                 aria-hidden="true"
               >
-                {id && tracks && geometry ? <>
+                {id && tracks ? <>
                   <defs key={morphable ? pathTopology(geometry) : undefined}>{paths}</defs>
                   <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
-                    strokes={nativeStrokeIds(id, trimmed ? compileStrokeContours(geometry).length : null, geom.openD)}
+                    strokes={nativeStrokeIds(id, trimmed && geometry ? compileStrokeContours(geometry).length : null, geom.openD, patterned)}
                     timing={cssTimingSuffix(resolved?.motion.config ?? config, resolved?.motion.delayMs ?? delayMs, reduceMotion || !isSmart) ?? undefined} motion={m} motionTiming={layerTx} />
                 </> : paths}
               </svg>
@@ -495,6 +502,7 @@ function FramerAnimatedComposition({
             motionTransition={layerTx}
           />
         ) : null}
+        </>)}
       </m.div>
     );
   };
@@ -666,12 +674,12 @@ function AnimeAnimatedComposition({
         }
         const svgEl = vectorSvgRefs.current[layer.id];
         const pathEl = vectorPathRefs.current[layer.id];
-        if ((layer.kind === 'path' || (layer.kind === 'shape' && !isBoxShape(shapeType))) && svgEl && pathEl) {
+        if (svgEl && pathEl) {
           const geometry = layer.kind === 'path' ? p.pathGeometry ?? layer.geometry : null;
           const morphable = geometry && hasStatePathGeometry(states, layer.id);
           const geom = buildLayerVectorGeometry(layer, p, Boolean(morphable));
           const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
-          const paintTracks = layer.kind === 'path' && nativePaintFrames(states, layer);
+          const paintTracks = nativePaintFrames(states, layer);
           svgEl.setAttribute('viewBox', geom.viewBox);
           pathEl.setAttribute('d', geom.d);
           if (!paintTracks) {
@@ -686,8 +694,9 @@ function AnimeAnimatedComposition({
           pathEl.setAttribute('stroke-linejoin', p.strokeLinejoin ?? 'round');
           if (trimmed && morphable) {
             const contours = compileStrokeContours(geometry, true);
-            svgEl.querySelectorAll('.shape-trim-stroke').forEach((element, index) => {
-              if (contours[index]) element.setAttribute('d', contours[index].d);
+            svgEl.querySelectorAll('.shape-trim-stroke, .shape-decorative-stroke').forEach((element, index) => {
+              const contourIndex = hasStrokePattern(states, layer.id) ? Math.floor(index / 2) : index;
+              if (contours[contourIndex]) element.setAttribute('d', contours[contourIndex].d);
             });
           }
           const open = pathEl.nextElementSibling;
@@ -790,12 +799,12 @@ function AnimeAnimatedComposition({
       }
       const svgEl = vectorSvgRefs.current[layer.id];
       const pathEl = vectorPathRefs.current[layer.id];
-      if ((layer.kind === 'path' || (layer.kind === 'shape' && !isBoxShape(shapeType))) && svgEl && pathEl) {
+      if (svgEl && pathEl) {
         const geometry = layer.kind === 'path' ? p.pathGeometry ?? layer.geometry : null;
         const morphable = geometry && hasStatePathGeometry(states, layer.id);
         const geom = buildLayerVectorGeometry(layer, p, Boolean(morphable));
         const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
-        const paintTracks = layer.kind === 'path' && nativePaintFrames(states, layer);
+        const paintTracks = nativePaintFrames(states, layer);
         svgEl.setAttribute('viewBox', geom.viewBox);
         const prevD = pathEl.getAttribute('d') ?? '';
         const canMorph = (layer.kind !== 'path' || morphable) && Boolean(prevD) && samePathTopology(prevD, geom.d);
@@ -821,8 +830,9 @@ function AnimeAnimatedComposition({
         anims.push(animate(pathEl, { ...pathAnim, ...layerTimingOpts }));
         if (trimmed && morphable) {
           const contours = compileStrokeContours(geometry, true);
-          svgEl.querySelectorAll('.shape-trim-stroke').forEach((element, index) => {
-            const next = contours[index]?.d;
+          svgEl.querySelectorAll('.shape-trim-stroke, .shape-decorative-stroke').forEach((element, index) => {
+              const contourIndex = hasStrokePattern(states, layer.id) ? Math.floor(index / 2) : index;
+            const next = contours[contourIndex]?.d;
             if (!next) return;
             if (element.hasAttribute('d')) anims.push(animate(element, { d: next, ...layerTimingOpts }));
             else element.setAttribute('d', next);
@@ -888,11 +898,13 @@ function AnimeAnimatedComposition({
           }}
           className="canvas-layer is-group"
         >
-          {children.map(renderAnimeLayer)}
+          {reflectArtwork(states, layer.id, props, children.map(renderAnimeLayer))}
         </div>
       );
     }
     const shapeType = resolveShapeType(layer);
+    const frames = nativePaintFrames(states, layer);
+    const patterned = hasStrokePattern(states, layer.id);
     const svgAppearance =
       layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
 
@@ -904,8 +916,9 @@ function AnimeAnimatedComposition({
         }}
         className={'canvas-layer' + (layer.kind === 'icon' ? ' is-icon' : ' is-shape')}
       >
+        {reflectArtwork(states, layer.id, props, <>
         {(layer.kind === 'shape' || layer.kind === 'path') ? (
-          (layer.kind === 'shape' && isBoxShape(shapeType)) ? (
+          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
             <div
               ref={el => {
                 shapeRefs.current[layer.id] = el;
@@ -919,12 +932,11 @@ function AnimeAnimatedComposition({
             const geom = buildLayerVectorGeometry(layer, props, Boolean(morphable));
             const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
             const resolved = timings.get(layer.id)?.motion;
-            const transition = cssPropertiesTransition(trimTransitionProperties, cssTimingSuffix(
-              resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion,
-            ));
-            const frames = layer.kind === 'path' ? nativePaintFrames(states, layer) : null;
+            const patternTiming = cssTimingSuffix(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion);
+            const transition = cssPropertiesTransition(trimTransitionProperties, patternTiming);
             const tracks = frames?.[stateIndex] ?? frames?.[0];
             const id = tracks ? nativePaintId(instance, layer.id) : undefined;
+            const pattern = patterned && !trimmed ? resolveStrokePattern(props) : undefined;
             const paths = <>
                 <path
                   id={id ? id + '-path' : undefined}
@@ -932,12 +944,16 @@ function AnimeAnimatedComposition({
                     vectorPathRefs.current[layer.id] = el;
                   }}
                   d={morphable ? undefined : geom.d}
+                  className={pattern ? 'shape-pattern-stroke' : undefined}
+                  style={pattern ? { ...pattern, transition: cssPropertiesTransition(['stroke-dasharray', 'stroke-dashoffset'], patternTiming) } : undefined}
                   fillRule={geom.fillRule}
                   strokeLinecap={props.strokeLinecap ?? 'round'}
                   strokeLinejoin={props.strokeLinejoin ?? 'round'}
                 />
-                {!trimmed && geom.openD && <path id={id ? id + '-open' : undefined} d={morphable ? undefined : geom.openD} fill="none" />}
-                {trimmed && <TrimmedVectorStroke paintId={id} geometry={geometry!} props={props} transition={transition} animeDriven={Boolean(morphable)} />}
+                {!trimmed && geom.openD && <path id={id ? id + '-open' : undefined} d={morphable ? undefined : geom.openD} fill="none"
+                  className={pattern ? 'shape-pattern-stroke' : undefined}
+                  style={pattern ? { ...pattern, transition: cssPropertiesTransition(['stroke-dasharray', 'stroke-dashoffset'], patternTiming) } : undefined} />}
+                {trimmed && <TrimmedVectorStroke paintId={id} geometry={geometry!} props={props} transition={transition} animeDriven={Boolean(morphable)} patterned={patterned} patternTiming={patternTiming ?? undefined} />}
               </>;
             return (
               <svg
@@ -954,10 +970,10 @@ function AnimeAnimatedComposition({
                 style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
                 aria-hidden="true"
               >
-                {id && tracks && geometry ? <>
+                {id && tracks ? <>
                   <defs key={morphable ? pathTopology(geometry) : undefined}>{paths}</defs>
                   <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
-                    strokes={nativeStrokeIds(id, trimmed ? compileStrokeContours(geometry).length : null, geom.openD)}
+                    strokes={nativeStrokeIds(id, trimmed && geometry ? compileStrokeContours(geometry).length : null, geom.openD, patterned)}
                     timing={cssTimingSuffix(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion) ?? undefined} tween={(node, coords) => animate(node, { ...coords, ...animeTiming(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion || transitionConfig.animation === 'instant') })} />
                 </> : paths}
               </svg>
@@ -986,6 +1002,7 @@ function AnimeAnimatedComposition({
             }}
           />
         ) : null}
+        </>)}
       </div>
     );
   };
@@ -1030,7 +1047,7 @@ function CssAnimatedComposition({
       cssOpacityTransition,
     ].filter(part => part !== 'none').join(', ') || 'none';
     const shapeTransition = cssPropertiesTransition(['background-color', 'border-color', 'border-width', 'border-radius'], timing);
-    const vectorPathTransition = cssPropertiesTransition(['fill', 'stroke', 'stroke-width'], timing);
+    const vectorPathTransition = cssPropertiesTransition(['fill', 'stroke', ...patternTransitionProperties], timing);
     const props = resolveShapeLayerProps(states, stateIndex, layer);
     if (layer.kind === 'group') {
       const children = getGroupChildren(layers, layer.id).filter(c => c.visible);
@@ -1048,7 +1065,7 @@ function CssAnimatedComposition({
             transition: layerTransition,
           }}
         >
-          {children.map(renderCssLayer)}
+          {reflectArtwork(states, layer.id, props, children.map(renderCssLayer))}
         </div>
       );
     }
@@ -1058,6 +1075,8 @@ function CssAnimatedComposition({
     const strokePaint = resolveLayerStrokePaint(props);
     const fillCss = vectorPaintToCss(fillPaint);
     const strokeCss = vectorPaintToCss(strokePaint);
+    const frames = nativePaintFrames(states, layer);
+    const patterned = hasStrokePattern(states, layer.id);
     const svgAppearance =
       layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
 
@@ -1075,8 +1094,9 @@ function CssAnimatedComposition({
           transition: layerTransition,
         }}
       >
+        {reflectArtwork(states, layer.id, props, <>
         {(layer.kind === 'shape' || layer.kind === 'path') ? (
-          (layer.kind === 'shape' && isBoxShape(shapeType)) ? (
+          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
             <div
               className="shape-surface"
               style={{
@@ -1093,9 +1113,9 @@ function CssAnimatedComposition({
             const geom = buildLayerVectorGeometry(layer, props);
             const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
             const geometry = layer.kind === 'path' ? props.pathGeometry ?? layer.geometry : null;
-            const frames = layer.kind === 'path' ? nativePaintFrames(states, layer) : null;
             const tracks = frames?.[stateIndex] ?? frames?.[0];
             const id = tracks ? nativePaintId(instance, layer.id) : undefined;
+            const pattern = patterned && !trimmed ? resolveStrokePattern(props) : undefined;
             const paths = <>
                 <path
                   id={id ? id + '-path' : undefined}
@@ -1112,13 +1132,13 @@ function CssAnimatedComposition({
                   fillRule={geom.fillRule}
                   strokeLinecap={props.strokeLinecap ?? 'round'}
                   strokeLinejoin={props.strokeLinejoin ?? 'round'}
-                  style={{ transition: vectorPathTransition }}
+                  style={{ ...pattern, transition: vectorPathTransition }}
                 />
                 {!trimmed && geom.openD && <path id={id ? id + '-open' : undefined} d={geom.openD} fill="none" stroke={id ? undefined : strokePaint.kind === 'none' ? 'none' : strokeCss}
                   strokeWidth={props.strokeWidth} strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'}
-                  style={{ transition: vectorPathTransition }} />}
+                  style={{ ...pattern, transition: vectorPathTransition }} />}
                 {trimmed && <TrimmedVectorStroke paintId={id} geometry={props.pathGeometry ?? layer.geometry} props={props}
-                  transition={cssPropertiesTransition(trimTransitionProperties, timing)} />}
+                  transition={cssPropertiesTransition(trimTransitionProperties, timing)} patterned={patterned} patternTiming={timing ?? undefined} />}
               </>;
             return (
               <svg
@@ -1131,10 +1151,10 @@ function CssAnimatedComposition({
                 style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }}
                 aria-hidden="true"
               >
-                {id && tracks && geometry ? <>
+                {id && tracks ? <>
                   <defs>{paths}</defs>
                   <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
-                    strokes={nativeStrokeIds(id, trimmed ? compileStrokeContours(geometry).length : null, geom.openD)}
+                    strokes={nativeStrokeIds(id, trimmed && geometry ? compileStrokeContours(geometry).length : null, geom.openD, patterned)}
                     timing={timing ?? undefined} />
                 </> : paths}
               </svg>
@@ -1150,6 +1170,7 @@ function CssAnimatedComposition({
             cssOpacityTransition={cssPropertiesTransition(['opacity'], timing)}
           />
         ) : null}
+        </>)}
       </div>
     );
   };

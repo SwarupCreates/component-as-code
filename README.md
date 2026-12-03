@@ -8,7 +8,7 @@ The application has four destinations: a library of six interactive studies, the
 
 ## Run locally
 
-On Windows, double-click [Start-Component-as-Code.cmd](Start-Component-as-Code.cmd) to start the server and open the browser. Keep its terminal open while reviewing. To start from a terminal instead, use Node 22.12 or later and run:
+On Windows, double-click [Start-Component-as-Code.cmd](Start-Component-as-Code.cmd) to start the server and open the browser. If Component as Code is already running on port 4317, the launcher opens it in the browser. Keep the server terminal open while reviewing. To start from a terminal instead, use Node 22.12 or later and run each command on its own line:
 
 ```sh
 npm ci

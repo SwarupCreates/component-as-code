@@ -12,6 +12,8 @@ export type Srt2D = {
   y: number;
   rotation: number;
   scale: number;
+  flipX?: boolean;
+  flipY?: boolean;
 };
 
 export type BoundingBox2D = {
@@ -45,18 +47,21 @@ export function normalizeAngleDeg(deg: number): number {
 }
 
 /**
- * Exact 2D similarity composition matching CAC CSS transforms:
- * `translate(x px, -y px) rotate(rotation deg) scale(scale)` in Cartesian coordinates (+Y up).
+ * Compose orthogonal, uniformly scaled transforms with independent local reflections.
+ * CSS applies local reflection first, then scale, rotation and translation.
  */
 export function composeSrt(parent: Srt2D, child: Srt2D): Srt2D {
-  const rad = (parent.rotation * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
+  const point = applySrtToPoint(parent, child);
+  const handedness = Boolean(parent.flipX) === Boolean(parent.flipY) ? 1 : -1;
+  const flipX = Boolean(parent.flipX) !== Boolean(child.flipX);
+  const flipY = Boolean(parent.flipY) !== Boolean(child.flipY);
   return {
-    x: cleanNumber(parent.x + parent.scale * (child.x * cos + child.y * sin), 1000),
-    y: cleanNumber(parent.y + parent.scale * (-child.x * sin + child.y * cos), 1000),
-    rotation: normalizeAngleDeg(parent.rotation + child.rotation),
+    x: cleanNumber(point.x),
+    y: cleanNumber(point.y),
+    rotation: normalizeAngleDeg(parent.rotation + handedness * child.rotation),
     scale: cleanNumber(parent.scale * child.scale, 10000),
+    ...(flipX ? { flipX } : {}),
+    ...(flipY ? { flipY } : {}),
   };
 }
 
@@ -74,18 +79,19 @@ export function relativeSrt(
       degenerate: true,
     };
   }
-  const dx = targetWorld.x - parentWorld.x;
-  const dy = targetWorld.y - parentWorld.y;
-  const rad = (parentWorld.rotation * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const invScale = 1 / parentWorld.scale;
+  const point = screenDeltaToLocalDelta(targetWorld.x - parentWorld.x, parentWorld.y - targetWorld.y,
+    parentWorld.rotation, parentWorld.scale, 1, parentWorld);
+  const handedness = Boolean(parentWorld.flipX) === Boolean(parentWorld.flipY) ? 1 : -1;
+  const flipX = Boolean(parentWorld.flipX) !== Boolean(targetWorld.flipX);
+  const flipY = Boolean(parentWorld.flipY) !== Boolean(targetWorld.flipY);
   return {
     srt: {
-      x: cleanNumber((dx * cos - dy * sin) * invScale, 1000),
-      y: cleanNumber((dx * sin + dy * cos) * invScale, 1000),
-      rotation: normalizeAngleDeg(targetWorld.rotation - parentWorld.rotation),
-      scale: cleanNumber(targetWorld.scale * invScale, 10000),
+      x: cleanNumber(point.dx),
+      y: cleanNumber(point.dy),
+      rotation: normalizeAngleDeg(handedness * (targetWorld.rotation - parentWorld.rotation)),
+      scale: cleanNumber(targetWorld.scale / parentWorld.scale, 10000),
+      ...(flipX ? { flipX } : {}),
+      ...(flipY ? { flipY } : {}),
     },
     degenerate: false,
   };
@@ -98,9 +104,11 @@ export function applySrtToPoint(
   const rad = (srt.rotation * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
+  const x = srt.flipX ? -pt.x : pt.x;
+  const y = srt.flipY ? -pt.y : pt.y;
   return {
-    x: srt.x + srt.scale * (pt.x * cos + pt.y * sin),
-    y: srt.y + srt.scale * (-pt.x * sin + pt.y * cos),
+    x: srt.x + srt.scale * (x * cos + y * sin),
+    y: srt.y + srt.scale * (-x * sin + y * cos),
   };
 }
 
@@ -114,6 +122,7 @@ export function screenDeltaToLocalDelta(
   parentRotationDeg: number,
   parentScale: number,
   zoom = 1,
+  reflection?: Srt2D,
 ): { dx: number; dy: number } {
   const effScale = (Math.abs(parentScale) < 1e-6 ? 1 : parentScale) * Math.max(0.01, zoom);
   const rad = (parentRotationDeg * Math.PI) / 180;
@@ -122,8 +131,8 @@ export function screenDeltaToLocalDelta(
   const ux = dxScreen / effScale;
   const uy = -dyScreen / effScale;
   return {
-    dx: ux * cos - uy * sin,
-    dy: ux * sin + uy * cos,
+    dx: (ux * cos - uy * sin) * (reflection?.flipX ? -1 : 1),
+    dy: (ux * sin + uy * cos) * (reflection?.flipY ? -1 : 1),
   };
 }
 
@@ -159,6 +168,8 @@ export function getLayerRootRelativeSrt(
       y: p.y,
       rotation: p.rotation,
       scale: p.scale ?? 1,
+      flipX: p.flipX === true,
+      flipY: p.flipY === true,
     });
   }
   return acc;

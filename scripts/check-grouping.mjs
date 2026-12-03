@@ -240,6 +240,8 @@ try {
     const rotDiff = Math.abs(((actual.rotation - expected.rotation + 540) % 360) - 180);
     assert.ok(rotDiff <= 0.2, `${context} rotation diff ${rotDiff}`);
     assertClose(actual.scale, expected.scale, 0.01, `${context} scale`);
+    assert.equal(Boolean(actual.flipX), Boolean(expected.flipX), `${context} horizontal reflection`);
+    assert.equal(Boolean(actual.flipY), Boolean(expected.flipY), `${context} vertical reflection`);
   };
 
   const preGroupWorlds = snapWorlds(project, ['shape-a', 'shape-b', 'svg-logo']);
@@ -278,6 +280,21 @@ try {
   assert.equal(g2.ok, true);
   project = g2.project;
   const outerGroupId = g2.groupId;
+  const reflected = structuredClone(project);
+  reflected.states[0].layers[outerGroupId].flipX = true;
+  reflected.states[1].layers[outerGroupId] = { ...reflected.states[1].layers[outerGroupId], flipX: false, flipY: true };
+  reflected.states[0].layers['shape-a'].flipY = true;
+  const reflectedWorlds = snapWorlds(reflected, ['shape-a', 'svg-logo']);
+  const movedIntoReflection = reparentLayer(reflected, 'svg-logo', innerGroupId);
+  assert.equal(movedIntoReflection.ok, true);
+  const reflectedUngroup = ungroupLayers(movedIntoReflection.project, [outerGroupId, innerGroupId]);
+  assert.equal(reflectedUngroup.ok, true);
+  for (let state = 0; state < 2; state++) for (const id of ['shape-a', 'svg-logo']) {
+    assertSrtMatches(getLayerWorldSrt(movedIntoReflection.project.layers, movedIntoReflection.project.states, state, id),
+      reflectedWorlds[state][id], `Reflected reparent ${state} ${id}`);
+    assertSrtMatches(getLayerWorldSrt(reflectedUngroup.project.layers, reflectedUngroup.project.states, state, id),
+      reflectedWorlds[state][id], `Reflected ungroup ${state} ${id}`);
+  }
 
   const mapAfterOuter = new Map(project.layers.map(l => [l.id, l]));
   assert.equal(mapAfterOuter.get(innerGroupId).parentId, outerGroupId);

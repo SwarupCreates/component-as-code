@@ -1,3 +1,5 @@
+import { calculateLayoutUpdates, type LayoutAction, type LayoutReference } from './playground/layoutActions';
+import type { PaintChannel } from './playground/nativePaint';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
 import { CanvasStage } from './playground/CanvasStage';
@@ -139,7 +141,7 @@ export default function Playground({
   const [handoffNotice, setHandoffNotice] = useState<string | null>(() => {
     if (!initialHandoff) return null;
     if (initialHandoff.previousPreserved && initialHandoff.previousTitle) {
-      return `Opened ${initialHandoff.project.fileName} template · "${initialHandoff.previousTitle}" kept in Saved`;
+      return `Opened ${initialHandoff.project.fileName} template · "${initialHandoff.previousTitle}" kept in My Files`;
     }
     return `Opened ${initialHandoff.project.fileName} template as a new editable project`;
   });
@@ -161,6 +163,11 @@ export default function Playground({
   const [spacePanning, setSpacePanning] = useState(false);
   const [viewport, setViewport] = useState<ViewportState>(INITIAL_VIEWPORT);
 
+  const [gradientTarget, setGradientTarget] = useState<{ projectId: string; stateId: string; layerId: string; channel: PaintChannel } | null>(null);
+  const gradientChannel = gradientTarget &&
+    gradientTarget.projectId === activeId && gradientTarget.stateId === project.states[stateIndex]?.id &&
+    selection.type === 'layers' && selection.ids.length === 1 && selection.ids[0] === gradientTarget.layerId
+    ? gradientTarget.channel : null;
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('design');
   const [preview, setPreview] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -416,6 +423,26 @@ export default function Playground({
         return { ...s, layers: nextLayers };
       }),
     }));
+  }
+
+  function applyLayoutAction(action: LayoutAction, reference: LayoutReference, label: string) {
+    const current = projectRef.current;
+    const activeState = stateIndexRef.current;
+    const updates = calculateLayoutUpdates(current.layers, current.states, activeState,
+      getSelectedLayerIds(selectionRef.current), action, reference);
+    if (!updates) return false;
+    if (updates.length) commitProjectChange(label, prev => ({
+      project: {
+        ...prev,
+        states: prev.states.map((state, index) => {
+          if (index !== activeState) return state;
+          const nextLayers = { ...state.layers };
+          for (const { id, patch } of updates) nextLayers[id] = { ...nextLayers[id], ...patch };
+          return { ...state, layers: nextLayers };
+        }),
+      },
+    }));
+    return true;
   }
 
   function batchPatchLayersCommitted(layerIds: string[], patch: Partial<LayerProps>) {
@@ -1272,6 +1299,7 @@ export default function Playground({
 
   function handleOpenSaved(id: string) {
     if (id === activeIdRef.current) {
+      myFilesRef.current?.querySelector<HTMLButtonElement>('.my-files-toggle')?.focus();
       setMyFilesOpen(false);
       return;
     }
@@ -1407,6 +1435,10 @@ export default function Playground({
       }
       if (pointEdit) {
         setPointEdit(null);
+        return;
+      }
+      if (gradientChannel && inspectorTab === 'design' && !preview && activeTool === 'select') {
+        setGradientTarget(null);
         return;
       }
       if (activeTool !== 'select' || pendingShapeType) {
@@ -1592,12 +1624,11 @@ export default function Playground({
       tabIndex={-1}
       className="editor-page is-fullscreen"
     >
-      <section className="workbench is-fullscreen" aria-label="Component playground" onPointerDownCapture={e => {
-        if (myFilesOpen && !anyModalOpen && !isOpenDropdownInDom() && e.isPrimary && e.button === 0 &&
+      <section className="workbench is-fullscreen" aria-label="Component playground" onClickCapture={e => {
+        if (myFilesOpen && !anyModalOpen && !isOpenDropdownInDom() &&
           e.target instanceof Element && e.target.closest('.workspace, .inspector')) {
           setMyFilesOpen(false);
         }
-      }} onClickCapture={e => {
         if (activeTool === 'pen' && e.target instanceof Element &&
           !e.target.closest('.artboard, .my-files') && e.target.closest('button, input, select, summary, [role="button"]')) {
           chooseTool('select');
@@ -1750,6 +1781,8 @@ export default function Playground({
 
           <CanvasStage
             key={`canvas-${activeId}`}
+            gradientChannel={inspectorTab === 'design' ? gradientChannel : null}
+            onCommitGradient={batchPatchLayerHelper}
             layers={project.layers}
             states={project.states}
             stateIndex={stateIndex}
@@ -1828,6 +1861,10 @@ export default function Playground({
 
           <PropertiesPanel
             key={`inspector-${activeId}`}
+            gradientChannel={gradientChannel}
+            onGradientChannel={(layerId, channel) => setGradientTarget(channel ? {
+              projectId: activeId, stateId: project.states[stateIndex].id, layerId, channel,
+            } : null)}
             onRenameLayer={handleRenameLayer}
             pointEdit={pointEdit}
             onCommitVectorGeometry={commitVectorGeometry}
@@ -1853,6 +1890,7 @@ export default function Playground({
             onUpdateLayer={updateLayerProp}
             onPatchLayer={batchPatchLayerHelper}
             onBatchPatchLayers={batchPatchLayersCommitted}
+            onLayoutAction={applyLayoutAction}
             onResetLayer={resetLayerProp}
             onMoveOrder={handleMoveOrder}
             onReparentOut={id => {

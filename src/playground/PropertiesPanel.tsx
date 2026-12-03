@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import { LayoutControls } from './LayoutControls';
+import type { LayoutAction, LayoutReference } from './layoutActions';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { ColorSpectrumPicker } from '../components/ColorSpectrumPicker';
 import { EyedropperButton } from '../components/EyedropperButton';
@@ -14,7 +16,7 @@ import { PrototypePanel } from './PrototypePanel';
 import { SelectionColorsSection } from './SelectionColorsSection';
 import { resolveSvgAppearance } from './svgPaint';
 import { resolveStrokeTrim } from './strokeTrim';
-import { defaultGradient, type PaintChannel } from './nativePaint';
+import { addGradientStop, defaultGradient, editGradientStop, gradientStopId, type PaintChannel } from './nativePaint';
 import {
   SHAPE_CATEGORIES,
   SHAPE_DEFINITIONS,
@@ -46,6 +48,7 @@ import {
   type StateInteraction,
   type StateNameValidation,
   type StrokeLinecap,
+  type StrokePattern,
   type StrokeLinejoin,
   type SvgEditMode,
   type VectorPaint,
@@ -71,6 +74,8 @@ type PropertiesPanelProps = {
   onChangeMotionEngine: (engine: MotionEngine) => void;
   states: ComponentState[];
   stateIndex: number;
+  gradientChannel: PaintChannel | null;
+  onGradientChannel: (layerId: string, channel: PaintChannel | null) => void;
   layers: LayerBase[];
   selection: Selection;
   liveState: ComponentState;
@@ -83,6 +88,7 @@ type PropertiesPanelProps = {
     value: LayerProps[K],
   ) => void;
   onPatchLayer: (layerId: string, patch: Partial<LayerProps>) => void;
+  onLayoutAction: (action: LayoutAction, reference: LayoutReference, label: string) => boolean;
   onBatchPatchLayers: (layerIds: string[], patch: Partial<LayerProps>) => void;
   onResetLayer: <K extends keyof LayerProps>(layerId: string, prop: K) => void;
   onMoveOrder: (layerId: string, direction: -1 | 1) => void;
@@ -264,20 +270,46 @@ function SliderField({
   );
 }
 
-function NativeGradientEditor({ channel, paint, seed, onChange }: {
+function NativeGradientEditor({ channel, paint, seed, onChange, onReset, active, onActivate, onDeactivate }: {
   channel: PaintChannel;
   paint: VectorPaint;
   seed: string;
   onChange: (paint: VectorPaint) => void;
+  onReset?: () => void;
+  active: boolean;
+  onActivate: () => void;
+  onDeactivate: () => void;
 }) {
   const title = channel === 'fill' ? 'Fill' : 'Stroke';
   const definition = paint.kind === 'gradient' ? paint.definition : undefined;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const activeDrag = useRef<{ id: string; start: number; pointerId: number } | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
   const patch = (next: NativeGradient, opacity = paint.kind === 'none' ? 1 : paint.opacity) =>
     onChange({ kind: 'gradient', gradientId: channel, opacity, definition: next });
-  const editStop = (index: number, change: Partial<NativeGradient['stops'][number]>) => {
-    if (!definition) return;
-    patch({ ...definition, stops: definition.stops.map((stop, i) => i === index ? { ...stop, ...change } : stop) });
+  const editStop = (id: string, change: Partial<NativeGradient['stops'][number]>) => {
+    if (definition) patch(editGradientStop(definition, id, change));
   };
+  const addStop = (offset: number) => {
+    if (!definition || definition.stops.length >= 16) return;
+    const id = crypto.randomUUID();
+    patch(addGradientStop(definition, offset, id));
+    setSelectedId(id);
+    onActivate();
+  };
+  const stopOffset = (event: React.PointerEvent | React.MouseEvent) => {
+    const rect = strip.current?.getBoundingClientRect();
+    return rect?.width ? clamp((event.clientX - rect.left) / rect.width, 0, 1) : 0.5;
+  };
+  const stops = definition?.stops.map((stop, index) => {
+    const id = gradientStopId(stop, index);
+    return { ...stop, id, index, offset: activeDrag.current?.id === id ? dragOffset ?? stop.offset : stop.offset };
+  }) ?? [];
+  const selected = stops.find(stop => stop.id === selectedId) ?? stops[0];
+  const swatch = [...stops].sort((a, b) => a.offset - b.offset)
+    .map(stop => normalizeHex(stop.color) + Math.round(clamp(stop.opacity, 0, 1) * 255).toString(16).padStart(2, '0') + ' ' + stop.offset * 100 + '%')
+    .join(', ');
   return <div className="prop-group">
     <label className="proto-row">
       <span className="proto-row-label">{title} paint</span>
@@ -286,20 +318,54 @@ function NativeGradientEditor({ channel, paint, seed, onChange }: {
           const value = e.target.value;
           if (value === 'none') onChange({ kind: 'none' });
           else if (value === 'solid') onChange({ kind: 'solid', color: normalizeHex(seed), opacity: paint.kind === 'none' ? 1 : paint.opacity });
-          else if (value === 'linear' || value === 'radial') patch({ ...(definition ?? defaultGradient(value, seed)), kind: value });
+          else if (value === 'linear' || value === 'radial') {
+            patch({ ...(definition ?? defaultGradient(value, seed)), kind: value });
+            onActivate();
+          }
         }}>
         <option value="none">None</option><option value="solid">Solid</option>
         <option value="linear">Linear gradient</option><option value="radial">Radial gradient</option>
       </select>
     </label>
+    {onReset && <OverrideTag overridden label={title + ' paint'} onReset={onReset} />}
     {definition && <>
+      <button type="button" className="tool-chip" aria-pressed={active}
+        onClick={active ? onDeactivate : onActivate}>Edit {channel} gradient on canvas</button>
+      <div className="gradient-stop-strip" ref={strip} role="group" aria-label={title + ' gradient stops'}
+        style={{ backgroundImage: 'linear-gradient(90deg, ' + swatch + ')' }}
+        onClick={e => { if (e.target === e.currentTarget) addStop(stopOffset(e)); }}>
+        {stops.map(stop => <button type="button" key={stop.id} className="gradient-stop-handle"
+          aria-label={title + ' stop ' + (stop.index + 1)} aria-pressed={stop.id === selected?.id}
+          style={{ left: stop.offset * 100 + '%', backgroundColor: normalizeHex(stop.color) }}
+          onClick={() => { setSelectedId(stop.id); onActivate(); }}
+          onPointerDown={e => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            activeDrag.current = { id: stop.id, start: e.clientX, pointerId: e.pointerId };
+          }}
+          onPointerMove={e => {
+            if (activeDrag.current?.pointerId === e.pointerId && Math.abs(e.clientX - activeDrag.current.start) > 2) {
+              setDragOffset(stopOffset(e));
+            }
+          }}
+          onPointerUp={e => {
+            if (activeDrag.current?.pointerId !== e.pointerId) return;
+            if (dragOffset !== null || Math.abs(e.clientX - activeDrag.current.start) > 2) editStop(stop.id, { offset: stopOffset(e) });
+            activeDrag.current = null;
+            setDragOffset(null);
+          }}
+          onLostPointerCapture={() => { activeDrag.current = null; setDragOffset(null); }} />)}
+      </div>
       <div className="prop-grid-2">
         {(definition.kind === 'linear' ? ['x1', 'y1', 'x2', 'y2'] as const : ['cx', 'cy', 'r'] as const).map(key =>
           <label className="proto-inline-field" key={key}>
             <span className="proto-inline-label">{key === 'r' ? 'Radius' : key.toUpperCase()} %</span>
             <input type="number" min={0} max={100} aria-label={title + ' gradient ' + key}
               value={Math.round(definition[key] * 100)}
-              onChange={e => patch({ ...definition, [key]: clamp(Number(e.target.value) / 100, 0, 1) })} />
+              onChange={e => {
+                const value = e.currentTarget.valueAsNumber;
+                if (Number.isFinite(value)) patch({ ...definition, [key]: clamp(value / 100, 0, 1) });
+              }} />
           </label>,
         )}
       </div>
@@ -307,23 +373,28 @@ function NativeGradientEditor({ channel, paint, seed, onChange }: {
         value={Math.round((paint.kind === 'gradient' ? paint.opacity : 1) * 100)}
         display={Math.round((paint.kind === 'gradient' ? paint.opacity : 1) * 100) + '%'}
         onChange={value => patch(definition, value / 100)} />
-      {definition.stops.map((stop, index) => <fieldset className="proto-timing-fields" key={index}>
-        <legend>{title} stop {index + 1}</legend>
-        <label className="proto-row">
-          <span className="proto-row-label">Color</span>
-          <input type="color" aria-label={title + ' stop ' + (index + 1) + ' color'}
-            value={stop.color} onChange={e => editStop(index, { color: e.target.value })} />
+      {selected && <fieldset className="proto-timing-fields" key={selected.id}>
+        <legend>{title} stop {selected.index + 1}</legend>
+        <ColorOpacityField title={title + ' stop ' + (selected.index + 1)} color={selected.color} opacity={selected.opacity} nativeColorInput
+          onColorChange={color => editStop(selected.id, { color })}
+          onOpacityChange={opacity => editStop(selected.id, { opacity })} />
+        <label className="proto-inline-field">
+          <span className="proto-inline-label">Position %</span>
+          <input type="number" min={0} max={100} aria-label={title + ' stop ' + (selected.index + 1) + ' position'}
+            value={Math.round(selected.offset * 100)}
+            onChange={e => {
+              const value = e.currentTarget.valueAsNumber;
+              if (Number.isFinite(value)) editStop(selected.id, { offset: clamp(value / 100, 0, 1) });
+            }} />
         </label>
-        {(['offset', 'opacity'] as const).map(key => <SliderField key={key} label={title + ' stop ' + (index + 1) + ' ' + key}
-          min={0} max={100} step={1} value={Math.round(stop[key] * 100)} display={Math.round(stop[key] * 100) + '%'}
-          onChange={value => editStop(index, { [key]: value / 100 })} />)}
-        {definition.stops.length > 2 && <button type="button" className="tool-chip"
-          onClick={() => patch({ ...definition, stops: definition.stops.filter((_, i) => i !== index) })}>Remove {title.toLowerCase()} stop {index + 1}</button>}
-      </fieldset>)}
-      {definition.stops.length < 16 && <button type="button" className="tool-chip"
-        onClick={() => patch({ ...definition, stops: [...definition.stops, { offset: 0.5, color: '#808080', opacity: 1 }] })}>
-        Add {title.toLowerCase()} stop
-      </button>}
+        <button type="button" className="tool-chip" disabled={stops.length <= 2}
+          onClick={() => {
+            const nextStops = stops.filter(stop => stop.id !== selected.id);
+            setSelectedId(nextStops[Math.max(0, selected.index - 1)].id);
+            patch({ ...definition, stops: nextStops.map(({ id, offset, color, opacity }) => ({ id, offset, color, opacity })) });
+          }}>Remove {channel} stop {selected.index + 1}</button>
+      </fieldset>}
+      <button type="button" className="tool-chip" disabled={stops.length >= 16} onClick={() => addStop(0.5)}>Add {channel} stop</button>
     </>}
   </div>;
 }
@@ -334,8 +405,9 @@ function ColorOpacityField({
   opacity,
   isNone = false,
   allowNone = false,
-  colorOverridden,
-  opacityOverridden,
+  nativeColorInput = false,
+  colorOverridden = false,
+  opacityOverridden = false,
   onColorChange,
   onOpacityChange,
   onToggleNone,
@@ -347,13 +419,14 @@ function ColorOpacityField({
   opacity: number;
   isNone?: boolean;
   allowNone?: boolean;
-  colorOverridden: boolean;
-  opacityOverridden: boolean;
+  nativeColorInput?: boolean;
+  colorOverridden?: boolean;
+  opacityOverridden?: boolean;
   onColorChange: (hex: string) => void;
   onOpacityChange: (alpha: number) => void;
   onToggleNone?: (makeNone: boolean) => void;
-  onResetColor: () => void;
-  onResetOpacity: () => void;
+  onResetColor?: () => void;
+  onResetOpacity?: () => void;
 }) {
   const safeHex = normalizeHex(color);
   const [hexFocused, setHexFocused] = useState(false);
@@ -385,11 +458,11 @@ function ColorOpacityField({
               None
             </button>
           )}
-          <OverrideTag
+          {onResetColor && <OverrideTag
             overridden={colorOverridden}
             label={`${title} color`}
             onReset={onResetColor}
-          />
+          />}
         </div>
       </div>
 
@@ -402,7 +475,7 @@ function ColorOpacityField({
             (spectrumOpen ? ' is-open' : '')
           }
           title={`Open ${title.toLowerCase()} color spectrum`}
-          aria-label={`${title} color`}
+          aria-label={nativeColorInput ? `Open ${title.toLowerCase()} color spectrum` : `${title} color`}
           aria-expanded={spectrumOpen}
           style={isNone ? undefined : { backgroundColor: safeHex }}
           onClick={() => setSpectrumOpen(open => !open)}
@@ -435,6 +508,8 @@ function ColorOpacityField({
             setHexDraft(isNone ? 'none' : safeHex);
           }}
         />
+        {nativeColorInput && <input type="color" className="gradient-native-color"
+          aria-label={title + ' color'} value={safeHex} onChange={event => onColorChange(event.target.value)} />}
         <EyedropperButton
           label={title}
           compact
@@ -561,6 +636,8 @@ export function PropertiesPanel({
   onChangeMotionEngine,
   states,
   stateIndex,
+  gradientChannel,
+  onGradientChannel,
   layers,
   selection,
   liveState,
@@ -570,6 +647,7 @@ export function PropertiesPanel({
   onUpdateLayer,
   onPatchLayer,
   onBatchPatchLayers,
+  onLayoutAction,
   onResetLayer,
   onMoveOrder,
   onReparentOut,
@@ -770,6 +848,9 @@ export function PropertiesPanel({
     );
   }
 
+  const layoutControls = <LayoutControls key={JSON.stringify(selectedIds)} layers={layers}
+    selection={selectedIds} onAction={onLayoutAction} />;
+
   // Multi-selection shared/mixed property inspector
   if (selectedIds.length > 1) {
     const topmostIds = getTopmostSelectedIds(layers, selectedIds);
@@ -847,6 +928,7 @@ export function PropertiesPanel({
             </div>
           </div>
 
+          {layoutControls}
           <div className="prop-group">
             <h5>Shared Position</h5>
             <div className="prop-grid-2">
@@ -1085,6 +1167,8 @@ export function PropertiesPanel({
             </label>
           </div>
         )}
+
+        {layoutControls}
 
         {layer.kind === 'icon' && !isImportedSvg && (
           <div className="prop-group">
@@ -1461,10 +1545,13 @@ export function PropertiesPanel({
           editing={pointEdit?.layerId === layer.id ? pointEdit : null} onCommit={onCommitVectorGeometry}
           onEdit={() => onStartPointEdit(layer.id)} onDelete={onDeleteVectorAnchors} onRename={onRenameLayer} />}
 
-        {layer.kind === 'path' && (props.pathGeometry ?? layer.geometry).subpaths.some(path => path.closed) &&
-          <NativeGradientEditor channel="fill" paint={resolveLayerFillPaint(props)} seed={props.fill}
+        {(layer.kind === 'path' ? (props.pathGeometry ?? layer.geometry).subpaths.some(path => path.closed)
+          : layer.kind === 'shape' && shapeDef.editable.fill) &&
+          <NativeGradientEditor key={currentState.id + layer.id + 'fill'} channel="fill" paint={resolveLayerFillPaint(props)} seed={props.fill}
+            active={gradientChannel === 'fill'} onActivate={() => onGradientChannel(layer.id, 'fill')} onDeactivate={() => onGradientChannel(layer.id, null)}
+            onReset={isLayerOverridden(currentState, layer.id, 'fillPaint') ? () => onResetLayer(layer.id, 'fillPaint') : undefined}
             onChange={fillPaint => onPatchLayer(layer.id, { fillPaint })} />}
-        {showUniformPaintControls && (layer.kind === 'path' ? (props.pathGeometry ?? layer.geometry).subpaths.some(path => path.closed) && props.fillPaint?.kind !== 'gradient' : layer.kind !== 'shape' || shapeDef.editable.fill) && (
+        {showUniformPaintControls && (layer.kind === 'path' ? (props.pathGeometry ?? layer.geometry).subpaths.some(path => path.closed) && props.fillPaint?.kind !== 'gradient' : layer.kind !== 'shape' || shapeDef.editable.fill && props.fillPaint?.kind !== 'gradient') && (
           <ColorOpacityField
             title="Fill"
             color={props.fill}
@@ -1539,9 +1626,12 @@ export function PropertiesPanel({
 
         {showUniformPaintControls && (
           <>
-            {layer.kind === 'path' && <NativeGradientEditor channel="stroke" paint={resolveLayerStrokePaint(props)} seed={props.stroke}
-              onChange={strokePaint => onPatchLayer(layer.id, { strokePaint, ...(strokePaint.kind !== 'none' && !props.strokeWidth ? { strokeWidth: 2 } : {}) })} />}
-            {(layer.kind !== 'path' || props.strokePaint?.kind !== 'gradient') && <ColorOpacityField
+            {(layer.kind === 'path' || layer.kind === 'shape') &&
+              <NativeGradientEditor key={currentState.id + layer.id + 'stroke'} channel="stroke" paint={resolveLayerStrokePaint(props)} seed={props.stroke}
+                active={gradientChannel === 'stroke'} onActivate={() => onGradientChannel(layer.id, 'stroke')} onDeactivate={() => onGradientChannel(layer.id, null)}
+                onReset={isLayerOverridden(currentState, layer.id, 'strokePaint') ? () => onResetLayer(layer.id, 'strokePaint') : undefined}
+                onChange={strokePaint => onPatchLayer(layer.id, { strokePaint, ...(strokePaint.kind !== 'none' && !props.strokeWidth ? { strokeWidth: 2 } : {}) })} />}
+            {props.strokePaint?.kind !== 'gradient' && <ColorOpacityField
               title="Stroke"
               color={props.stroke}
               opacity={props.strokeOpacity}
@@ -1617,13 +1707,44 @@ export function PropertiesPanel({
                   }
                 }}
               />
-              {(isImportedSvg || layer.kind === 'icon' || layer.kind === 'path' || !isBoxShape(shapeDef.type)) && props.strokeWidth > 0 && (
+              {(layer.kind === 'path' || layer.kind === 'shape') && props.strokeWidth > 0 && <>
+                <label className="proto-row">
+                  <span className="proto-row-label">Stroke style</span>
+                  <select className="proto-select" aria-label="Stroke style" value={props.strokePattern ?? 'solid'}
+                    onChange={e => onUpdateLayer(layer.id, 'strokePattern', e.target.value as StrokePattern)}>
+                    <option value="solid">Solid</option>
+                    <option value="dashed">Dashed</option>
+                    <option value="dotted">Dotted</option>
+                  </select>
+                </label>
+                {isLayerOverridden(currentState, layer.id, 'strokePattern') &&
+                  <OverrideTag overridden label="Stroke style" onReset={() => onResetLayer(layer.id, 'strokePattern')} />}
+                {(props.strokePattern === 'dashed' || props.strokePattern === 'dotted') && <div className="prop-grid-2 stroke-style-grid">
+                  {([
+                    ...(props.strokePattern === 'dashed' ? [['strokeDashLength', 'Dash length', 8] as const] : []),
+                    ['strokeGapLength', 'Gap length', props.strokePattern === 'dotted' ? Math.max(2, props.strokeWidth * 2) : 5] as const,
+                    ['strokeDashOffset', 'Dash offset', 0] as const,
+                  ]).map(([key, label, fallback]) => <label key={key} className="proto-inline-field">
+                    <span className="proto-inline-label">{label} (px)</span>
+                    <input type="number" aria-label={label} min={key === 'strokeDashOffset' ? -512 : 0.5}
+                      max={512} step={0.5} value={props[key] ?? fallback}
+                      onChange={e => {
+                        const value = e.currentTarget.valueAsNumber;
+                        if (Number.isFinite(value)) onUpdateLayer(layer.id, key, clamp(value, key === 'strokeDashOffset' ? -512 : 0.5, 512));
+                      }} />
+                    {isLayerOverridden(currentState, layer.id, key) &&
+                      <OverrideTag overridden label={label} onReset={() => onResetLayer(layer.id, key)} />}
+                  </label>)}
+                </div>}
+              </>}
+              {(isImportedSvg || layer.kind === 'icon' || layer.kind === 'path' || !isBoxShape(shapeDef.type) || props.strokePattern && props.strokePattern !== 'solid') && props.strokeWidth > 0 && (
                 <div className="prop-grid-2 stroke-style-grid">
                   <label className="proto-inline-field">
                     <span className="proto-inline-label">Cap</span>
                     <select
                       aria-label="Stroke cap"
-                      value={props.strokeLinecap ?? (isImportedSvg ? 'butt' : 'round')}
+                      disabled={props.strokePattern === 'dotted'}
+                      value={props.strokePattern === 'dotted' ? 'round' : props.strokeLinecap ?? (isImportedSvg ? 'butt' : 'round')}
                       onChange={e => onUpdateLayer(layer.id, 'strokeLinecap', e.target.value as StrokeLinecap)}
                     >
                       <option value="butt">Butt</option>

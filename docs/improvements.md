@@ -116,6 +116,8 @@ Batch 5.1 passed manual acceptance and all 13 verification gates. See the [hando
 
 ### Batch 5.2 — Workspace and layer management
 
+Implementation and browser fixtures are tracked in the [handoff](../handoff.md) and [workspace acceptance checklist](vector-architecture.md#batch-52-manual-acceptance).
+
 - Collapsible My Files section above Layers.
 - Inline previously worked-on project list.
 - Active project highlighting.
@@ -127,14 +129,10 @@ Batch 5.1 passed manual acceptance and all 13 verification gates. See the [hando
 
 ### Batch 5.3 — Professional design controls
 
-- Improved linear and radial gradient editors.
-- Multiple editable gradient stops.
-- Individual gradient stop color, position and opacity.
-- Dashed and dotted strokes.
-- Custom dash and gap lengths.
-- Alignment and distribution controls.
-- Horizontal and vertical reflection.
-- Rotation actions.
+- [x] Native shape and path gradient controls with a selectable stop strip, exact stop editing and Design-only geometry handles.
+- [x] Dashed and dotted stroke controls with custom pattern lengths and separate native path reveal.
+- [x] Alignment and equal-gap distribution with selection, parent and root artwork references.
+- [x] Horizontal and vertical reflection with state-level axis flags, plus world-pivot quarter-turns.
 
 ### Batch 6 — Existing SVG decomposition milestone
 

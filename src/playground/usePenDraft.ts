@@ -63,7 +63,7 @@ export function usePenDraft({ enabled, parent, context, zoom, seed, fitX = 1, fi
 
   const project = (p: PathPoint) => applySrtToPoint(parent, { x: p.x * fitX, y: p.y * fitY });
   const local = (world: PathPoint) => {
-    const d = screenDeltaToLocalDelta(world.x - parent.x, -(world.y - parent.y), parent.rotation, parent.scale);
+    const d = screenDeltaToLocalDelta(world.x - parent.x, -(world.y - parent.y), parent.rotation, parent.scale, 1, parent);
     return { x: d.dx / fitX, y: d.dy / fitY };
   };
   const canClose = (world: PathPoint | null) => {
@@ -108,7 +108,7 @@ export function usePenDraft({ enabled, parent, context, zoom, seed, fitX = 1, fi
       return;
     }
     if (e.pointerId !== current.pointer) return;
-    const screen = screenDeltaToLocalDelta(e.clientX - current.x, e.clientY - current.y, parent.rotation, parent.scale, zoom);
+    const screen = screenDeltaToLocalDelta(e.clientX - current.x, e.clientY - current.y, parent.rotation, parent.scale, zoom, parent);
     const delta = { dx: screen.dx / fitX, dy: screen.dy / fitY };
     const moved = Math.hypot(e.clientX - current.x, e.clientY - current.y) >= 3;
     const anchor = moved ? moveBezierHandle({ ...current.anchor, handleMode: 'mirrored' }, 'outHandle', delta, e.altKey) : current.anchor;

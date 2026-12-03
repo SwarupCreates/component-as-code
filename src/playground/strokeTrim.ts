@@ -2,7 +2,30 @@ import { clamp, type ComponentState, type LayerProps, type VectorGeometry } from
 import { compileSubpath, pathSegments } from './vectorPath';
 
 export const trimTransitionProperties = ['stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'visibility'];
+export const patternTransitionProperties = ['stroke-dasharray', 'stroke-dashoffset', 'stroke-width'];
 const contourPeriod = 1.001;
+
+export function hasStrokePattern(states: ComponentState[], layerId: string) {
+  return states.some(state => {
+    const pattern = state.layers[layerId]?.strokePattern;
+    return pattern === 'dashed' || pattern === 'dotted';
+  });
+}
+
+export function resolveStrokePattern(props: Partial<LayerProps>) {
+  const dotted = props.strokePattern === 'dotted';
+  const dashed = props.strokePattern === 'dashed';
+  const width = props.strokeWidth ?? 1;
+  const size = (value: number | undefined, fallback: number, min: number) =>
+    value !== undefined && Number.isFinite(value) ? clamp(value, min, 512) : fallback;
+  const dash = dotted ? 0 : size(props.strokeDashLength, 8, 0.5);
+  const gap = size(props.strokeGapLength, dotted ? Math.max(2, width * 2) : 5, 0.5);
+  return {
+    strokeLinecap: dotted ? 'round' as const : props.strokeLinecap ?? 'round',
+    strokeDasharray: dashed || dotted ? `${dash}px ${gap}px` : 'none',
+    strokeDashoffset: size(props.strokeDashOffset, 0, -512),
+  };
+}
 
 function normalized(value: number | undefined, fallback: number, min = 0) {
   return typeof value === 'number' && Number.isFinite(value) ? clamp(value, min, 1) : fallback;

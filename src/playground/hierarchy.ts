@@ -295,7 +295,9 @@ function srtMatches(a: Srt2D, b: Srt2D): boolean {
     Math.abs(a.x - b.x) < 1e-4 &&
     Math.abs(a.y - b.y) < 1e-4 &&
     Math.abs(a.rotation - b.rotation) < 1e-4 &&
-    Math.abs(a.scale - b.scale) < 1e-5
+    Math.abs(a.scale - b.scale) < 1e-5 &&
+    Boolean(a.flipX) === Boolean(b.flipX) &&
+    Boolean(a.flipY) === Boolean(b.flipY)
   );
 }
 
@@ -314,12 +316,17 @@ function writeLayerSrtAcrossStates(
     const isBase = st.isBase || sIdx === baseIdx;
 
     if (isBase) {
+      const baseProps = { ...prevProps };
+      for (const axis of ['flipX', 'flipY'] as const) {
+        if (srt[axis]) baseProps[axis] = true;
+        else delete baseProps[axis];
+      }
       return {
         ...st,
         layers: {
           ...st.layers,
           [layerId]: {
-            ...prevProps,
+            ...baseProps,
             x: srt.x,
             y: srt.y,
             rotation: srt.rotation,
@@ -339,6 +346,10 @@ function writeLayerSrtAcrossStates(
     else delete nextProps.rotation;
     if (Math.abs(srt.scale - baseSrt.scale) >= 1e-5) nextProps.scale = srt.scale;
     else delete nextProps.scale;
+    for (const axis of ['flipX', 'flipY'] as const) {
+      if (Boolean(srt[axis]) !== Boolean(baseSrt[axis])) nextProps[axis] = Boolean(srt[axis]);
+      else delete nextProps[axis];
+    }
     if (extra) Object.assign(nextProps, extra);
 
     const nextLayers = { ...st.layers };
@@ -604,6 +615,8 @@ export function ungroupLayers(
         y: gp.y,
         rotation: gp.rotation,
         scale: gp.scale ?? 1,
+        flipX: gp.flipX,
+        flipY: gp.flipY,
       };
       const groupOpacity = clamp(gp.opacity ?? 1, 0, 1);
       if (groupOpacity < 0.999 && children.length > 1) {
@@ -618,6 +631,8 @@ export function ungroupLayers(
           y: cp.y,
           rotation: cp.rotation,
           scale: cp.scale ?? 1,
+          flipX: cp.flipX,
+          flipY: cp.flipY,
         };
         childNewSrts.get(c.id)!.push(composeSrt(groupSrt, childSrt));
 

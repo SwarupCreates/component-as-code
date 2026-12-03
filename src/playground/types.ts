@@ -56,7 +56,7 @@ export type VectorPaint =
 
 export type NativeGradient = {
   kind: 'linear' | 'radial';
-  stops: { offset: number; color: string; opacity: number }[];
+  stops: { id?: string; offset: number; color: string; opacity: number }[];
   x1: number;
   y1: number;
   x2: number;
@@ -68,6 +68,7 @@ export type NativeGradient = {
 
 export type StrokeLinecap = 'butt' | 'round' | 'square';
 export type StrokeLinejoin = 'miter' | 'round' | 'bevel';
+export type StrokePattern = 'solid' | 'dashed' | 'dotted';
 export type FillRule = 'nonzero' | 'evenodd';
 export type SvgEditMode = 'preserve' | 'override';
 
@@ -110,6 +111,8 @@ export type SvgGraphic = {
 };
 
 export type LayerProps = {
+  flipX?: boolean;
+  flipY?: boolean;
   x: number;
   y: number;
   width: number;
@@ -126,6 +129,10 @@ export type LayerProps = {
   strokeWidth: number;
   strokeLinecap?: StrokeLinecap;
   strokeLinejoin?: StrokeLinejoin;
+  strokePattern?: StrokePattern;
+  strokeDashLength?: number;
+  strokeGapLength?: number;
+  strokeDashOffset?: number;
   strokeTrimStart?: number;
   strokeTrimEnd?: number;
   strokeTrimOffset?: number;

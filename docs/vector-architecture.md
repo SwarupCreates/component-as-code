@@ -161,3 +161,53 @@ Correct native stroke visibility and editing before SVG decomposition. Preserve 
 4. Start a new path and complete it by switching tool, opening Export or switching states. Reopen the project and verify the path remains editable. Try the same with a single anchor and confirm it leaves no layer.
 
 See [the Chromium and WebKit fixtures](../scripts/check-refinement-browser.mjs).
+
+### Batch 5.2 workspace and stacking decisions
+
+- My Files reads the existing local-storage collection and opens projects by stable ID. Project switches finish valid Pen work, flush edits, validate the saved destination and persist its active identity. Deferred saves verify the captured project and state before writing. A failed write leaves the source project open with Retry local save. Unreadable collections are retained, and invalid entries stay in storage for recovery while remaining unavailable to open.
+- The saved state index is restored on open. Viewport, history, group expansion, selection context, preview and temporary geometry editing reset by project. Layer groups keep their expansion while the same project's My Files drawer opens and closes. Workspace state stays outside exported documents. Future Drive sync can track local and remote status independently.
+- Display reverses each sibling list without changing canonical back-to-front paint order. A drop resolves against the destination siblings after removing the source. Inside a group means the frontmost child. The existing reparent operation keeps world transforms across states. An intentional reorder changes canonical group stagger slots. Forward playback follows the authored order policy and reverse playback reverses it. Timing overrides remain keyed by layer ID.
+
+### Batch 5.2 manual acceptance
+
+1. **My Files.** Create several files. Check that the drawer starts collapsed, highlights the current file, scrolls inside the sidebar at desktop and 375 px, and closes by heading, Escape, canvas click and inspector interaction. Check reduced motion.
+2. **Project switching.** With My Files open, rename or edit A and immediately open B. Return to A, confirm the latest edits and repeat quickly in both directions.
+3. **Pen and vectors.** Start a valid open Pen path in A and open B without pressing Enter. Return to A and confirm the path. Repeat with an anchor moved in a state-only override. Verify the saved state and confirm undo, redo and selected points are scoped to the current session.
+4. **Save status.** On a blank board check Unsaved. Edit the title and observe Saving then Saved. Focus the icon for its tooltip and verify that it leaves My Files closed. Simulate a browser storage quota failure, attempt a switch and confirm the current document stays open. Restore storage and retry in My Files.
+5. **Layer stacking.** Add three overlapping colors and check the top row matches the color on top. Drag up and down, undo and redo, then reload and check the order and top hit target.
+6. **Nested hierarchy.** Put artwork in two nested groups and rotate the inner group. Reorder its siblings, drag a layer into it and back to Root, and confirm world-space position and shape. Check progressive canvas selection and forward/reverse stagger after reordering.
+7. **CloudStack.** Open a fresh editable Library clone. Check front-to-back Layers, then verify reference stacking, paint transitions, provider stagger and spring behavior in Live Preview and the three standalone export engines.
+
+See [workspace and layer fixtures](../scripts/check-workspace-browser.mjs) and [CloudStack parity checks](../scripts/check-cloudstack-browser.mjs).
+
+### Batch 5.3A gradient editing
+
+- The state-level Fill and Stroke paint definitions are shared across native shapes and paths. Shape layers with a defined native gradient across their states use the existing SVG paint tracks. The centered path viewport and the shape's top-left viewport each map the same normalized gradient coordinates to their own artwork units.
+- Stops have optional editor identities in schema v2. Existing stops derive their identities from authored order until edited. The renderer sorts by offset and preserves authored order for equal offsets. New stops sample adjacent colors and opacity using premultiplied interpolation. Paint editing uses the same state overrides as solid paint.
+- Canvas handles use the current layer's world transform and viewport zoom, and draft geometry stays in the drawing board until pointer release. Escape cancels the draft. Fill and Stroke target separate definitions. Imported SVG continues to use Selection Colors.
+- All export engines retain color and opacity interpolation for compatible stop counts and crossfades for incompatible paints. Stop offsets and CSS gradient geometry switch discretely. Framer Motion and Anime.js tween supported coordinates. Stop IDs are editor metadata and do not enter generated output.
+
+For manual verification, add a rectangle and draw a closed Pen path. Apply a multi-stop linear fill and radial stroke. Drag a stop along the inspector strip, then nest and rotate the layers and edit the gradient handles on canvas at zoom. Repeat in a second state, test undo and Escape, reset to the inherited paint, reload and open all three standalone previews.
+
+### Batch 5.3B decorative strokes
+
+- Optional `strokePattern`, `strokeDashLength`, `strokeGapLength` and `strokeDashOffset` inherit like other state-level layer properties in schema v2. Values are SVG user units, displayed as local px and scaled with the artwork. Dotted ink uses a zero-length dash and effective round caps. The authored cap is retained for Solid and Dashed.
+- Untrimmed ink receives its decorative dash directly. Trimmed layers with decoration have per-instance, per-contour alpha masks. The full-length ink retains its dash pattern while the original padded normalized reveal runs on a white path inside the mask. The reveal is slightly wider than the ink to avoid clipping its antialiased edge. In WebKit, referencing an animated reveal path via `use` showed settled ink during intermediate frames. Rendering the animated path directly in the mask resolved that fixture.
+- Existing ordinary solid strokes avoid masks. A patterned layer retains its mask across its states so interrupted transitions do not mount a new reveal. CSS interpolates compatible dash/gap/offset values with layer timing. Changes to or from the SVG `none` pattern are discrete. Since masks are spatial, a tightly overlapping section of the same contour can reveal intersecting ink. Separate contours have separate masks. The padded 0.1% trim seam remains.
+
+For manual verification, draw multiple Pen contours and set a contrasting stroke. Toggle the three styles and check that Solid restores its authored cap. Animate a partial reveal to a full stroke, hover out before it finishes, and repeat in reverse with offset. Check the decorative gaps and opacity in Live Preview and in each standalone engine.
+
+### Batch 5.3C alignment and distribution
+
+- Root and parent references are world-axis bounds of their visible artwork captured before the command. The selection reference is the union of topmost selected artwork. The imported SVG viewport is its alignment frame. Native paths use projected cubic extrema and palette shapes use projected outline extrema. Alignment excludes paint effects such as shadows.
+- Equal-gap distribution preserves the outer bounds, works with unequal sizes and retains stacking. Overlap is expressed as a signed gap. A single layer that owns both outer edges cannot be distributed. Updates convert the world displacement to each parent-local transform and share one active-state history entry.
+
+For manual verification, place three unlike shapes at uneven positions, select all and distribute in both directions. Verify that the outer bounds stay fixed. Nest and rotate two layers, align a child to its parent and root at a different zoom, then undo and redo.
+
+### Batch 5.3D reflection and quarter-turns
+
+- Schema v2 adds optional state-level `flipX` and `flipY` flags. The transform composes translation, clockwise rotation, uniform scale and independent local reflection. A reflected parent's handedness reverses its child's rotation during composition. Relative transforms recover the correct local translation, rotation and reflection during reparenting, grouping and ungrouping.
+- Flip and turn commands use artwork world axes. A single layer or group uses its authored pivot. A selection uses its combined bounds center and transforms the topmost items' positions and orientations together. The commands change transforms without editing geometry, anchor IDs or stroke direction.
+- Canvas, thumbnails, Live Preview and generated components use an inner, discrete reflection transform on affected layers. Rotation, position and uniform scale keep the engine's existing transition rules. Reflection changes immediately on state entry in all three engines and never interpolates through zero scale.
+
+For manual verification, group an asymmetric shape, an imported SVG and an open Pen path. Rotate and flip nested groups, then reparent a child and ungroup. Check that the artwork stays in place, and drag a path point in the reflected group. Repeat in a second state, verify reversals and open all three standalone previews. Select two separated layers and check that a quarter-turn carries both around their shared center.

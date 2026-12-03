@@ -1,5 +1,6 @@
 import { clamp, normalizeHex, resolveLayerFillPaint, resolveLayerProps, resolveLayerStrokePaint,
-  type ComponentState, type NativeGradient, type VectorPaint, type VectorPathLayer } from './types';
+  type ComponentState, type NativeGradient, type VectorPaint, type LayerBase } from './types';
+import { hasStrokePattern } from './strokeTrim';
 
 export function defaultGradient(kind: NativeGradient['kind'], color: string): NativeGradient {
   return {
@@ -8,12 +9,44 @@ export function defaultGradient(kind: NativeGradient['kind'], color: string): Na
   };
 }
 
+export const gradientStopId = (stop: NativeGradient['stops'][number], index: number) => stop.id ?? 'legacy-' + index;
+
+export function editGradientStop(gradient: NativeGradient, id: string, patch: Partial<NativeGradient['stops'][number]>) {
+  return {
+    ...gradient,
+    stops: gradient.stops.map((stop, index) => {
+      const stopId = gradientStopId(stop, index);
+      return { ...stop, ...(stopId === id ? patch : {}), id: stopId };
+    }),
+  };
+}
+
+export function addGradientStop(gradient: NativeGradient, offset: number, id: string) {
+  const stops = normalizedStops(gradient);
+  const left = [...stops].reverse().find(stop => stop.offset <= offset) ?? stops[0];
+  const right = stops.find(stop => stop.offset > offset) ?? stops[stops.length - 1];
+  const fraction = left.offset === right.offset ? 0 : clamp((offset - left.offset) / (right.offset - left.offset), 0, 1);
+  const opacity = left.opacity + (right.opacity - left.opacity) * fraction;
+  const color = '#' + [1, 3, 5].map(start => {
+    const a = Number.parseInt(left.color.slice(start, start + 2), 16);
+    const b = Number.parseInt(right.color.slice(start, start + 2), 16);
+    const channel = opacity > 0
+      ? (a * left.opacity * (1 - fraction) + b * right.opacity * fraction) / opacity
+      : a + (b - a) * fraction;
+    return Math.round(channel).toString(16).padStart(2, '0');
+  }).join('');
+  return {
+    ...gradient,
+    stops: [...gradient.stops.map((stop, index) => ({ ...stop, id: gradientStopId(stop, index) })), { id, offset, color, opacity }],
+  };
+}
+
 export type PaintChannel = 'fill' | 'stroke';
 export const nativePaintId = (instance: string, layerId: string) =>
   instance + '-native-' + Array.from(layerId, character => character.codePointAt(0)!.toString(36)).join('-');
 
-export function nativeStrokeIds(id: string, normalizedCount: number | null, openD: string) {
-  if (normalizedCount !== null) return Array.from({ length: normalizedCount }, (_, index) => id + '-stroke-' + index);
+export function nativeStrokeIds(id: string, normalizedCount: number | null, openD: string, decorated = false) {
+  if (normalizedCount !== null) return Array.from({ length: normalizedCount }, (_, index) => id + '-stroke-' + index + (decorated ? '-ink' : ''));
   return openD ? [id + '-path', id + '-open'] : [id + '-path'];
 }
 export type NativePaintTrack = {
@@ -30,16 +63,19 @@ export type NativePaintTrack = {
 
 const normalized = (value: number, fallback: number) => Number.isFinite(value) ? clamp(value, 0, 1) : fallback;
 
-export function nativePaintFrames(states: ComponentState[], layer: VectorPathLayer): NativePaintTrack[][] | null {
+export function nativePaintFrames(states: ComponentState[], layer: LayerBase): NativePaintTrack[][] | null {
+  if (layer.kind !== 'shape' && layer.kind !== 'path') return null;
+  const patterned = hasStrokePattern(states, layer.id);
   const usesAdvancedPaint = states.some(state => {
     const props = state.layers[layer.id];
-    return [props?.fillPaint, props?.strokePaint].some(p => p?.kind === 'none' || p?.kind === 'gradient' && p.definition);
+    return [props?.fillPaint, props?.strokePaint].some(p =>
+      p?.kind === 'gradient' && p.definition || layer.kind === 'path' && p?.kind === 'none');
   });
-  if (!usesAdvancedPaint) return null;
+  if (!usesAdvancedPaint && !patterned) return null;
   const layers = states.map((_, index) => resolveLayerProps(states, index, layer.id));
   const fills = layers.map(resolveLayerFillPaint);
   const strokes = layers.map(resolveLayerStrokePaint);
-  if (![fills, strokes].some(paints =>
+  if (!patterned && ![fills, strokes].some(paints =>
     paints.some(paint => paint.kind === 'gradient' && paint.definition) ||
     paints.some(paint => paint.kind === 'none') && paints.some(paint => paint.kind === 'solid'),
   )) {
@@ -58,9 +94,12 @@ export function nativePaintFrames(states: ComponentState[], layer: VectorPathLay
       const track: NativePaintTrack = { key, channel, opacity: normalized(paint.opacity, 1) };
       if (paint.kind === 'solid') track.color = paint.color;
       if (gradient && stops) {
-        const { width, height } = props.pathGeometry ?? layer.geometry;
-        const x = (value: number, fallback: number) => (normalized(value, fallback) - 0.5) * width;
-        const y = (value: number, fallback: number) => (normalized(value, fallback) - 0.5) * height;
+        const bounds = layer.kind === 'path' ? props.pathGeometry ?? layer.geometry : null;
+        const width = bounds?.width ?? Math.max(8, props.width);
+        const height = bounds?.height ?? Math.max(8, props.height);
+        const origin = bounds ? 0.5 : 0;
+        const x = (value: number, fallback: number) => (normalized(value, fallback) - origin) * width;
+        const y = (value: number, fallback: number) => (normalized(value, fallback) - origin) * height;
         track.gradient = {
           kind, stops,
           coords: kind === 'linear'

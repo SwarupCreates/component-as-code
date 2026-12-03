@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ElementType } from 'react';
+import { useLayoutEffect, useRef, type ElementType, type ReactNode } from 'react';
 import type { NativePaintTrack } from './nativePaint';
 
 // This renderer is also embedded by codegen so preview and starter projects share the same SVG.
@@ -13,6 +13,43 @@ type NativePaintLayerProps = {
   motionTiming?: unknown;
   tween?: (node: SVGGradientElement, coords: Record<string, number>) => { pause(): void };
 };
+
+// BEGIN STROKE DECORATION
+type StrokeDecorationProps = {
+  id: string;
+  index: number;
+  d?: string;
+  width: number;
+  height: number;
+  strokeWidth: number;
+  strokeLinejoin: 'miter' | 'round' | 'bevel';
+  pattern: { strokeDasharray: string; strokeDashoffset: number; strokeLinecap: 'butt' | 'round' | 'square' };
+  timing?: string;
+  motionPath?: ElementType;
+  motionTiming?: unknown;
+  children: ReactNode;
+};
+
+function StrokeDecoration({ id, index, d, width, height, strokeWidth, strokeLinejoin, pattern, timing, motionPath, motionTiming, children }/*ts*/: StrokeDecorationProps/*end*/) {
+  const stroke = id + '-stroke-' + index;
+  const mask = stroke + '-reveal';
+  const outset = Math.max(strokeWidth * 3, 4);
+  const properties = motionPath ? ['stroke-dasharray', 'stroke-dashoffset'] : ['stroke-width', 'stroke-dasharray', 'stroke-dashoffset'];
+  const Path/*ts*/: ElementType/*end*/ = motionPath ?? 'path';
+  return <>
+    <mask id={mask} maskUnits="userSpaceOnUse" x={-width / 2 - outset} y={-height / 2 - outset}
+      width={width + 2 * outset} height={height + 2 * outset} style={{ maskType: 'alpha' }}>
+      {children}
+    </mask>
+    <Path id={stroke + '-ink'} className="shape-decorative-stroke" data-contour-index={index}
+      {...(motionPath ? { initial: false, animate: { d, strokeWidth }, transition: motionTiming } : { d, strokeWidth })}
+      fill="none" mask={'url(#' + mask + ')'} strokeLinejoin={strokeLinejoin}
+      style={{ ...pattern, transition: timing
+        ? properties.map(property => property + ' ' + timing).join(', ')
+        : undefined }} />
+  </>;
+}
+// END STROKE DECORATION
 
 function NativeGradientTrack({ id, gradient, timing, motion, motionTiming, tween }/*ts*/: Pick<NativePaintLayerProps, 'id' | 'timing' | 'motion' | 'motionTiming' | 'tween'> & { gradient: NonNullable<NativePaintTrack['gradient']> }/*end*/) {
   const node = useRef/*ts*/<SVGGradientElement | null>/*end*/(null);
@@ -71,4 +108,4 @@ function NativePaintTrackLayer({ id, track, fill, strokes, timing, motion, motio
 }
 // END EXPORT
 
-export { NativePaintLayers };
+export { NativePaintLayers, StrokeDecoration };

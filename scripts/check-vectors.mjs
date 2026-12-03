@@ -575,8 +575,12 @@ try {
       ...state,
       layers: {
         ...state.layers,
+        outer: { ...state.layers.outer, flipY: i === 1 },
         [inkId]: {
           ...state.layers[inkId],
+          flipX: i === 0,
+          strokePattern: i ? 'dotted' : 'dashed',
+          strokeGapLength: 7,
           fillPaint: { kind: 'gradient', gradientId: 'fill', opacity: 0.7,
             definition: { ...defaultGradient(i ? 'radial' : 'linear', '#a53372'), cx: 0.3 } },
           strokePaint: { kind: 'gradient', gradientId: 'stroke', opacity: 0.6,
@@ -626,6 +630,9 @@ try {
       assert.match(html, /<linearGradient/);
       assert.match(html, /<radialGradient/);
       assert.match(html, /gradientUnits="userSpaceOnUse"/);
+      assert.match(html, /data-artwork-reflection="true"/);
+      assert.match(html, /<mask [^>]*-reveal"/);
+      assert.match(html, /stroke-dasharray:0px 7px/);
       const archive = Buffer.from(createStarterZip(output, format));
       assert.ok(archive.includes(Buffer.from(output.code)));
       await buildStarter(archive, engine, format);

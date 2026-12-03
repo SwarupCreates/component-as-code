@@ -99,6 +99,13 @@ async function checkWorkspace(page, origin) {
   const path = page.locator(panel + '[data-layer-kind="path"]');
   await path.waitFor();
   assert.equal(await page.locator('[data-vector-overlay="draft"]').count(), 0);
+  await page.keyboard.press('p');
+  await page.mouse.click(box.x + box.width / 2 - 80, box.y + box.height / 2 - 55);
+  await myFiles.click();
+  await button('Open Workspace B latest').click();
+  await myFiles.click();
+  await button('Open Workspace A').click();
+  assert.equal(await path.count(), 1);
   await path.locator('.layer-row').click();
   await button('Add state').click();
   await page.getByLabel('Path geometry scope').selectOption('state');
@@ -174,12 +181,27 @@ async function checkWorkspace(page, origin) {
   assert.ok(scroll.scrollTop > 0);
   assert.equal(scroll.overflow, 0);
   await myFiles.click();
-  await page.locator('.my-files-body').evaluate(el => {
-    assertZero(el);
-    function assertZero(node) {
-      if (node.getBoundingClientRect().height !== 0) throw Error('Reduced motion did not collapse immediately');
+  assert.equal(await page.locator('.my-files-body').evaluate(el => el.getBoundingClientRect().height), 0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.reload();
+  await myFiles.waitFor();
+  const heights = await myFiles.evaluate(async el => {
+    const body = document.getElementById(el.getAttribute('aria-controls'));
+    const start = performance.now();
+    const frames = [body.getBoundingClientRect().height];
+    el.click();
+    while (performance.now() - start < 560) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      frames.push(body.getBoundingClientRect().height);
     }
+    return frames;
   });
+  assert.ok(heights.at(-1) > 100 && heights.some(value => value > 1 && value < heights.at(-1) - 1),
+    `expected intermediate My Files spring heights, measured ${JSON.stringify(heights)}`);
+  const mobilePrototype = page.locator('.inspector').getByRole('tab', { name: 'Prototype' });
+  await mobilePrototype.click();
+  assert.equal(await myFiles.getAttribute('aria-expanded'), 'false');
+  assert.equal(await mobilePrototype.getAttribute('aria-selected'), 'true');
 }
 
 async function checkStacking(page, origin, resolveLayerTimings) {
@@ -189,6 +211,11 @@ async function checkStacking(page, origin, resolveLayerTimings) {
   const artwork = id => page.locator(`.artboard [data-layer-id="${id}"]`);
   const panelRow = id => page.locator(`${panel}[data-layer-id="${id}"]`);
   const names = () => page.locator(panel + ' .layer-name').allTextContents();
+  async function clearCanvasSelection() {
+    // WebKit automation can omit the first pointerdown after native HTML drag-and-drop.
+    // Click empty canvas before sending the selection clicks.
+    await page.locator('.artboard').click({ position: { x: 26, y: 42 } });
+  }
   async function move(source, target, placement) {
     const rect = await target.boundingBox();
     const y = placement === 'above' ? 4 : placement === 'below' ? rect.height - 4 : rect.height / 2;
@@ -210,7 +237,14 @@ async function checkStacking(page, origin, resolveLayerTimings) {
   await move(row('Back'), row('Front'), 'above');
   assert.deepEqual(await names(), ['Back', 'Front', 'Middle']);
   const top = await artwork(back).boundingBox();
-  await page.mouse.click(top.x + top.width / 2, top.y + top.height / 2);
+  const x = top.x + top.width / 2;
+  const y = top.y + top.height / 2;
+  assert.deepEqual(await page.evaluate(({ x, y }) => {
+    const hit = document.elementFromPoint(x, y)?.closest('.canvas-layer');
+    return [hit?.dataset.layerId, getComputedStyle(hit.querySelector('.shape-surface')).backgroundColor];
+  }, { x, y }), [back, 'rgb(198, 40, 40)']);
+  await clearCanvasSelection();
+  await artwork(back).click();
   assert.equal(await panelRow(back).locator('.layer-row').getAttribute('aria-pressed'), 'true');
   await move(row('Back'), row('Middle'), 'below');
   assert.deepEqual(await names(), ['Front', 'Middle', 'Back']);
@@ -220,6 +254,7 @@ async function checkStacking(page, origin, resolveLayerTimings) {
   assert.deepEqual(await names(), ['Front', 'Middle', 'Back']);
   await waitSaved(page);
   await page.reload();
+  await panelRow(front).waitFor();
   assert.deepEqual(await names(), ['Front', 'Middle', 'Back']);
 
   await row('Back').locator('.layer-row').click();
@@ -248,6 +283,7 @@ async function checkStacking(page, origin, resolveLayerTimings) {
   const delay = (id, direction) => resolveLayerTimings(nested.layers, config, direction).get(id)?.motion.delayMs ?? 0;
   assert.deepEqual([middle, front, back].map(id => delay(id, 1)), [0, 81, 140]);
   assert.deepEqual([middle, front, back].map(id => delay(id, -1)), [140, 81, 0]);
+  await clearCanvasSelection();
   const target = await artwork(back).boundingBox();
   const clickAtFront = () => page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
   await clickAtFront();
@@ -270,7 +306,10 @@ async function checkStacking(page, origin, resolveLayerTimings) {
 
 const modules = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom' });
 const { resolveLayerTimings } = await modules.ssrLoadModule('/src/playground/layerTiming.ts');
-const site = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const site = await preview({
+  build: { outDir: process.env.CAC_WORKSPACE_DIST ?? 'dist' },
+  preview: { host: '127.0.0.1', port: 0 },
+});
 try {
   const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
   for (const engine of [chromium, webkit]) {

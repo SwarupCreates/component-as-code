@@ -1,15 +1,17 @@
+import { reflectArtwork } from './reflectArtwork';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { shapeEnterSpring, useLayoutMotion } from '../motion';
 import type { EditorToolId } from './commands';
-import { componentTransitions, computeStageBounds, transformStyle } from './composition';
+import { componentTransitions, computeStageBounds, transformStyle, hasArtworkReflection } from './composition';
 import { Icon } from '../components/Icon';
 import { usePenDraft, type PenContinuation, type PenDraftActions } from './usePenDraft';
 import { useVectorPointEditor, type PointEditSelection } from './useVectorPointEditor';
 import { VectorOverlay } from './VectorOverlay';
-import { hasStrokeTrim } from './strokeTrim';
+import { GradientOverlay } from './GradientOverlay';
+import { hasStrokePattern, hasStrokeTrim, resolveStrokePattern } from './strokeTrim';
 import { NativePaintLayers } from './NativePaintLayers';
-import { nativePaintFrames, nativePaintId, nativeStrokeIds } from './nativePaint';
+import { nativePaintFrames, nativePaintId, nativeStrokeIds, type PaintChannel } from './nativePaint';
 import { compileStrokeContours } from './strokeTrim';
 import { TrimmedVectorStroke } from './TrimmedVectorStroke';
 import { getGroupChildren, getLayerMap, getRootLayers, getTopmostSelectedIds } from './hierarchy';
@@ -34,6 +36,7 @@ import {
   relativeSrt,
   screenDeltaToLocalDelta,
   type BoundingBox2D,
+  type Srt2D,
 } from './transforms';
 import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
 import { clientToCanvasCartesian, INITIAL_VIEWPORT, zoomViewportAtCenter, zoomViewportAtClientPoint, type ViewportState } from './viewport';
@@ -51,6 +54,7 @@ import {
   type LayerBase,
   type LayerProps,
   type MotionEngine,
+  type NativeGradient,
   type RootProps,
   type Selection,
   type ShapeType,
@@ -64,8 +68,7 @@ type MoveLayerSnapshot = {
   id: string;
   startX: number;
   startY: number;
-  parentRotation: number;
-  parentScale: number;
+  parent: Srt2D;
   lastDx?: number;
   lastDy?: number;
 };
@@ -109,9 +112,8 @@ type DragSession =
       startScale: number;
       startX: number;
       startY: number;
-      parentRotation: number;
-      totalRotation: number;
-      totalScale: number;
+      world: Srt2D;
+      local: Srt2D;
       zoom: number;
     }
   | {
@@ -132,6 +134,8 @@ type DragSession =
     };
 
 type CanvasStageProps = {
+  gradientChannel: PaintChannel | null;
+  onCommitGradient: (id: string, patch: Partial<LayerProps>) => void;
   layers: LayerBase[];
   states: ComponentState[];
   stateIndex: number;
@@ -273,6 +277,7 @@ export function ComponentComposition({
           }
           onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
         >
+          {reflectArtwork(states, layer.id, props, <>
           {children.map(renderNode)}
 
           {showHandles && (
@@ -290,6 +295,7 @@ export function ComponentComposition({
               ))}
             </span>
           )}
+          </>)}
         </div>
       );
     }
@@ -326,8 +332,11 @@ export function ComponentComposition({
         }
         onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
       >
+        {reflectArtwork(states, layer.id, props, <>
         {(layer.kind === 'shape' || layer.kind === 'path') ? (() => {
-          const shapeSurface = (layer.kind === 'shape' && isBoxShape(shapeType)) ? (
+          const frames = nativePaintFrames(states, layer);
+          const patterned = hasStrokePattern(states, layer.id);
+          const shapeSurface = (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
             <div
               className="shape-surface"
               style={{
@@ -343,7 +352,6 @@ export function ComponentComposition({
             const geom = buildLayerVectorGeometry(layer, props);
             const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
             const geometry = layer.kind === 'path' ? props.pathGeometry ?? layer.geometry : null;
-            const frames = layer.kind === 'path' ? nativePaintFrames(states, layer) : null;
             const tracks = frames?.[stateIndex] ?? frames?.[0];
             const id = tracks ? nativePaintId(instance, layer.id) : undefined;
             const paths = <>
@@ -359,22 +367,24 @@ export function ComponentComposition({
                   strokeWidth={
                     strokePaint.kind === 'none' ? 0 : Math.max(geom.minimumStroke, props.strokeWidth)
                   }
+                  style={patterned && !trimmed ? resolveStrokePattern(props) : undefined}
                   fillRule={geom.fillRule}
                   strokeLinecap={props.strokeLinecap ?? 'round'}
                   strokeLinejoin={props.strokeLinejoin ?? 'round'}
                 />
                 {!trimmed && geom.openD && <path id={id ? id + '-open' : undefined} d={geom.openD} fill="none" stroke={id ? undefined : strokePaint.kind === 'none' ? 'none' : strokeCss}
+                  style={patterned ? resolveStrokePattern(props) : undefined}
                   strokeWidth={props.strokeWidth} strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'} />}
-                {trimmed && <TrimmedVectorStroke geometry={geometry!} props={props} paintId={id} />}
+                {trimmed && <TrimmedVectorStroke geometry={geometry!} props={props} paintId={id} patterned={patterned} />}
               </>;
             return (
               <svg className={'shape-surface shape-vector-surface' + (geom.isOpen || layer.kind === 'path' ? ' is-open-path' : '')}
                 viewBox={geom.viewBox} preserveAspectRatio={geom.preserveAspectRatio}
                 style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }} aria-hidden="true">
-                {id && tracks && geometry ? <>
+                {id && tracks ? <>
                   <defs>{paths}</defs>
                   <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
-                    strokes={nativeStrokeIds(id, trimmed ? compileStrokeContours(geometry).length : null, geom.openD)} />
+                    strokes={nativeStrokeIds(id, trimmed && geometry ? compileStrokeContours(geometry).length : null, geom.openD, patterned)} />
                 </> : paths}
               </svg>
             );
@@ -440,6 +450,7 @@ export function ComponentComposition({
             ))}
           </span>
         )}
+        </>)}
       </div>
     );
   };
@@ -529,6 +540,8 @@ function snapCoordinate(
 }
 
 export function CanvasStage({
+  gradientChannel,
+  onCommitGradient,
   layers,
   states,
   stateIndex,
@@ -679,7 +692,7 @@ export function CanvasStage({
     anchorIds: pointEdit?.anchorIds ?? [],
     project: p => applySrtToPoint(pathWorld, { x: p.x * fitX, y: p.y * fitY }),
     local: p => {
-      const local = screenDeltaToLocalDelta(p.x - pathWorld.x, -(p.y - pathWorld.y), pathWorld.rotation, pathWorld.scale);
+      const local = screenDeltaToLocalDelta(p.x - pathWorld.x, -(p.y - pathWorld.y), pathWorld.rotation, pathWorld.scale, 1, pathWorld);
       return { x: local.dx / fitX, y: local.dy / fitY };
     },
     zoom: viewport.zoom,
@@ -693,7 +706,7 @@ export function CanvasStage({
     ? layers.map(layer => layer.id === pathLayer?.id && layer.kind === 'path' && pointEditor.geometry
       ? { ...layer, geometry: pointEditor.geometry } : layer)
     : layers;
-  const displayStates = editingPoints && statePath && pathLayer && pointEditor.geometry && pointEditor.geometry !== statePath
+  const pointDisplayStates = editingPoints && statePath && pathLayer && pointEditor.geometry && pointEditor.geometry !== statePath
     ? states.map(state => state.id === activeState.id
       ? { ...state, layers: { ...state.layers, [pathLayer.id]: { ...state.layers[pathLayer.id], pathGeometry: pointEditor.geometry } } }
       : state)
@@ -703,6 +716,30 @@ export function CanvasStage({
   const selectedLayerProps = primarySelectedId
     ? resolveLayerProps(states, stateIndex, primarySelectedId)
     : null;
+
+  const [gradientDraft, setGradientDraft] = useState<{ key: string; definition: NativeGradient } | null>(null);
+  const gradientLayer = gradientChannel && !preview && !editingPoints && !spacePanning && activeTool === 'select' && primarySelectedId
+    ? layerMap.get(primarySelectedId) : undefined;
+  const gradientProps = gradientLayer && (gradientLayer.kind === 'shape' || gradientLayer.kind === 'path')
+    ? resolveShapeLayerProps(states, stateIndex, gradientLayer) : undefined;
+  const gradientPaint = gradientProps && (gradientChannel === 'fill' ? resolveLayerFillPaint(gradientProps) : resolveLayerStrokePaint(gradientProps));
+  const gradientWorld = gradientLayer && getLayerWorldSrt(layers, states, stateIndex, gradientLayer.id);
+  const gradientDefinition = gradientPaint?.kind === 'gradient' ? gradientPaint.definition : undefined;
+  const gradientBounds = gradientLayer?.kind === 'path' ? gradientProps?.pathGeometry ?? gradientLayer.geometry : undefined;
+  const gradientKey = gradientDefinition && gradientLayer ? JSON.stringify([activeState.id, gradientLayer.id, gradientChannel, gradientDefinition]) : null;
+  useEffect(() => {
+    setGradientDraft(null);
+  }, [gradientKey]);
+  const gradientDraftValue = gradientKey && gradientDraft?.key === gradientKey ? gradientDraft.definition : undefined;
+  const paintProp = gradientChannel === 'fill' ? 'fillPaint' : 'strokePaint';
+  const displayStates = gradientDraftValue && gradientPaint?.kind === 'gradient' && gradientLayer
+    ? pointDisplayStates.map(state => state.id === activeState.id ? {
+      ...state,
+      layers: { ...state.layers, [gradientLayer.id]: {
+        ...state.layers[gradientLayer.id], [paintProp]: { ...gradientPaint, definition: gradientDraftValue },
+      } },
+    } : state)
+    : pointDisplayStates;
 
   const activeCoords = selectedLayerProps
     ? { x: selectedLayerProps.x, y: selectedLayerProps.y }
@@ -725,8 +762,7 @@ export function CanvasStage({
         id,
         startX: lp.x,
         startY: lp.y,
-        parentRotation: parentWorld.rotation,
-        parentScale: parentWorld.scale || 1,
+        parent: parentWorld,
       };
     });
   }
@@ -875,16 +911,6 @@ export function CanvasStage({
     onSelect(singleLayerSelection(layerId));
     const layerProps = resolveLayerProps(states, stateIndex, layerId);
     const worldSrt = getLayerWorldSrt(layers, states, stateIndex, layerId);
-    const rootSrt = {
-      x: rootProps.x,
-      y: rootProps.y,
-      rotation: rootProps.rotation,
-      scale: rootProps.scale || 1,
-    };
-    const parentWorld = composeSrt(
-      rootSrt,
-      getParentRootRelativeSrt(layers, states, stateIndex, layer?.parentId),
-    );
     gestureDidMutateRef.current = false;
     onBeginGesture('Resize layer');
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -900,9 +926,8 @@ export function CanvasStage({
       startScale: layerProps.scale || 1,
       startX: layerProps.x,
       startY: layerProps.y,
-      parentRotation: parentWorld.rotation,
-      totalRotation: worldSrt.rotation,
-      totalScale: worldSrt.scale || 1,
+      world: worldSrt,
+      local: { ...layerProps, x: 0, y: 0 },
       zoom: viewport.zoom,
     };
     beginDragSession();
@@ -1053,9 +1078,10 @@ export function CanvasStage({
         const { dx: localDx, dy: localDy } = screenDeltaToLocalDelta(
           dxScreen,
           dyScreen,
-          snap.parentRotation,
-          snap.parentScale,
+          snap.parent.rotation,
+          snap.parent.scale,
           session.zoom,
+          snap.parent,
         );
         let rawX = snap.startX + localDx;
         let rawY = snap.startY + localDy;
@@ -1099,9 +1125,10 @@ export function CanvasStage({
         const { dx: localDx, dy: localDy } = screenDeltaToLocalDelta(
           dxScreen,
           dyScreen,
-          snap.parentRotation,
-          snap.parentScale,
+          snap.parent.rotation,
+          snap.parent.scale,
           session.zoom,
+          snap.parent,
         );
         let dX = localDx;
         let dY = localDy;
@@ -1123,13 +1150,9 @@ export function CanvasStage({
     }
 
     if (session.kind === 'resize-layer') {
-      const z = Math.max(0.1, session.zoom);
-      const rad = (session.totalRotation * Math.PI) / 180;
-      const cos = Math.cos(rad);
-      const sin = Math.sin(rad);
-      const effScale = (Math.abs(session.totalScale) < 1e-6 ? 1 : session.totalScale) * z;
-      const ldx = (dxScreen * cos + dyScreen * sin) / effScale;
-      const ldy = (-dxScreen * sin + dyScreen * cos) / effScale;
+      const { dx: ldx, dy } = screenDeltaToLocalDelta(dxScreen, dyScreen,
+        session.world.rotation, session.world.scale, session.zoom, session.world);
+      const ldy = -dy;
 
       const signX = session.corner === 'ne' || session.corner === 'se' ? 1 : -1;
       const signY = session.corner === 'sw' || session.corner === 'se' ? 1 : -1;
@@ -1149,13 +1172,11 @@ export function CanvasStage({
           const factorDelta = (nextScale - session.startScale) / Math.max(0.05, session.startScale);
           const localShiftX = (signX * session.startWidth * factorDelta * session.startScale) / 2;
           const localShiftY = (signY * session.startHeight * factorDelta * session.startScale) / 2;
-          const localRot = ((session.totalRotation - session.parentRotation) * Math.PI) / 180;
-          const pCssDx = localShiftX * Math.cos(localRot) - localShiftY * Math.sin(localRot);
-          const pCssDy = localShiftX * Math.sin(localRot) + localShiftY * Math.cos(localRot);
+          const shift = applySrtToPoint({ ...session.local, scale: 1 }, { x: localShiftX, y: -localShiftY });
           onTransformLayer(session.layerId, {
             scale: nextScale,
-            x: Math.round(session.startX + pCssDx),
-            y: Math.round(session.startY - pCssDy),
+            x: Math.round(session.startX + shift.x),
+            y: Math.round(session.startY + shift.y),
           });
         }
         return;
@@ -1181,15 +1202,12 @@ export function CanvasStage({
         const dh = nextH - session.startHeight;
         const localShiftX = (signX * dw) / 2;
         const localShiftY = (signY * dh) / 2;
-        const layerOnlyRot = session.totalRotation - session.parentRotation;
-        const lRad = (layerOnlyRot * Math.PI) / 180;
-        const pCssDx = localShiftX * Math.cos(lRad) - localShiftY * Math.sin(lRad);
-        const pCssDy = localShiftX * Math.sin(lRad) + localShiftY * Math.cos(lRad);
+        const shift = applySrtToPoint({ ...session.local, scale: 1 }, { x: localShiftX, y: -localShiftY });
         onTransformLayer(session.layerId, {
           width: nextW,
           height: nextH,
-          x: Math.round(session.startX + pCssDx),
-          y: Math.round(session.startY - pCssDy),
+          x: Math.round(session.startX + shift.x),
+          y: Math.round(session.startY + shift.y),
         });
       }
       return;
@@ -1554,6 +1572,14 @@ export function CanvasStage({
               onClickLayer={handleClickLayer}
               onPointerDownHandle={handlePointerDownHandle}
             />
+            {gradientKey && gradientDefinition && gradientProps && gradientWorld &&
+              Math.abs(gradientWorld.scale) > 1e-6 && gradientLayer && gradientPaint?.kind === 'gradient' &&
+              <GradientOverlay key={gradientKey} gradient={gradientDefinition} draft={gradientDraftValue}
+                world={gradientWorld} zoom={viewport.zoom} width={gradientProps.width} height={gradientProps.height}
+                unitsWidth={gradientBounds?.width ?? Math.max(8, gradientProps.width)}
+                unitsHeight={gradientBounds?.height ?? Math.max(8, gradientProps.height)}
+                onDraft={definition => setGradientDraft(definition ? { key: gradientKey, definition } : null)}
+                onCommit={definition => onCommitGradient(gradientLayer.id, { [paintProp]: { ...gradientPaint, definition } })} />}
             {pen.worldDraft && <VectorOverlay paths={[pen.worldDraft]} zoom={viewport.zoom} tail={pen.tail} closing={pen.closing} draft />}
             {editingPoints && <VectorOverlay paths={pointEditor.paths} zoom={viewport.zoom}
               selectedIds={pointEdit?.anchorIds} insertion={pointEditor.insertion} />}

@@ -10,7 +10,7 @@ import {
   interactionStates,
   transformStyle,
   viewBoxSize,
-} from './composition';
+  artworkReflection, hasArtworkReflection } from './composition';
 import { flattenVisibleInTreeOrder, getGroupChildren, getRootLayers } from './hierarchy';
 import {
   buildLayerVectorGeometry,
@@ -21,7 +21,7 @@ import {
   resolveShapeType,
 } from './shapes';
 import { compileVectorPath, hasStatePathGeometry, pathTopology } from './vectorPath';
-import { compileStrokeContours, hasStrokeTrim, resolveStrokeTrim, trimTransitionProperties } from './strokeTrim';
+import { compileStrokeContours, hasStrokePattern, hasStrokeTrim, resolveStrokePattern, resolveStrokeTrim, trimTransitionProperties } from './strokeTrim';
 import { nativePaintFrames } from './nativePaint';
 import nativePaintSource from './NativePaintLayers.tsx?raw';
 import {
@@ -49,13 +49,14 @@ function safeComment(text: string): string {
   return text.replace(/\*\//g, '* /');
 }
 
-function buildNativePaintRenderer(ts: boolean): string {
-  const source = nativePaintSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0];
+function buildNativePaintRenderer(ts: boolean, decorated: boolean): string {
+  const shared = nativePaintSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0];
+  const source = decorated ? shared : shared.replace(/\/\/ BEGIN STROKE DECORATION[\s\S]*?\/\/ END STROKE DECORATION/, '');
   if (ts) {
     const types = "type NativePaintTrack = { key: string; channel: 'fill' | 'stroke'; opacity: number; color?: string; gradient?: { kind: 'linear' | 'radial'; coords: Record<string, number>; stops: { offset: number; color: string; opacity: number }[] } };\n";
     return types + source.replace(/\/\*(?:ts|end)\*\//g, '') + '\n';
   }
-  return source.replace(/type NativePaintLayerProps = \{[\s\S]+?\n\};/, '')
+  return source.replace(/type (NativePaintLayerProps|StrokeDecorationProps) = \{[\s\S]+?\n\};/g, '')
     .replace(/\/\*ts\*\/[\s\S]*?\/\*end\*\//g, '') + '\n';
 }
 
@@ -86,6 +87,13 @@ function buildLayerCode(
   const layerKey = JSON.stringify(layer.id);
   const varName = `layer${idx + 1}States`;
   const activeVar = `${varName}Current`;
+  const reflected = hasArtworkReflection(project.states, layer.id);
+  const reflectionOpen = reflected
+    ? `          <div data-artwork-reflection style={{ position: 'absolute', inset: 0, transform: ${activeVar}.reflection, transition: 'none' }}>\n`
+    : '';
+  const reflectionClose = reflected ? '          </div>\n' : '';
+  const reflectionFrame = (props: Parameters<typeof artworkReflection>[0]) =>
+    reflected ? `      reflection: ${JSON.stringify(artworkReflection(props))},\n` : '';
   const defaultKey = JSON.stringify(project.states[interactionStates(project.states).base].id);
   const expr = `${varName}[${stateKeyExpr}] ?? ${varName}[${defaultKey}]`;
 
@@ -105,6 +113,7 @@ function buildLayerCode(
         `      marginLeft: ${-p.width / 2},\n` +
         `      marginTop: ${-p.height / 2},\n` +
         `      transform: ${JSON.stringify(transformStyle(p))},\n` +
+        reflectionFrame(p) +
         `    }`
       );
     });
@@ -113,7 +122,8 @@ function buildLayerCode(
       `${entries.join(',\n')}\n` +
       `  };\n` +
       `  const ${activeVar} = ${expr};`;
-    const indentedChildren = childrenJsx ? `\n${indentBlock(childrenJsx, 2)}\n` : '\n';
+    const indentedChildren = '\n' + reflectionOpen +
+      (childrenJsx ? indentBlock(childrenJsx, reflected ? 4 : 2) + '\n' : '') + reflectionClose;
 
     if (engine === 'framer-motion') {
       return {
@@ -187,7 +197,8 @@ function buildLayerCode(
     const shapeType = resolveShapeType(layer);
     const shapeDef = getShapeDefinition(shapeType);
 
-    if (layer.kind === 'shape' && isBoxShape(shapeType)) {
+    const nativePaint = nativePaintFrames(project.states, layer);
+    if (layer.kind === 'shape' && isBoxShape(shapeType) && !nativePaint && !reflected) {
       const entries = project.states.map((st, sIdx) => {
         const p = resolveShapeLayerProps(project.states, sIdx, layer);
         const fillPaint = resolveLayerFillPaint(p);
@@ -209,9 +220,11 @@ function buildLayerCode(
           `      marginLeft: ${-p.width / 2},\n` +
           `      marginTop: ${-p.height / 2},\n` +
           `      transform: ${JSON.stringify(transformStyle(p))},\n` +
+        reflectionFrame(p) +
           `      fill: ${JSON.stringify(fillRgba)},\n` +
           `      stroke: ${JSON.stringify(strokeRgba)},\n` +
           `      strokeWidth: ${strokeW},\n` +
+
           `      cornerRadius: ${radius},\n` +
           `      border: ${JSON.stringify(strokeW > 0 ? `${strokeW}px solid ${strokeRgba}` : 'none')},\n` +
           `    }`
@@ -317,7 +330,9 @@ function buildLayerCode(
     const isOpen = Boolean(shapeDef.isOpenPath);
     const aspect = layer.kind === 'path' ? ' preserveAspectRatio="none"' : '';
     const trimmed = layer.kind === 'path' && hasStrokeTrim(project.states, layer.id);
-    const nativePaint = layer.kind === 'path' ? nativePaintFrames(project.states, layer) : null;
+    const patterned = hasStrokePattern(project.states, layer.id);
+    const patternStyle = patterned && !trimmed ? ` ...${activeVar}.pattern,` : '';
+    const patternTransition = `transition: trimCssTransition(${layerKey})`;
     const paintId = `layer${idx + 1}PaintId`;
     const geometryId = (name: string) => nativePaint ? ` id={${paintId} + '-${name}'}` : '';
     const paintValue = (value: string) => nativePaint ? 'undefined' : value;
@@ -332,23 +347,31 @@ function buildLayerCode(
     const openPath = (tag: 'path' | 'motion.path', frame: string, animation = '') => {
       if (trimmed || (!openD && !opensChange)) return '';
       const path = `<${tag}${geometryId('open')} d={${morphable ? frame + '.openD' : JSON.stringify(openD)}} fill="none" ` +
-        `stroke={${paintValue(frame + '.stroke')}} strokeWidth={${frame}.strokeWidth} strokeLinecap={${frame}.strokeLinecap} strokeLinejoin={${frame}.strokeLinejoin}${animation} />`;
+        `stroke={${paintValue(frame + '.stroke')}} strokeWidth={${frame}.strokeWidth} strokeLinecap={${frame}.strokeLinecap} strokeLinejoin={${frame}.strokeLinejoin}${patternStyle && engine !== 'css' ? ` style={{${patternStyle} ${patternTransition} }}` : ''}${animation} />`;
       return morphable ? `            {${activeVar}.openD && ${path}}\n` : `            ${path}\n`;
     };
     const trimPaths = (frame: string, initialFrame = frame) => {
       if (!trimmed || (!morphable && !contours.length)) return '';
-      const attributes = `className="shape-trim-stroke" pathLength={1} fill="none" strokeLinecap={${frame}.strokeLinecap} strokeLinejoin={${frame}.strokeLinejoin}`;
-      const properties = `stroke: ${paintValue(frame + '.trim?.stroke')}, strokeWidth: ${frame}.strokeWidth, ` +
+      const attributes = `className="shape-trim-stroke" pathLength={1} fill="none" strokeLinecap={${patterned ? frame + '.pattern?.strokeLinecap' : frame + '.strokeLinecap'}} strokeLinejoin={${frame}.strokeLinejoin}`;
+      const properties = `stroke: ${patterned ? `'#fff'` : paintValue(frame + '.trim?.stroke')}, strokeWidth: ${frame}.strokeWidth${patterned ? ' + 1' : ''}, ` +
         `strokeDasharray: ${frame}.trim?.dasharray, strokeDashoffset: ${frame}.trim?.dashoffset, visibility: ${frame}.trim?.visibility`;
       const path = attributes + ` style={{ ${properties}, transition: trimCssTransition(${layerKey}) }}`;
+      const decoration = (index: number | string, d: string, contour: string, motion = false) => patterned
+        ? `<StrokeDecoration id={${paintId}} index={${index}} d={${d}} width={${frame}.maskWidth ?? 1} height={${frame}.maskHeight ?? 1} strokeWidth={${frame}.strokeWidth} strokeLinejoin={${frame}.strokeLinejoin} pattern={${frame}.pattern${ts ? '!' : ''}} timing={layerCssTiming(${layerKey})}${motion ? ` motionPath={motion.path} motionTiming={layerMotion(${layerKey})}` : ''}>${contour}</StrokeDecoration>`
+        : contour;
       if (morphable) {
         const driven = engine === 'framer-motion';
         const tag = driven ? 'motion.path' : 'path';
         const data = driven ? `initial={false} animate={{ d, ${properties} }} transition={layerMotion(${layerKey})}`
           : `d={${engine === 'animejs' ? `${initialFrame}.contours?.[index] ?? ` : ''}d}`;
-        return `            {${frame}.contours?.map((d, index) => <${tag} key={index}${nativePaint ? ` id={${paintId} + '-stroke-' + index}` : ''} ${data} ${driven ? attributes : path} />)}\n`;
+        const contour = `<${tag}${nativePaint ? ` id={${paintId} + '-stroke-' + index}` : ''} data-contour-index={index} ${data} ${driven ? attributes : path} />`;
+        return `            {${frame}.contours?.map((d, index) => <Fragment key={index}>${decoration('index', engine === 'animejs' ? 'undefined' : 'd', contour, driven)}</Fragment>)}\n`;
       }
-      return contours.map(({ d }, index) => `            <path${geometryId('stroke-' + index)} d={${JSON.stringify(d)}} ${path} />\n`).join('');
+      return contours.map(({ d }, index) => {
+        const serialized = JSON.stringify(d);
+        const contour = `<path${geometryId('stroke-' + index)} d={${serialized}} ${path} />`;
+        return `            ${decoration(index, serialized, contour)}\n`;
+      }).join('');
     };
     const paintUnder = () => nativePaint
       ? `            </defs>\n            <NativePaintLayers id={${paintId}} tracks={${activeVar}.paint ?? []} fill={${activeVar}.hasFill === true} strokes={${activeVar}.paintStrokes ?? []}\n` +
@@ -383,11 +406,12 @@ function buildLayerCode(
         `      marginLeft: ${-p.width / 2},\n` +
         `      marginTop: ${-p.height / 2},\n` +
         `      transform: ${JSON.stringify(transformStyle(p))},\n` +
+        reflectionFrame(p) +
         `      viewBox: ${JSON.stringify(geom.viewBox)},\n` +
         `      d: ${JSON.stringify(geom.d)},\n` +
         (nativePaint ? `      paint: ${JSON.stringify(nativePaint[sIdx])}, hasFill: ${!geom.isOpen},\n` +
           `      paintStrokes: [${(trimmed && geometry
-            ? compileStrokeContours(geometry).map((_, i) => 'stroke-' + i)
+            ? compileStrokeContours(geometry).map((_, i) => 'stroke-' + i + (patterned ? '-ink' : ''))
             : geom.openD ? ['path', 'open'] : ['path'])
             .map(suffix => paintId + ' + ' + JSON.stringify('-' + suffix)).join(', ')}],\n` : '') +
         (morphable ? `      openD: ${JSON.stringify(geom.openD)}, fillRule: ${JSON.stringify(geom.fillRule)}, topology: ${topologyKeys.get(signature!)},\n` : '') +
@@ -396,6 +420,8 @@ function buildLayerCode(
         `      stroke: ${JSON.stringify(trimmed ? 'none' : strokeRgba)},\n` +
         (trimmed && (contours.length || morphable) ? `      trim: ${JSON.stringify({ ...resolveStrokeTrim(p), stroke: strokeRgba })},\n` : '') +
         `      strokeWidth: ${strokeW},\n` +
+        (patterned ? `      pattern: ${JSON.stringify(resolveStrokePattern(p))},\n` : '') +
+        (patterned && trimmed && geometry ? `      maskWidth: ${geometry.width}, maskHeight: ${geometry.height},\n` : '') +
         `      strokeLinecap: ${JSON.stringify(p.strokeLinecap ?? 'round')},\n` +
         `      strokeLinejoin: ${JSON.stringify(p.strokeLinejoin ?? 'round')},\n` +
         `    }`
@@ -436,6 +462,7 @@ function buildLayerCode(
           `          transition={layerMotion(${layerKey}, true)}\n` +
           `          style={{ position: 'absolute', left: '50%', top: '50%' }}\n` +
           `        >\n` +
+          reflectionOpen +
           `          <svg${morphable && !nativePaint ? ` key={${activeVar}.topology}` : ''} viewBox={${activeVar}.viewBox}${aspect} aria-hidden="true" style={${svgStyleObj}}>\n` +
           (nativePaint ? `            <defs${morphable ? ` key={${activeVar}.topology}` : ''}>\n` : '') +
           `            <motion.path${geometryId('path')}\n` +
@@ -446,11 +473,12 @@ function buildLayerCode(
           `              fillRule={${fillRuleExpr}}\n` +
           `              strokeLinecap={${activeVar}.strokeLinecap}\n` +
           `              strokeLinejoin={${activeVar}.strokeLinejoin}\n` +
+          (patternStyle ? `              style={{${patternStyle} ${patternTransition} }}\n` : '') +
           `            />\n` +
           openPath('motion.path', activeVar, ` initial={false} animate={{ ${morphable ? `d: ${activeVar}.openD, ` : ''}${nativePaint ? '' : `stroke: ${activeVar}.stroke, `}strokeWidth: ${activeVar}.strokeWidth }} transition={layerMotion(${layerKey})}`) +
           trimPaths(activeVar) +
           paintUnder() +
-          `          </svg>\n` +
+          `          </svg>\n` + reflectionClose +
           `        </motion.div>`,
       };
     }
@@ -503,8 +531,8 @@ function buildLayerCode(
             `        anims.push(animate(open, { ${morphable ? `...(canMorph ? { d: ${activeVar}.openD } : {}), ` : ''}...(pAnim.stroke === undefined ? {} : { stroke: pAnim.stroke }), strokeWidth: ${activeVar}.strokeWidth, ...layerAnimeTiming(${layerKey}) }));\n` +
             `      }\n` : '') +
           (trimmed && morphable
-            ? `      ${svgRef}.current?.querySelectorAll('path[pathLength="1"]').forEach((element, index) => {\n` +
-              `        const d = ${activeVar}.contours?.[index];\n` +
+            ? `      ${svgRef}.current?.querySelectorAll('path[pathLength="1"], .shape-decorative-stroke').forEach((element, index) => {\n` +
+              `        const d = ${activeVar}.contours?.[Number(element.getAttribute('data-contour-index') ?? index)];\n` +
               `        if (!d) return;\n` +
               `        if (canMorph) anims.push(animate(element, { d, ...layerAnimeTiming(${layerKey}) })); else element.setAttribute('d', d);\n` +
               `      });\n`
@@ -513,13 +541,14 @@ function buildLayerCode(
         jsxBlock:
           `        {/* ${safeComment(layer.name)} */}\n` +
           `        <div ref={${layerRef}} style={${initStyle}}>\n` +
+          reflectionOpen +
           `          <svg ref={${svgRef}} viewBox={${initPathVars}.viewBox}${aspect} aria-hidden="true" style={${svgStyleObj}}>\n` +
           (nativePaint ? '            <defs>\n' : '') +
-          `            <path${geometryId('path')} ref={${pathRef}} d={${initPathVars}.d} fill={${paintValue(initPathVars + '.fill')}} stroke={${paintValue(initPathVars + '.stroke')}} strokeWidth={${initPathVars}.strokeWidth} fillRule={${fillRuleExpr}} strokeLinecap={${initPathVars}.strokeLinecap} strokeLinejoin={${initPathVars}.strokeLinejoin} />\n` +
+          `            <path${geometryId('path')} ref={${pathRef}} d={${initPathVars}.d} fill={${paintValue(initPathVars + '.fill')}} stroke={${paintValue(initPathVars + '.stroke')}} strokeWidth={${initPathVars}.strokeWidth} fillRule={${fillRuleExpr}} strokeLinecap={${initPathVars}.strokeLinecap} strokeLinejoin={${initPathVars}.strokeLinejoin}${patternStyle ? ` style={{${patternStyle} ${patternTransition} }}` : ''} />\n` +
           openPath('path', initPathVars) +
           trimPaths(activeVar, initPathVars) +
           paintUnder() +
-          `          </svg>\n` +
+          `          </svg>\n` + reflectionClose +
           `        </div>`,
       };
     }
@@ -542,6 +571,7 @@ function buildLayerCode(
         `            transition: cssLayerTransition(${layerKey}),\n` +
         `          }}\n` +
         `        >\n` +
+        reflectionOpen +
         `          <svg viewBox={${activeVar}.viewBox}${aspect} aria-hidden="true" style={${svgStyleObj}}>\n` +
         (nativePaint ? '            <defs>\n' : '') +
         `            <path${geometryId('path')}\n` +
@@ -552,12 +582,12 @@ function buildLayerCode(
         `              fillRule={${fillRuleExpr}}\n` +
         `              strokeLinecap={${activeVar}.strokeLinecap}\n` +
         `              strokeLinejoin={${activeVar}.strokeLinejoin}\n` +
-        `              style={{ transition: cssPathTransition(${layerKey}) }}\n` +
+        `              style={{${patternStyle} transition: ${patternStyle ? `trimCssTransition(${layerKey})` : `cssPathTransition(${layerKey})`} }}\n` +
         `            />\n` +
-        openPath('path', activeVar, ` style={{ transition: cssPathTransition(${layerKey}) }}`) +
+        openPath('path', activeVar, ` style={{${patternStyle} transition: ${patternStyle ? `trimCssTransition(${layerKey})` : `cssPathTransition(${layerKey})`} }}`) +
         trimPaths(activeVar) +
         paintUnder() +
-        `          </svg>\n` +
+        `          </svg>\n` + reflectionClose +
         `        </div>`,
     };
   }
@@ -586,6 +616,7 @@ function buildLayerCode(
       `      marginLeft: ${-p.width / 2},\n` +
       `      marginTop: ${-p.height / 2},\n` +
       `      transform: ${JSON.stringify(transformStyle(p))},\n` +
+        reflectionFrame(p) +
       `      fill: ${JSON.stringify(app.fillCss)},\n` +
       `      stroke: ${JSON.stringify(strokeVal)},\n` +
       `      strokeWidth: ${app.svgStrokeWidth},\n` +
@@ -809,7 +840,7 @@ function buildLayerCode(
         `          transition={layerMotion(${layerKey}, true)}\n` +
         `          style={{ position: 'absolute', left: '50%', top: '50%' }}\n` +
         `        >\n` +
-        `${svgTag}\n` +
+        reflectionOpen + `${svgTag}\n` + reflectionClose +
         `        </motion.div>`,
     };
   }
@@ -924,7 +955,7 @@ function buildLayerCode(
       jsxBlock:
         `        {/* ${safeComment(layer.name)} */}\n` +
         `        <div ref={${layerRef}} style={${initStyle}}>\n` +
-        `${svgTag}\n` +
+        reflectionOpen + `${svgTag}\n` + reflectionClose +
         `        </div>`,
     };
   }
@@ -947,7 +978,7 @@ function buildLayerCode(
       `            transition: cssLayerTransition(${layerKey}),\n` +
       `          }}\n` +
       `        >\n` +
-      `${svgTag}\n` +
+      reflectionOpen + `${svgTag}\n` + reflectionClose +
       `        </div>`,
   };
 }
@@ -989,10 +1020,10 @@ export function generateComponentCode(
   const indexById = new Map(visibleLayers.map((l, idx) => [l.id, idx]));
   const hasGroupLayer = visibleLayers.some(l => l.kind === 'group');
   const hasBoxShapeLayer = visibleLayers.some(
-    l => l.kind === 'shape' && isBoxShape(resolveShapeType(l)),
+    l => l.kind === 'shape' && isBoxShape(resolveShapeType(l)) && !nativePaintFrames(project.states, l) && !hasArtworkReflection(project.states, l.id),
   );
   const hasVectorShapeLayer = visibleLayers.some(
-    l => l.kind === 'path' || (l.kind === 'shape' && !isBoxShape(resolveShapeType(l))),
+    l => l.kind === 'path' || (l.kind === 'shape' && (!isBoxShape(resolveShapeType(l)) || nativePaintFrames(project.states, l) || hasArtworkReflection(project.states, l.id))),
   );
   const hasSvgLayer = visibleLayers.some(l => l.kind === 'icon');
   const partsById = new Map<string, LayerCodeParts>();
@@ -1012,6 +1043,7 @@ export function generateComponentCode(
   const rootJsxBlocks = rootLayers.map(root => buildRecursive(root).jsxBlock);
   const layerParts = visibleLayers.map(l => partsById.get(l.id)!);
   const hasNativePaint = rootJsxBlocks.some(block => block.includes('<NativePaintLayers '));
+  const decorated = rootJsxBlocks.some(block => block.includes('<StrokeDecoration '));
 
   const engineImport =
     engine === 'framer-motion'
@@ -1025,12 +1057,13 @@ export function generateComponentCode(
       ? 'useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore'
       : 'useEffect, useId, useRef, useState, useSyncExternalStore';
   const reactTypeImports = ts
-    ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent${hasNativePaint ? ', type ElementType' : ''}`
+    ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent${hasNativePaint ? ', type ElementType' : ''}${decorated ? ', type ReactNode' : ''}`
     : '';
-  const imports = `${engineImport}import { ${hooks}${reactTypeImports} } from 'react';\n\n`;
+  const fragmentImport = rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
+  const imports = `${engineImport}import { ${fragmentImport}${hooks}${reactTypeImports} } from 'react';\n\n`;
 
   const tsFrameTypes = ts
-    ? `type RootFrame = { x: number; y: number; rotate: number; scale: number; transform: string };\n` +
+    ? `type RootFrame = { x: number; y: number; rotate: number; scale: number; transform: string; reflection?: string };\n` +
       (hasGroupLayer
         ? `type GroupLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number };\n`
         : '') +
@@ -1038,7 +1071,7 @@ export function generateComponentCode(
         ? `type ShapeLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number; cornerRadius: number; border: string };\n`
         : '') +
       (hasVectorShapeLayer
-        ? `type VectorShapeLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; viewBox: string; d: string; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; openD?: string; fillRule?: 'nonzero' | 'evenodd'; topology?: number; contours?: string[];${hasNativePaint ? ' paint?: NativePaintTrack[]; hasFill?: boolean; paintStrokes?: string[];' : ''} trim?: { stroke: string; start: number; end: number; offset: number; direction: string; length: number; position: number; dasharray: string; dashoffset: number; visibility: 'hidden' | 'inherit' } };\n`
+        ? `type VectorShapeLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; viewBox: string; d: string; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; openD?: string; fillRule?: 'nonzero' | 'evenodd'; topology?: number; contours?: string[]; pattern?: { strokeDasharray: string; strokeDashoffset: number; strokeLinecap: 'butt' | 'round' | 'square' }; maskWidth?: number; maskHeight?: number;${hasNativePaint ? ' paint?: NativePaintTrack[]; hasFill?: boolean; paintStrokes?: string[];' : ''} trim?: { stroke: string; start: number; end: number; offset: number; direction: string; length: number; position: number; dasharray: string; dashoffset: number; visibility: 'hidden' | 'inherit' } };\n`
         : '') +
       (hasSvgLayer
         ? `type SvgLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; preserveOpacity: number; overrideOpacity: number };\n`
@@ -1291,7 +1324,7 @@ export function generateComponentCode(
     "  return () => media?.removeEventListener('change', notify);\n" +
     '}\n\n' +
     buildMotionHelpers(engine, ts, needsCssStrokeTrim || hasNativePaint) +
-    (hasNativePaint ? buildNativePaintRenderer(ts) : '') +
+    (hasNativePaint ? buildNativePaintRenderer(ts, decorated) : '') +
     '\n\n';
 
   return {
