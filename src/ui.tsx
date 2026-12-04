@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react';
 import { m } from 'motion/react';
 import { layoutSpring, useLayoutMotion } from './motion';
-import { ReactComponent as BrandLogo } from './reactComponents/brandLogo';
+import AnimatedCACLogo from './components/AnimatedCACLogo';
 import { Icon } from './components/Icon';
 import type { IconName } from './components/iconRegistry';
 
@@ -58,9 +58,7 @@ export function HamburgerIcon({ open }: { open: boolean }) {
 export function Brand() {
   return (
     <a className="brand" href="#library" aria-label="Component as Code home">
-      <span className="brand-mark">
-        <BrandLogo className="brand-logo-svg" aria-hidden="true" />
-      </span>
+      <AnimatedCACLogo className="brand-mark" />
       <span>Component as Code</span>
     </a>
   );

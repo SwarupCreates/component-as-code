@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 import type { ComponentProject, MotionEngine } from '../playground/types';
 
 export type LibraryOrigin = 'handcrafted' | 'playground';
-export type LibraryCategory = 'All components' | 'Cards' | 'Toggles' | 'Buttons' | 'Loaders' | 'Brand';
+export type LibraryCategory = 'All components' | 'Cards' | 'Toggles' | 'Buttons' | 'Loaders';
 export type LibraryEditabilityLevel = 'full' | 'partial';
 
 export type LibraryEditability = {

@@ -2,7 +2,6 @@ import { createTiltCardFixture } from '../playground/defaults';
 import { SUPPORTED_MOTION_ENGINES } from '../playground/engines';
 import type { ComponentProject, MotionEngine } from '../playground/types';
 import { CLOUD_STACK_LIMITATIONS, createCloudStackProject } from './templates/cloudStackTemplate';
-import { createExpressiveCacLogoProject } from './templates/expressiveCacLogo';
 import type {
   LibraryCategory,
   LibraryComponentEntry,
@@ -16,7 +15,6 @@ export const LIBRARY_CATEGORIES: readonly LibraryCategory[] = [
   'Toggles',
   'Buttons',
   'Loaders',
-  'Brand',
 ];
 
 export const ENGINE_LABELS: Record<MotionEngine, string> = Object.fromEntries(
@@ -94,34 +92,9 @@ const cloudStackEntry: LibraryComponentEntry = {
   },
 };
 
-const expressiveCacLogoEntry: LibraryComponentEntry = {
-  id: 'expressive-cac-logo',
-  name: 'Expressive CAC Logo',
-  description: 'The original CAC mark perks up on hover and squashes when pressed. Edit its five paths and their motion in Playground.',
-  category: 'Brand',
-  kind: 'Editable logo',
-  version: '1.0.0',
-  origin: 'playground',
-  framework: 'react',
-  defaultEngine: 'framer-motion',
-  supportedEngines: ['framer-motion', 'animejs', 'css'],
-  tags: ['cac', 'logo', 'character', 'hover', 'press', 'spring', 'morph'],
-  states: ['Default', 'Hover', 'Press'],
-  author: 'Component as Code',
-  license: 'MIT',
-  editability: {
-    level: 'full',
-    summary: 'Five native Bézier paths with editable poses, paint and layer timing.',
-    limitations: ['CSS switches the pose geometry discretely and still animates transforms and opacity.'],
-  },
-  preview: { interactiveHint: 'Hover or focus for curiosity. Press or tap for surprise.' },
-  createProject: createExpressiveCacLogoProject,
-};
-
 export const LOCAL_LIBRARY_COMPONENTS: readonly LibraryComponentEntry[] = [
   cloudStackEntry,
   tiltCardEntry,
-  expressiveCacLogoEntry,
 ];
 
 export function filterLibraryComponents(

@@ -1339,9 +1339,9 @@ try {
   libPage.on('pageerror', err => libErrors.push(err.message));
 
   await libPage.goto(origin + '/#library');
-  await libPage.locator('.lib-card').nth(2).waitFor();
+  await libPage.locator('.lib-card').nth(1).waitFor();
   assert.equal(await libPage.locator('.study-card').count(), 0);
-  assert.equal(await libPage.locator('.lib-card').count(), 3);
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
   assert.equal(await libPage.getByText('Daybreak switch').count(), 0);
   assert.equal(
     await libPage.locator('.lib-card button[aria-label*="Copy"], .lib-card button[aria-label*="Download"]').count(),
@@ -1373,14 +1373,14 @@ try {
   await originGroup.getByRole('button', { name: 'Handcrafted' }).click();
   assert.equal(await libPage.locator('.lib-card').count(), 1);
   await originGroup.getByRole('button', { name: 'Playground' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 2);
+  assert.equal(await libPage.locator('.lib-card').count(), 1);
   await originGroup.locator('button').first().click();
-  assert.equal(await libPage.locator('.lib-card').count(), 3);
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
 
   await libPage.getByRole('group', { name: 'Component category' }).getByRole('button', { name: 'Toggles' }).click();
   assert.equal(await libPage.locator('.lib-card').count(), 0);
   await libPage.getByRole('button', { name: 'Clear filters' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 3);
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
 
   await libPage.getByLabel('Search components').fill('gradients');
   assert.equal(await libPage.locator('.lib-card').count(), 1);
@@ -1389,7 +1389,7 @@ try {
   await libPage.getByLabel('Search components').fill('nonexistent-xyz');
   assert.equal(await libPage.locator('.lib-card').count(), 0);
   await libPage.getByRole('button', { name: 'Clear filters' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 3);
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
 
   // Verify CAC Personalize (all 6 built-in themes + Custom seed + Dark mode) keeps #131317 and #eeede7 stages isolated.
   await libButton('Personalize theme').click();
