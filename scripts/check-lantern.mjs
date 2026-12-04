@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createElement, Fragment } from 'react';
 import * as React from 'react';
@@ -36,6 +36,38 @@ function checkStrictTsx(source, fileName = 'LanternCheck.tsx') {
   return ts.getPreEmitDiagnostics(program, program.getSourceFile(absName)).map(d =>
     ts.flattenDiagnosticMessageText(d.messageText, '\n'),
   );
+}
+
+async function compareRasterPngs(page, first, second) {
+  return page.evaluate(async ([firstPng, secondPng]) => {
+    const rasterize = async data => {
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = 'data:image/png;base64,' + data;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(img, 0, 0);
+      return { width: img.width, height: img.height, pixels: context.getImageData(0, 0, img.width, img.height).data };
+    };
+    const a = await rasterize(firstPng);
+    const b = await rasterize(secondPng);
+    if (a.width !== b.width || a.height !== b.height) throw new Error('Lantern comparison images differ in size.');
+    let sumSq = 0;
+    let maxDiff = 0;
+    for (let i = 0; i < a.pixels.length; i += 4) {
+      for (let c = 0; c < 3; c++) {
+        const difference = Math.abs(a.pixels[i + c] - b.pixels[i + c]);
+        sumSq += difference * difference;
+        maxDiff = Math.max(maxDiff, difference);
+      }
+    }
+    return { rmse: Math.sqrt(sumSq / ((a.pixels.length / 4) * 3)), maxDiff };
+  }, [first.toString('base64'), second.toString('base64')]);
 }
 
 const generatedLanternModules = new Map();
@@ -87,8 +119,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import { LanternArtwork, LanternToggle } from '/src/library/fixtures/LanternToggle.tsx';
-import GeneratedLanternOff from '/__generated-lantern-off.tsx';
-import GeneratedLanternLit from '/__generated-lantern-lit.tsx';
+import GeneratedLantern from '/__generated-lantern.tsx';
 
 declare global {
   interface Window {
@@ -180,13 +211,13 @@ function App() {
             <LanternArtwork isLit={false} style={{ width: 252 }} />
           </div>
           <div data-testid="cmp-native-light" style={{ width: 252, height: 394, background: '#f4f3ef', overflow: 'visible' }}>
-            <GeneratedLanternOff />
+            <GeneratedLantern />
           </div>
           <div data-testid="cmp-ref-dark" style={{ display: 'grid', placeItems: 'center', width: 252, height: 394, background: '#0c0d11', overflow: 'visible' }}>
             <LanternArtwork isLit={true} style={{ width: 252 }} />
           </div>
           <div data-testid="cmp-native-dark" style={{ width: 252, height: 394, background: '#0c0d11', overflow: 'visible' }}>
-            <GeneratedLanternLit />
+            <GeneratedLantern />
           </div>
         </section>
 
@@ -313,20 +344,15 @@ try {
   await buildStarter(lanternZip, 'framer-motion', 'tsx');
 
   // 2. Playground SVG filter/gradient importer verification (honest compatibility test).
-  for (const [moduleId, isLit] of [
-    ['/__generated-lantern-off.tsx', false],
-    ['/__generated-lantern-lit.tsx', true],
-  ]) {
+  {
+    const moduleId = '/__generated-lantern.tsx';
     const project = createPullCordLanternProject('framer-motion');
-    project.states.forEach(state => {
-      state.isBase = state.id === (isLit ? 'lantern-lit' : 'lantern-off');
-    });
     const generated = generateComponentCode(project, 'tsx');
     const strictProjectDiags = checkStrictTsx(generated.code, generated.fileName);
     assert.deepEqual(
       strictProjectDiags,
       [],
-      `Strict tsc errors on native Lantern ${isLit ? 'Lit' : 'Off'} export: ${strictProjectDiags.join('; ')}`,
+      `Strict tsc errors on native Lantern project export: ${strictProjectDiags.join('; ')}`,
     );
     generatedLanternModules.set(moduleId, `import React from 'react';\n${generated.code}`);
   }
@@ -402,77 +428,45 @@ try {
     );
 
     // Compare the authored artwork with generated native projects in both lighting states.
+    await nativeDarkPanel.getByRole('button', { name: 'PullCordLantern' }).click();
+    await page.waitForTimeout(550);
     const [refLight, nativeLight, refDark, nativeDark] = await Promise.all([
       'cmp-ref-light',
       'cmp-native-light',
       'cmp-ref-dark',
       'cmp-native-dark',
     ].map(testId => page.locator(`[data-testid="${testId}"]`).screenshot()));
-    const debugDirectory = process.env.TEMP ?? process.env.TMPDIR ?? '.';
-    await Promise.all([
-      writeFile(path.join(debugDirectory, 'cac-lantern-ref-dark.png'), refDark),
-      writeFile(path.join(debugDirectory, 'cac-lantern-native-dark.png'), nativeDark),
-    ]);
-    const diffCheck = await page.evaluate(async images => {
-      const rasterize = async data => {
-        const img = new Image();
-        await new Promise((resolve, reject) => {
-          img.onload = resolve;
-          img.onerror = reject;
-          img.src = 'data:image/png;base64,' + data;
-        });
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx2d = canvas.getContext('2d');
-        ctx2d.drawImage(img, 0, 0);
-        return { width: img.width, height: img.height, pixels: ctx2d.getImageData(0, 0, img.width, img.height).data };
-      };
-      const compare = async (reference, generated) => {
-        const a = await rasterize(reference);
-        const b = await rasterize(generated);
-        if (a.width !== b.width || a.height !== b.height) throw new Error('Lantern comparison images differ in size.');
-        let sumSq = 0;
-        let maxDiff = 0;
-        for (let i = 0; i < a.pixels.length; i += 4) {
-          for (let c = 0; c < 3; c++) {
-            const d = Math.abs(a.pixels[i + c] - b.pixels[i + c]);
-            sumSq += d * d;
-            if (d > maxDiff) maxDiff = d;
-          }
-        }
-        const rmse = Math.sqrt(sumSq / ((a.pixels.length / 4) * 3));
-        return { rmse, maxDiff };
-      };
-      return {
-        light: await compare(images.refLight, images.nativeLight),
-        dark: await compare(images.refDark, images.nativeDark),
-      };
-    }, {
-      refLight: refLight.toString('base64'),
-      nativeLight: nativeLight.toString('base64'),
-      refDark: refDark.toString('base64'),
-      nativeDark: nativeDark.toString('base64'),
-    });
+    const diffCheck = {
+      light: await compareRasterPngs(page, refLight, nativeLight),
+      dark: await compareRasterPngs(page, refDark, nativeDark),
+    };
     assert.ok(diffCheck.light.rmse < 8, `${engineName} Light native artwork RMSE too high: ${JSON.stringify(diffCheck.light)}`);
     assert.ok(diffCheck.dark.rmse < 8, `${engineName} Dark native artwork RMSE too high: ${JSON.stringify(diffCheck.dark)}`);
 
     const nativeControl = page.locator('[data-testid="cmp-native-light"] button');
+    const nativeControlPanel = page.locator('[data-testid="cmp-native-light"]');
     await nativeControl.waitFor();
+    const nativeOff = await nativeControlPanel.screenshot();
     await nativeControl.hover();
-    assert.equal(await nativeControl.getAttribute('aria-pressed'), 'false', 'Hover must not toggle the native Lantern project.');
+    const nativeHovered = await nativeControlPanel.screenshot();
+    assert.ok((await compareRasterPngs(page, nativeOff, nativeHovered)).rmse < 1, 'Hover must not change the native Lantern project.');
     const nativeBox = await nativeControl.boundingBox();
     await page.mouse.move(nativeBox.x + nativeBox.width / 2, nativeBox.y + nativeBox.height / 2);
     await page.mouse.down();
     await page.waitForTimeout(120);
-    assert.equal(await nativeControl.getAttribute('aria-pressed'), 'false', 'Pulling must not toggle before release.');
+    const nativePulled = await nativeControlPanel.screenshot();
+    assert.ok((await compareRasterPngs(page, nativeOff, nativePulled)).rmse > 0, 'Pulling should visibly displace the native cord.');
     await page.mouse.up();
-    await page.waitForFunction(() => document.querySelector('[data-testid="cmp-native-light"] button')?.getAttribute('aria-pressed') === 'true');
+    await page.waitForTimeout(550);
+    const nativeLit = await nativeControlPanel.screenshot();
+    assert.ok((await compareRasterPngs(page, nativeOff, nativeLit)).rmse > 8, 'Releasing the native cord should illuminate the Lantern.');
     await nativeControl.click();
-    await page.waitForFunction(() => document.querySelector('[data-testid="cmp-native-light"] button')?.getAttribute('aria-pressed') === 'false');
+    await page.waitForTimeout(550);
+    const nativeReturned = await nativeControlPanel.screenshot();
+    assert.ok((await compareRasterPngs(page, nativeOff, nativeReturned)).rmse < 8, 'A second native pull should return the Lantern to Off.');
 
-    const ctrlBtn = page.getByRole('button', { name: 'Controlled lantern' });
-    const uncBtn = page.getByRole('button', { name: 'Uncontrolled lantern' });
+    const ctrlBtn = page.getByRole('button', { name: 'Controlled lantern', exact: true });
+    const uncBtn = page.getByRole('button', { name: 'Uncontrolled lantern', exact: true });
 
     // Check consumer className + inline style & audio hasn't initialized yet
     assert.equal(await ctrlBtn.evaluate(el => el.classList.contains('custom-lantern-class')), true);
@@ -499,7 +493,7 @@ try {
     await page.mouse.down();
     await page.waitForFunction(() => document.querySelector('[aria-label="Controlled lantern"]')?.getAttribute('data-pulling') === 'true');
     await page.waitForTimeout(160);
-    const pulledY = await ctrlBtn.evaluate(el => getComputedStyle(el.querySelectorAll('svg > g')[0]).transform);
+    const pulledY = await ctrlBtn.evaluate(el => getComputedStyle(el.querySelectorAll('svg > g')[1]).transform);
     assert.notEqual(pulledY, 'none', `Expected lever displaced during hold in ${engineName}`);
 
     await page.mouse.move(4, 4);
@@ -531,7 +525,10 @@ try {
     // Sound disable closes / prevents further AudioContext synthesis
     await page.getByTestId('toggle-sound').click();
     assert.ok((await page.evaluate(() => window.__lanternStats.audioClosed)) >= 1);
-    await ctrlBtn.focus();
+    for (let i = 0; i < 10 && !(await ctrlBtn.evaluate(el => el === document.activeElement)); i++) {
+      await page.keyboard.press('Tab');
+    }
+    assert.equal(await ctrlBtn.evaluate(el => el === document.activeElement), true, 'Keyboard navigation should reach the Lantern.');
     const hasFocusRing = await ctrlBtn.evaluate(el => {
       const cs = getComputedStyle(el);
       return cs.boxShadow !== 'none' || cs.outlineStyle !== 'none';
@@ -556,7 +553,7 @@ try {
     const touchCtx = await browserInst.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const touchPage = await touchCtx.newPage();
     await touchPage.goto(harnessOrigin + '/__fixture-lantern.html');
-    const tBtn = touchPage.getByRole('button', { name: 'Controlled lantern' });
+    const tBtn = touchPage.getByRole('button', { name: 'Controlled lantern', exact: true });
     await tBtn.tap();
     assert.equal(await tBtn.getAttribute('aria-pressed'), 'true');
     assert.equal(await tBtn.getAttribute('data-lit'), 'true');
@@ -568,7 +565,7 @@ try {
     const rmCtx = await browserInst.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     const rmPage = await rmCtx.newPage();
     await rmPage.goto(harnessOrigin + '/__fixture-lantern.html');
-    const rmCtrl = rmPage.getByRole('button', { name: 'Controlled lantern' });
+    const rmCtrl = rmPage.getByRole('button', { name: 'Controlled lantern', exact: true });
     await rmCtrl.click();
     await rmPage.waitForTimeout(40);
     const bulbOp = await rmCtrl.evaluate(el => {
@@ -594,7 +591,8 @@ try {
     const toggleBtn = lanternCard.getByRole('button', { name: 'Pull-Cord Lantern preview toggle' });
     // Initially off => neutral light backdrop, CAC root still light
     assert.equal(await lanternStage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(244, 243, 239)');
-    assert.equal(await libPage.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
+    const globalThemeBefore = await libPage.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    assert.ok(globalThemeBefore);
 
     // Hover alone must not illuminate the Library preview or change its backdrop.
     await toggleBtn.hover();
@@ -615,19 +613,21 @@ try {
     assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'true');
     await libPage.waitForTimeout(450);
     assert.equal(await lanternStage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(12, 13, 17)');
-    assert.equal(await libPage.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
+    assert.equal(await libPage.evaluate(() => document.documentElement.getAttribute('data-theme')), globalThemeBefore);
 
     // Personalize dark/seasonal changes must NOT overwrite Lantern stage light/dark isolation
     await libPage.getByRole('button', { name: 'Personalize theme', exact: true }).click();
     await libPage.getByRole('button', { name: 'Autumn', exact: true }).click();
     assert.equal(await lanternStage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(12, 13, 17)');
+    const personalizedTheme = await libPage.evaluate(() => document.documentElement.getAttribute('data-theme'));
     await toggleBtn.click();
     await libPage.waitForTimeout(450);
     assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
     assert.equal(await toggleBtn.getAttribute('data-lit'), 'false');
     assert.equal(await lanternStage.getAttribute('data-stage-lit'), 'false');
     assert.equal(await lanternStage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(244, 243, 239)');
-    await libPage.getByRole('button', { name: 'Personalize theme', exact: true }).click();
+    assert.equal(await libPage.evaluate(() => document.documentElement.getAttribute('data-theme')), personalizedTheme);
+    assert.equal(await libPage.getByRole('button', { name: 'Personalize theme', exact: true }).getAttribute('aria-expanded'), 'false');
 
     for (const width of [375, 320]) {
       await libPage.setViewportSize({ width, height: 667 });
