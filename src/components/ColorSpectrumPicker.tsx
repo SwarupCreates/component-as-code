@@ -9,6 +9,8 @@ export type ColorSpectrumPickerProps = {
   isAuto?: boolean;
   showHexInput?: boolean;
   showEyedropper?: boolean;
+  beforeSpectrum?: React.ReactNode;
+  afterHue?: React.ReactNode;
   onResetToAuto?: () => void;
   onChange: (nextHex: string, meta: { isDragging: boolean }) => void;
 };
@@ -19,6 +21,8 @@ export function ColorSpectrumPicker({
   isAuto = false,
   showHexInput = true,
   showEyedropper = true,
+  beforeSpectrum,
+  afterHue,
   onResetToAuto,
   onChange,
 }: ColorSpectrumPickerProps) {
@@ -186,6 +190,7 @@ export function ColorSpectrumPicker({
 
   return (
     <div className="spectrum-picker">
+      {beforeSpectrum}
       <div
         ref={svRef}
         className="spectrum-sv"
@@ -238,6 +243,7 @@ export function ColorSpectrumPicker({
         />
       </div>
 
+      {afterHue}
       {showHexInput && (
         <div className="spectrum-hex-row">
           <span

@@ -173,9 +173,8 @@ async function checkEditor(browser, origin) {
       await angle.press('Tab');
       const scale = page.getByLabel('Scale', { exact: true });
       await scale.fill(depth === 1 ? '1.05' : '0.9');
-      await scale.press('Tab');
+      await scale.blur();
     }
-    await page.getByLabel('Scale', { exact: true }).blur();
     const groups = await board.locator('[data-layer-kind="group"]').evaluateAll(groups => groups.map(group => group.dataset.layerId));
     assert.equal(groups.length, 3);
     await button('Zoom in').click();
@@ -223,8 +222,14 @@ async function checkEditor(browser, origin) {
     await button('Export code').click();
     await page.getByRole('button', { name: 'Preview in New Tab', exact: true }).waitFor();
     assert.equal(await layers.count(), 2);
-    await page.waitForTimeout(450);
+    await page.waitForFunction(() => {
+      const activeId = localStorage.getItem('cac.active-component-id.v1');
+      const items = JSON.parse(localStorage.getItem('cac.saved-components.v1') ?? '[]');
+      const saved = items.find(item => item.id === activeId);
+      return saved?.project.layers.filter(layer => layer.kind === 'path').length === 2;
+    });
     await page.reload();
+    await layers.nth(1).waitFor();
     assert.equal(await layers.count(), 2);
   } finally {
     await context.close();

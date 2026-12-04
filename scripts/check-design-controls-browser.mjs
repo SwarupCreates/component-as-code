@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { chromium, webkit } from 'playwright-core';
 import { preview } from 'vite';
 
@@ -17,6 +19,10 @@ async function checkGradients(context, origin) {
   const page = await context.newPage();
   const button = name => page.getByRole('button', { name, exact: true });
   const field = name => page.getByLabel(name, { exact: true });
+  const openPaint = async title => {
+    const swatch = button(title + ' color');
+    if (await swatch.getAttribute('aria-expanded') === 'false') await swatch.click();
+  };
   const board = page.locator('.artboard');
   const rectangle = page.locator('.layer-item[data-layer-kind="shape"] .layer-row');
   const fill = board.locator('linearGradient');
@@ -31,14 +37,16 @@ async function checkGradients(context, origin) {
   await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 50);
   await page.mouse.up();
   await rectangle.waitFor();
-  await field('Fill paint type').selectOption('linear');
-  await field('Fill stop 1 color').fill('#000000');
+  await openPaint('Fill');
+    await button('Fill linear gradient').click();
+  await field('Fill stop 1 hex value').fill('#000000');
   await field('Fill stop 1 opacity').fill('0');
-  const strip = page.getByRole('group', { name: 'Fill gradient stops' });
+  const strip = field('Fill stop track');
   const stripBox = await strip.boundingBox();
   await strip.click({ position: { x: stripBox.width / 2, y: stripBox.height / 2 } });
+  await page.getByText('Fill gradient settings', { exact: true }).click();
   await field('Fill stop 3 position').waitFor();
-  assert.equal(await field('Fill stop 3 color').inputValue(), '#ffffff');
+  assert.equal(await field('Fill stop 3 hex value').inputValue(), '#ffffff');
   assert.equal(Number(await field('Fill stop 3 opacity').inputValue()), 50);
   await drag(page, button('Fill stop 3'), 25, 0);
   assert.ok(Number(await field('Fill stop 3 position').inputValue()) > 55);
@@ -46,6 +54,30 @@ async function checkGradients(context, origin) {
   assert.equal(Number(await field('Fill stop 3 position').inputValue()), 50);
   await button('Redo (Ctrl+Shift+Z)').click();
   assert.ok(Number(await field('Fill stop 3 position').inputValue()) > 55);
+  const thirdPosition = await field('Fill stop 3 position').inputValue();
+  const third = button('Fill stop 3');
+  const stopBox = await third.boundingBox();
+  const cx = stopBox.x + stopBox.width / 2;
+  const cy = stopBox.y + stopBox.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 20, cy, { steps: 4 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await field('Fill stop 3 position').inputValue(), thirdPosition);
+  await button('Remove Fill stop 3').click();
+  assert.equal(await fill.locator('stop').count(), 2);
+  assert.ok(await button('Remove Fill stop 1').isDisabled());
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await fill.locator('stop').count(), 3);
+  await button('Fill stop 3').press('Delete');
+  assert.equal(await fill.locator('stop').count(), 2);
+  assert.equal(await rectangle.count(), 1);
+  await button('Fill stop 1').press('Delete');
+  assert.equal(await fill.locator('stop').count(), 2);
+  assert.equal(await rectangle.count(), 1);
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await fill.locator('stop').count(), 3);
 
   await rectangle.click();
   await page.keyboard.press('ControlOrMeta+g');
@@ -55,11 +87,16 @@ async function checkGradients(context, origin) {
   await group.click();
   await page.keyboard.press('ControlOrMeta+g');
   await rectangle.click();
-  await field('Stroke paint type').selectOption('radial');
+  await openPaint('Stroke');
+  assert.equal(await button('Fill color').getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('.unified-paint .spectrum-sv').count(), 1);
+  await button('Stroke radial gradient').click();
   await field('Stroke stop 1 opacity').fill('70');
   await button('Add state').click();
   await rectangle.click();
   await button('Zoom in').click();
+  await openPaint('Fill');
+  await page.getByText('Fill gradient settings', { exact: true }).click();
   const editFill = button('Edit fill gradient on canvas');
   if (await editFill.getAttribute('aria-pressed') !== 'true') await editFill.click();
   const xBefore = await fill.getAttribute('x2');
@@ -330,6 +367,7 @@ async function checkOrientation(context, origin) {
   await page.keyboard.press('ControlOrMeta+g');
   await page.keyboard.press('ControlOrMeta+g');
   await field('Rotation').fill('28');
+  await field('Rotation').press('Enter');
   const before = await readPoint(source);
   const pivot = await board.locator('.canvas-layer.is-group').first().boundingBox();
   assert.ok(pivot);
@@ -417,6 +455,303 @@ async function checkOrientation(context, origin) {
   }
 }
 
+async function checkPrecisionInspector(context, origin) {
+  const page = await context.newPage();
+  const button = name => page.getByRole('button', { name, exact: true });
+  const field = name => page.getByRole('spinbutton', { name, exact: true });
+  const read = async name => Number(await field(name).inputValue());
+  const enter = async (name, text) => {
+    await field(name).fill(text);
+    await field(name).press('Enter');
+  };
+  const row = kind => page.locator(`.layer-item[data-layer-kind="${kind}"] .layer-row`);
+  const inspector = page.locator('.inspector');
+  const board = page.locator('.artboard');
+  const screenshots = process.env.CAC_PRECISION_SCREENSHOTS;
+  const capture = async kind => {
+    if (!screenshots || context.browser().browserType().name() !== 'chromium') return;
+    await mkdir(screenshots, { recursive: true });
+    await inspector.locator('.inspector-body').evaluate(body => {
+      if (body.contains(document.activeElement)) document.activeElement.blur();
+      body.scrollTop = 0;
+    });
+    await inspector.screenshot({ path: join(screenshots, 'precision-' + kind + '.png'), animations: 'disabled' });
+  };
+  const checkWidths = async kind => {
+    for (const width of [240, 260, 280, 320, 375]) {
+      await inspector.evaluate((element, width) => { element.style.width = width + 'px'; }, width);
+      const layout = await inspector.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        const body = element.querySelector('.inspector-body');
+        const fields = [...element.querySelectorAll('.is-precision .prop-num-wrap')];
+        const measure = document.createElement('canvas').getContext('2d');
+        const samples = { X: '-99.99', Y: '-99.99', W: '639.99', H: '639.99', Rotation: '-179.99', Scale: '2.49', 'Layer opacity': '100' };
+        return {
+          width: box.width,
+          overflow: body.scrollWidth - body.clientWidth,
+          escaped: fields.flatMap(field => {
+            const frame = field.getBoundingClientRect();
+            const input = field.querySelector('input');
+            const name = input.getAttribute('aria-label');
+            measure.font = getComputedStyle(input).font;
+            const valueWidth = measure.measureText(samples[name]).width;
+            const controls = [...field.querySelectorAll('input, button, .symbol, .prop-unit')];
+            if (frame.left < box.left || frame.right > box.right ||
+              controls.some(control => {
+                const rect = control.getBoundingClientRect();
+                return rect.left < frame.left || rect.right > frame.right ||
+                  rect.top < frame.top || rect.bottom > frame.bottom;
+              }) || input.clientWidth < valueWidth) {
+              return [name];
+            }
+            return [];
+          }),
+        };
+      });
+      assert.equal(layout.width, width);
+      assert.ok(layout.overflow <= 1, `${kind} at ${width}px overflows by ${layout.overflow}px`);
+      assert.deepEqual(layout.escaped, [], `${kind} at ${width}px`);
+    }
+    await inspector.evaluate(element => { element.style.width = '320px'; });
+    await capture(kind);
+    await inspector.evaluate(element => { element.style.removeProperty('width'); });
+  };
+
+  await page.goto(origin + '/#playground');
+  await board.waitFor();
+  await page.getByRole('heading', { name: 'Component Root' }).waitFor();
+  await enter('X', '-15.5');
+  assert.equal(await read('X'), -15.5);
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await read('X'), 0);
+  const { x, y, width, height } = await board.boundingBox();
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  await page.keyboard.press('r');
+  await page.mouse.move(cx - 110, cy - 40);
+  await page.mouse.down();
+  await page.mouse.move(cx - 10, cy + 50);
+  await page.mouse.up();
+  await row('shape').click();
+
+  const oldX = await read('X');
+  await field('X').fill('-');
+  assert.equal(await field('X').inputValue(), '-');
+  await field('X').pressSequentially('24.5');
+  assert.equal(await field('X').inputValue(), '-24.5');
+  await field('X').press('Enter');
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await read('X'), oldX);
+  await button('Redo (Ctrl+Shift+Z)').click();
+  assert.equal(await read('X'), -24.5);
+  await field('X').fill('100');
+  await field('X').press('Escape');
+  assert.equal(await read('X'), -24.5);
+  await field('X').fill('90');
+  await field('X').press('ControlOrMeta+a');
+  await field('X').press('Delete');
+  await field('X').press('Escape');
+  assert.equal(await row('shape').count(), 1);
+  assert.equal(await read('X'), -24.5);
+
+  await enter('Y', '-.75');
+  assert.equal(await read('Y'), -.75);
+  await enter('W', '3');
+  assert.equal(await read('W'), 16);
+  await enter('W', '100');
+  await enter('Rotation', '-27.25');
+  await field('Rotation').press('ArrowUp');
+  assert.equal(await read('Rotation'), -26.25);
+  await button('Decrease Rotation').click();
+  assert.equal(await read('Rotation'), -27.25);
+  await field('Scale').fill('.');
+  assert.equal(await field('Scale').inputValue(), '.');
+  await field('Scale').pressSequentially('85');
+  await field('Scale').press('Enter');
+  assert.equal(await read('Scale'), .85);
+  await button('Increase Scale').press('Enter');
+  assert.equal(await read('Scale'), .86);
+  await enter('Scale', 'invalid');
+  assert.equal(await read('Scale'), .86);
+  await enter('Layer opacity', '-12');
+  assert.equal(await read('Layer opacity'), 0);
+  await enter('Layer opacity', '115');
+  assert.equal(await read('Layer opacity'), 100);
+  await enter('Layer opacity', '70');
+  assert.equal(await board.locator('[data-layer-kind="shape"]').evaluate(node => Number(getComputedStyle(node).opacity)), .7);
+
+  await field('Rotation').focus();
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.up('ArrowDown');
+  assert.equal(await read('Rotation'), -30.25);
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await read('Rotation'), -27.25);
+
+  await button('Add state').click();
+  await row('shape').click();
+  assert.equal(await read('Rotation'), -27.25);
+  assert.equal(await button('Reset Rotation to Default').count(), 0);
+  await field('Rotation').clear();
+  await enter('Rotation', '-27.25');
+  await button('Reset Rotation to Default').waitFor();
+  await button('Reset Rotation to Default').click();
+  assert.equal(await button('Reset Rotation to Default').count(), 0);
+  await enter('Rotation', '-45.5');
+  await button('Reset Rotation to Default').waitFor();
+  await checkWidths('shape');
+  await button('Reset Rotation to Default').click();
+  assert.equal(await read('Rotation'), -27.25);
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await read('Rotation'), -45.5);
+  await button('Default').click();
+  await row('shape').click();
+  assert.equal(await read('Rotation'), -27.25);
+
+  await page.keyboard.press('p');
+  await page.mouse.click(cx + 45, cy - 38);
+  await page.mouse.click(cx + 125, cy - 8);
+  await page.mouse.click(cx + 73, cy + 56);
+  await page.keyboard.press('Enter');
+  await button('Select tool (V)').click();
+  await row('path').click();
+  await enter('Rotation', '-12.5');
+  await checkWidths('path');
+  await row('shape').click({ modifiers: ['Shift'] });
+  assert.equal(await field('Rotation').getAttribute('placeholder'), 'Mixed');
+  await enter('Rotation', '-16.5');
+  assert.equal(await read('Rotation'), -16.5);
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await field('Rotation').getAttribute('placeholder'), 'Mixed');
+  await button('Redo (Ctrl+Shift+Z)').click();
+  assert.equal(await read('Rotation'), -16.5);
+  await button('Group').click();
+  await row('group').first().click();
+  await page.keyboard.press('ControlOrMeta+g');
+  await row('group').first().click();
+  await button('Flip horizontal').click();
+  await enter('Rotation', '-11.5');
+  await enter('Scale', '1.24');
+  await checkWidths('group');
+
+  await page.getByRole('button', { name: /File name:/ }).click();
+  const title = page.getByLabel('Component file name', { exact: true });
+  await title.fill('Precision fixture');
+  await title.press('Enter');
+  await row('group').first().click();
+  await field('Scale').fill('1.26');
+  await button('New component').click();
+  await button('My Files').click();
+  await button('Open Precision fixture').click();
+  await row('group').first().click();
+  assert.equal(await read('Scale'), 1.26);
+  await page.reload();
+  await row('group').first().click();
+  assert.equal(await read('Rotation'), -11.5);
+  assert.equal(await read('Scale'), 1.26);
+}
+
+async function checkBoardBackground(context, origin) {
+  const page = await context.newPage();
+  const button = name => page.getByRole('button', { name, exact: true });
+  const board = page.locator('.artboard');
+  const inspector = page.locator('.inspector');
+  const control = inspector.locator('.board-background-control');
+  const field = page.getByLabel('Board background hex value', { exact: true });
+  const background = () => board.evaluate(node => getComputedStyle(node).backgroundColor);
+  const ink = () => board.locator('.origin-label').evaluate(node => getComputedStyle(node).color);
+  const clearSelection = async () => {
+    await board.click({ position: { x: 45, y: 60 } });
+    await control.waitFor();
+    if (await control.getAttribute('open') === null) await control.locator('summary').click();
+  };
+  const edit = async color => {
+    await field.fill(color);
+    await field.press('Enter');
+  };
+  const waitSavedColor = color => page.waitForFunction(color => {
+    const active = localStorage.getItem('cac.active-component-id.v1');
+    const entries = JSON.parse(localStorage.getItem('cac.saved-components.v1') ?? '[]');
+    return entries.find(entry => entry.id === active)?.project?.boardBackground === color;
+  }, color);
+
+  await page.goto(origin + '/#playground');
+  await page.getByRole('heading', { name: 'Component Root' }).waitFor();
+  assert.equal(await control.count(), 0);
+  await clearSelection();
+  const initial = await background();
+  assert.ok(await button('Reset to theme default').isDisabled());
+  await edit('#142539');
+  await waitSavedColor('#142539');
+  assert.equal(await background(), 'rgb(20, 37, 57)');
+  assert.equal(await ink(), 'rgb(255, 255, 255)');
+  const darkGrid = await board.evaluate(node => getComputedStyle(node).backgroundImage);
+  const darkAxis = await board.locator('.axis-x').evaluate(node => getComputedStyle(node).backgroundColor);
+  for (const width of [240, 260, 280, 320, 375]) {
+    await inspector.evaluate((node, width) => { node.style.width = width + 'px'; }, width);
+    const escaped = await control.evaluate(element => {
+      const { left, right } = element.getBoundingClientRect();
+      return [...element.querySelectorAll('input, button, [role="slider"]')].filter(node => {
+        const box = node.getBoundingClientRect();
+        return box.left < left - 1 || box.right > right + 1;
+      }).length;
+    });
+    assert.equal(escaped, 0, width + ' px');
+  }
+  await inspector.evaluate(node => { node.style.removeProperty('width'); });
+  const screenshots = process.env.CAC_R6_SCREENSHOTS;
+  if (screenshots && context.browser().browserType().name() === 'chromium') {
+    await mkdir(screenshots, { recursive: true });
+    await page.screenshot({ path: join(screenshots, 'board-custom.png'), animations: 'disabled' });
+  }
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await background(), initial);
+  await button('Redo (Ctrl+Shift+Z)').click();
+  assert.equal(await background(), 'rgb(20, 37, 57)');
+  await page.getByRole('button', { name: /^File name:/ }).click();
+  await page.getByLabel('Component file name').fill('Dark board fixture');
+  await page.getByLabel('Component file name').press('Enter');
+  await button('New component').click();
+  assert.equal(await background(), initial);
+  await clearSelection();
+  await edit('#efd9a7');
+  await waitSavedColor('#efd9a7');
+  assert.equal(await ink(), 'rgb(0, 0, 0)');
+  assert.notEqual(await board.evaluate(node => getComputedStyle(node).backgroundImage), darkGrid);
+  assert.notEqual(await board.locator('.axis-x').evaluate(node => getComputedStyle(node).backgroundColor), darkAxis);
+  await button('My Files').click();
+  await button('Open Dark board fixture').click();
+  assert.equal(await background(), 'rgb(20, 37, 57)');
+  await page.reload();
+  await board.waitFor();
+  assert.equal(await background(), 'rgb(20, 37, 57)');
+
+  await button('Personalize theme').click();
+  await button('Midnight').click();
+  await button('Dark theme').click();
+  await button('Close personalization panel').click();
+  assert.equal(await background(), 'rgb(20, 37, 57)');
+  await clearSelection();
+  await button('Reset to theme default').click();
+  const themeDefault = await background();
+  assert.notEqual(themeDefault, initial);
+  assert.notEqual(themeDefault, 'rgb(20, 37, 57)');
+  await page.waitForFunction(() => {
+    const active = localStorage.getItem('cac.active-component-id.v1');
+    const entries = JSON.parse(localStorage.getItem('cac.saved-components.v1'));
+    return !Object.hasOwn(entries.find(entry => entry.id === active).project, 'boardBackground');
+  });
+  await edit('#142539');
+  await button('Add shape').click();
+  await page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
+  await button('Select shape Rectangle').click();
+  assert.equal(await control.count(), 0);
+  await button('Export code').click();
+  const code = await page.getByRole('dialog').locator('code').textContent();
+  assert.doesNotMatch(code, /142539|boardBackground|board-background/);
+}
+
 async function checkCompactInspector(context, origin) {
   const page = await context.newPage();
   const button = name => page.getByRole('button', { name, exact: true });
@@ -424,7 +759,45 @@ async function checkCompactInspector(context, origin) {
   await button('Add shape').click();
   await page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await button('Select shape Rectangle').click();
-  await page.getByLabel('Fill paint type', { exact: true }).selectOption('linear');
+  await button('Fill color').click();
+  await button('Fill solid').click();
+  await page.getByLabel('Fill hex value', { exact: true }).fill('#176cbc');
+  const paint = page.locator('.unified-paint').first();
+  const screenshots = process.env.CAC_PICKER_SCREENSHOTS;
+  const capture = async name => {
+    if (!screenshots || context.browser().browserType().name() !== 'chromium') return;
+    await mkdir(screenshots, { recursive: true });
+    await paint.screenshot({ path: join(screenshots, name + '.png'), animations: 'disabled' });
+  };
+  await capture('01-solid-picker');
+  await button('Fill linear gradient').click();
+  const stopTrack = page.getByLabel('Fill stop track', { exact: true });
+  await stopTrack.click();
+  await page.getByLabel('Fill stop 3 hex value', { exact: true }).fill('#ad57ae');
+  await capture('02-linear-picker');
+  await button('Fill radial gradient').click();
+  await capture('03-radial-picker');
+  assert.equal(await paint.locator('.swatch-picker-btn').count(), 1);
+  assert.equal(await paint.locator('input[type="color"], fieldset').count(), 0);
+  assert.equal(await paint.getByRole('button', { name: /^Add fill stop$/i }).count(), 0);
+  await page.getByText('Fill gradient settings', { exact: true }).click();
+  const inspector = page.locator('.inspector');
+  for (const width of [240, 260, 280, 320, 375]) {
+    await inspector.evaluate((node, width) => { node.style.width = width + 'px'; }, width);
+    const layout = await paint.evaluate(node => {
+      const { left, right } = node.getBoundingClientRect();
+      const escaped = [...node.querySelectorAll('input, button, summary, [role="slider"]')].filter(child => {
+        const box = child.getBoundingClientRect();
+        return box.width && (box.left < left - 0.5 || box.right > right + 0.5);
+      }).map(child => child.getAttribute('aria-label') ?? child.textContent);
+      return { overflow: node.scrollWidth - node.clientWidth, escaped };
+    });
+    assert.ok(layout.overflow <= 1, width + ' px ' + JSON.stringify(layout));
+    assert.deepEqual(layout.escaped, [], width + ' px');
+    if (width === 240) await capture('04-narrow-picker');
+  }
+  await inspector.evaluate(node => { node.style.removeProperty('width'); });
+  await page.getByText('Fill gradient settings', { exact: true }).click();
   await page.getByLabel('Stroke thickness', { exact: true }).fill('5');
   await page.getByLabel('Stroke style', { exact: true }).selectOption('dotted');
   assert.equal(await page.locator('.artboard mask').count(), 0);
@@ -451,6 +824,7 @@ async function checkCompactInspector(context, origin) {
   await page.waitForFunction(() => document.documentElement.dataset.palette.startsWith('custom:'));
   await button('Dark theme').click();
   await button('Close personalization panel').click();
+  await capture('05-dark-picker');
   await page.setViewportSize({ width: 375, height: 667 });
   await align.scrollIntoViewIfNeeded();
   const layout = await page.locator('.inspector').evaluate(element => {
@@ -487,6 +861,8 @@ try {
         [checkStrokePatterns, 'decorative stroke and independent trim pixel checks'],
         [checkAlignment, 'alignment and distribution geometry, references and undo'],
         [checkOrientation, 'nested reflection, point editing, rotation, reload and standalone export'],
+        [checkPrecisionInspector, 'precision typing, steppers, history, selection, narrow layout and persistence'],
+        [checkBoardBackground, 'project board background, theme reset, contrasting grid, storage and export isolation'],
         [checkCompactInspector, '375 px layout, official glyphs, keyboard focus and built-in/custom themes'],
       ];
       assert.ok(!process.argv[2] || fixtures.some(([check]) => check.name === process.argv[2]), 'Unknown design-control fixture');
@@ -494,7 +870,7 @@ try {
         if (process.argv[2] && process.argv[2] !== check.name) continue;
         const context = await browser.newContext({
           viewport: { width: 1440, height: 900 },
-          reducedMotion: check === checkGradients || check === checkCompactInspector ? 'reduce' : 'no-preference',
+          reducedMotion: [checkGradients, checkCompactInspector, checkPrecisionInspector].includes(check) ? 'reduce' : 'no-preference',
         });
         await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
         try {

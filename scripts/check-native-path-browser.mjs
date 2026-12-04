@@ -134,7 +134,7 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     await page.keyboard.press('ControlOrMeta+g');
     await page.getByLabel('Rotation', { exact: true }).fill('22');
     await page.getByLabel('Scale', { exact: true }).fill('1.25');
-    await page.getByLabel('Scale', { exact: true }).press('Tab');
+    await page.getByLabel('Scale', { exact: true }).blur();
     await page.keyboard.press('ControlOrMeta+g');
     await page.getByLabel('Rotation', { exact: true }).fill('-12');
     await page.getByLabel('Rotation', { exact: true }).press('Tab');

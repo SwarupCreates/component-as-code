@@ -189,6 +189,8 @@ See [workspace and layer fixtures](../scripts/check-workspace-browser.mjs) and [
 
 For manual verification, add a rectangle and draw a closed Pen path. Apply a multi-stop linear fill and radial stroke. Drag a stop along the inspector strip, then nest and rotate the layers and edit the gradient handles on canvas at zoom. Repeat in a second state, test undo and Escape, reset to the inherited paint, reload and open all three standalone previews.
 
+The unified inspector composes both native paint channels from the existing color spectrum and one value row. Stop insertion samples the ramp, and stop drag previews in the track until a single history commit on release. Escape cancels a captured drag. The selected stop's opacity and overall gradient opacity remain separate. The Gradient settings disclosure controls precise coordinates and canvas editing. SVG Selection Colors and the schema-v2 renderer are independent of this UI.
+
 ### Batch 5.3B decorative strokes
 
 - Optional `strokePattern`, `strokeDashLength`, `strokeGapLength` and `strokeDashOffset` inherit like other state-level layer properties in schema v2. Values are SVG user units, displayed as local px and scaled with the artwork. Dotted ink uses a zero-length dash and effective round caps. The authored cap is retained for Solid and Dashed.
@@ -211,3 +213,72 @@ For manual verification, place three unlike shapes at uneven positions, select a
 - Canvas, thumbnails, Live Preview and generated components use an inner, discrete reflection transform on affected layers. Rotation, position and uniform scale keep the engine's existing transition rules. Reflection changes immediately on state entry in all three engines and never interpolates through zero scale.
 
 For manual verification, group an asymmetric shape, an imported SVG and an open Pen path. Rotate and flip nested groups, then reparent a child and ungroup. Check that the artwork stays in place, and drag a path point in the reflected group. Repeat in a second state, verify reversals and open all three standalone previews. Select two separated layers and check that a quarter-turn carries both around their shared center.
+
+### Batch 5.3R4 precision inspector
+
+Cartesian and Transform fields keep a draft in the shared inspector input until Enter, blur or the end of a keyboard adjustment. A valid draft uses the existing root, layer or multi-selection command for the active state and records one undo entry. The field keeps canvas coordinates and size in pixels, rotation in degrees and scale as a multiplier. It converts displayed opacity percentages back to 0–1 fractions before writing them. Drafts and presentation stay in the editor.
+
+### Batch 5.3R5 drawing board background
+
+`boardBackground` is optional project-level editor metadata. The local reader accepts and normalizes opaque hex colors. Older projects and new projects without this field follow the active palette's high container surface. Color changes and resetting use the existing project history and autosave path. A board-only edit counts as project progress. Project switching uses the existing flush and preserves the project-keyed canvas, Layers and inspector.
+
+The Design board chooses black or white ink by contrast ratio and derives the dot grid, axes and coordinate labels from it. The background applies to the editor surface. State data, artwork, state thumbnails, Live Preview and generated exports use their existing composition model.
+
+### Batch 5.3 manual acceptance
+
+1. **Paint.** At inspector widths from 240 to 375 px, open Solid, Linear and Radial. Confirm a single spectrum and hue row. Insert and drag stops on the track, remove one with its cross and another with focused Delete, and move a canvas handle in a nested layer. Try dark mode and a custom palette.
+2. **Library and typography.** At desktop and mobile widths, compare the two 4:3 previews, titles, metadata and actions. Interact with Cloud Stack and Tilt Card, open an editable clone, and check the CAC mark, wordmark and headline wrapping.
+3. **Precision.** Select a shape, a path and a group. Verify icons, units and steppers, then type a negative position and decimal scale. Hold an arrow, undo once, redo, and try Escape on a draft. Repeat in a variant and reset to Default.
+4. **Drawing board.** Clear the selection, assign a custom color, and compare light and dark grid and axes. Create another project, switch between them, reload, and reset after changing the active palette. Verify that the artwork, state thumbnails and exported components retain their own appearance.
+5. **Combined workflow.** Use a trimmed dotted path, gradient handles and a reflected group in one project. Verify interruption in Live Preview and exported Framer Motion, Anime.js and CSS. Repeat with reduced motion and verify that reopening the project restores the intended variant.
+
+### Batch 5.3 closeout compatibility
+
+| Surface | Verified behavior |
+| --- | --- |
+| Schema v1 | The legacy reader migrates SVG paint, hierarchy defaults and interaction delays. A project without board metadata follows the active theme. |
+| Schema v2 | Native paths, gradient stops, decorative strokes, reflection flags and state overrides survive normalization and reload. R5 adds optional project metadata under the existing version. |
+| Browser workspace | Autosave, project switches, retry after quota failure, active state restoration, undo and redo, hierarchy, clipboard, and editable Library clones use the existing project boundaries. The board setting also saves when it is the only edit. |
+| Framer Motion | Live and isolated standalone preview, strict TSX, JSX SSR and starter ZIP. Compatible gradient coordinates and path geometry interpolate. |
+| Anime.js | Live and isolated standalone preview, strict TSX, JSX SSR and starter ZIP. Compatible gradient coordinates and path geometry interpolate. |
+| CSS | Live and isolated standalone preview, strict TSX, JSX SSR and starter ZIP. Gradient coordinates and path geometry switch discretely. Compatible paint colors and opacity animate. |
+| SVG and preview isolation | Multiple rendered instances keep unique SVG reference IDs. The browser verifies preview CSP, opaque origin and detached opener. |
+
+All three engines keep discrete reflection and topology fallback. The normalized trim seam tolerance is 0.1%. Decorative masks can reveal intersecting ink on tight overlaps within a contour. Alignment bounds exclude paint effects. Browser storage is local to the origin and profile; multi-tab conflict resolution remains open. Horizontal icon scrubbing remains deferred. The main JS chunk still exceeds Vite's warning threshold and bundle optimization remains Batch 9.
+
+### Batch 5.3 production bundle
+
+| Main asset | 5.2 raw | 5.3 raw | Raw change | 5.2 gzip | 5.3 gzip | Gzip change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| JavaScript | 844,652 B | 872,160 B | +27,508 B (+3.26%) | 263,495 B | 272,884 B | +9,389 B (+3.56%) |
+| CSS | 86,983 B | 91,187 B | +4,204 B (+4.83%) | 16,639 B | 17,564 B | +925 B (+5.56%) |
+
+Measurements are from the main `index` assets of the standard production build, using gzip on the emitted bytes. Dependency versions and the lockfile are identical to the Batch 5.2 checkpoint. The package script list adds the design-control gate. The project schema remains version 2 with additive metadata and the existing v1 reader.
+
+### Batch 5.3 regression record
+
+Application assets were fixed after `build:pages` and the standard production build. Tests used isolated contexts with Chromium and WebKit where the suite supports both.
+
+| Gate | Environment | Result |
+| --- | --- | --- |
+| `build:pages` | TypeScript, Vite | Pass |
+| `build` | TypeScript, Vite | Pass |
+| `check:library` | Node, WebKit | Pass |
+| `check:timing` | Node | Pass |
+| `check:shapes` | Node | Pass |
+| `check:personalize` | Node | Pass |
+| `check:vectors` | Node, Vite starter builds | Pass |
+| `check:grouping` | Node | Pass |
+| `check:exports` | Node | Pass |
+| `check:browser` | WebKit | Pass on the third attempt |
+| `check:batch4-browser` | Chromium, WebKit | Pass |
+| `check:cloudstack` | Chromium, WebKit | Pass |
+| `check:refinement-browser` | Chromium, WebKit | Pass on rerun |
+| `check:workspace-browser` | Chromium, WebKit | Pass |
+| `check:design-controls-browser` | Chromium, WebKit | Pass, including precision inputs and board backgrounds |
+
+Additional visual checks covered Library cards from 320 to 1280 px with normal and reduced motion, native picker and precision inspector containment at 240, 260, 280, 320 and 375 px, built-in and custom Personalize themes, and the themed drawing board. At 320 px the final build retains the 85 px reduction for shape, path and group controls. The reduced-motion custom-theme board check also forced and recovered from a quota failure on a project with a board-only edit.
+
+The first full WebKit run used an older fixed-background assertion. The fixture now sets an explicit project board color and retains the equality assertion across Personalize changes. The next attempt exposed an ungroup shortcut issued while the numeric input still held focus. The fixture now blurs that field before issuing the canvas command. The first refinement run read zero Pen paths immediately after reload. The rerun waits for the saved project and for the reopened paths, and retains the exact count assertion. The final runs passed with the same application assets. The documented Prototype timing and WebKit post-drag failures did not recur in this closeout.
+
+The R4 screenshot save failure referred to persistent copies of the review images. R6 verified application saving independently in isolated browser contexts, including project switching, reload and quota recovery. Review captures are available in the [screenshot archive](sandbox:C:/workspace/cac53r6/cac-5.3-review-screenshots.zip).

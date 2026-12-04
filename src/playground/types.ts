@@ -291,6 +291,7 @@ export type ComponentProject = {
   schemaVersion?: 1 | 2;
   fileName: string;
   motionEngine?: MotionEngine;
+  boardBackground?: string;
   layers: LayerBase[];
   states: ComponentState[];
 };

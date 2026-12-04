@@ -263,7 +263,7 @@ async function checkStacking(page, origin, resolveLayerTimings) {
   await page.keyboard.press('ControlOrMeta+g');
   const inner = await page.locator(panel + '.is-selected').getAttribute('data-layer-id');
   await page.getByLabel('Rotation', { exact: true }).fill('19');
-  await page.getByLabel('Rotation', { exact: true }).press('Tab');
+  await page.getByLabel('Rotation', { exact: true }).blur();
   await page.keyboard.press('ControlOrMeta+g');
   const outer = await page.locator(panel + '.is-selected').getAttribute('data-layer-id');
   const before = await artwork(front).boundingBox();

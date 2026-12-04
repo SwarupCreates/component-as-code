@@ -18,3 +18,9 @@ Use the commits for detailed history. Keep `handoff.md` short enough to paste in
 ## Agent recovery
 
 For a planned handoff, resume from the documented checkpoint. After an interruption, reconcile the handoff with the branch, working tree and verification evidence before editing. Preserve partial changes and evidence, then update the handoff after each completed sub-batch.
+
+## UI acceptance
+
+- Verify component containers as well as viewports. Test inspector content at 240, 260, 280, 320 and 375 CSS px. Keep inputs, fieldsets, sliders, swatches and actions inside their panels. Fix the layout rather than hiding overflow.
+- Reuse existing primitives. Remove duplicate labels, swatches, inputs and unnecessary fieldsets. Preserve natural Google Sans Flex typography and review browser screenshots for hierarchy and consistency.
+- Work in small, independently verifiable batches. Run focused checks per batch, update the handoff immediately, and reserve the full regression suite for closeout.

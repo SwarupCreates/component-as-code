@@ -8,6 +8,10 @@ export async function checkNativePaint(browser, origin) {
     const board = page.locator('.artboard');
     const button = name => page.getByRole('button', { name, exact: true });
     const field = name => page.getByLabel(name, { exact: true });
+    const openPaint = async title => {
+      const swatch = button(title + ' color');
+      if (await swatch.getAttribute('aria-expanded') === 'false') await swatch.click();
+    };
     const state = name => page.locator('.state-option').filter({ hasText: name });
     const pathRow = page.locator('.layer-item[data-layer-kind="path"] .layer-row').first();
     const groups = page.locator('.layer-item[data-layer-kind="group"] .layer-row');
@@ -25,10 +29,12 @@ export async function checkNativePaint(browser, origin) {
     await page.mouse.click(x + 5, y + 57);
     await page.mouse.click(x - 75, y - 45);
     await button('Select tool (V)').click();
-    await field('Fill paint type').selectOption('linear');
-    await field('Fill stop 1 color').fill('#ff0000');
-    await field('Stroke paint type').selectOption('radial');
-    await field('Stroke stop 1 color').fill('#224488');
+    await openPaint('Fill');
+    await button('Fill linear gradient').click();
+    await field('Fill stop 1 hex value').fill('#ff0000');
+    await openPaint('Stroke');
+    await button('Stroke radial gradient').click();
+    await field('Stroke stop 1 hex value').fill('#224488');
     await field('Stroke end').fill('20');
     assert.equal(await board.locator('linearGradient').count(), 1);
     assert.equal(await board.locator('radialGradient').count(), 1);
@@ -51,9 +57,13 @@ export async function checkNativePaint(browser, origin) {
     await page.mouse.move(anchor.x + anchor.width / 2 + 30, anchor.y + anchor.height / 2 + 35, { steps: 6 });
     await page.mouse.up();
     await page.keyboard.press('Escape');
-    await field('Fill stop 1 color').fill('#0000ff');
+    await field('Fill stop 1 hex value').fill('#0000ff');
     await field('Fill stop 1 opacity').fill('45');
+    await openPaint('Fill');
+    await page.getByText('Fill gradient settings', { exact: true }).click();
     await field('Fill gradient x2').fill('65');
+    await openPaint('Stroke');
+    await page.getByText('Stroke gradient settings', { exact: true }).click();
     await field('Stroke gradient cx').fill('20');
     await field('Stroke start').fill('10');
     await field('Stroke end').fill('80');
@@ -78,9 +88,10 @@ export async function checkNativePaint(browser, origin) {
     await button('Add state').click();
     await page.getByRole('tab', { name: 'Design', exact: true }).click();
     await pathRow.click();
-    await field('Fill paint type').selectOption('radial');
-    await button('Add fill stop').click();
-    await field('Stroke paint type').selectOption('none');
+    await openPaint('Fill');
+    await button('Fill radial gradient').click();
+    await field('Fill stop track').click();
+    await button('Set Stroke to none').click();
     await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
     await page.locator('.state-inline-name-btn').click();
     await field('State name').fill('Crossfade');

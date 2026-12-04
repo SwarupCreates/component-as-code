@@ -188,54 +188,47 @@ export default function Library({
                 <LibraryPreview entry={item} />
 
                 <div className="lib-card-body">
-                  <div className="lib-card-top">
-                    <div className="lib-badge-row">
-                      <span className="lib-meta-pill">{item.category}</span>
-                      <span className={'lib-origin-badge is-' + item.origin}>
-                        {item.origin === 'handcrafted' ? 'Handcrafted' : 'Playground'}
-                      </span>
-                      <span className="lib-meta-pill">v{item.version}</span>
-                    </div>
-                    <span className="lib-engine-pill" title={ENGINE_LABELS[item.defaultEngine]}>
-                      <TechStackLogo id={item.defaultEngine} size={13} />
-                      <span>{ENGINE_LABELS[item.defaultEngine]}</span>
+                  <div className="lib-badge-row">
+                    <span className="lib-meta-pill">{item.category}</span>
+                    <span className={'lib-origin-badge is-' + item.origin}>
+                      {item.origin === 'handcrafted' ? 'Handcrafted' : 'Playground'}
                     </span>
+                    <span className="lib-meta-pill">v{item.version}</span>
                   </div>
 
                   <h3>{item.name}</h3>
                   <p className="lib-card-desc">{item.description}</p>
 
-                  {item.editability.level === 'partial' && (
-                    <p
-                      className="lib-card-cap"
-                      title={item.editability.limitations?.join(' ') ?? item.editability.summary}
-                    >
-                      {item.editability.summary}
-                    </p>
-                  )}
+                  <div className="lib-card-footer">
+                    <div className="lib-card-meta">
+                      <span className="lib-card-details">
+                        <span>{item.kind}</span>
+                        <i aria-hidden="true" />
+                        <span>
+                          {item.states.length} {item.states.length === 1 ? 'state' : 'states'}
+                        </span>
+                        <i aria-hidden="true" />
+                        <span className="lib-fw-pill">
+                          <TechStackLogo id="react" size={12} />
+                          <span>React</span>
+                        </span>
+                      </span>
+                      <span className="lib-engine-pill" title={ENGINE_LABELS[item.defaultEngine]}>
+                        <TechStackLogo id={item.defaultEngine} size={13} />
+                        <span>{ENGINE_LABELS[item.defaultEngine]}</span>
+                      </span>
+                    </div>
 
-                  <div className="lib-card-meta">
-                    <span>{item.kind}</span>
-                    <i aria-hidden="true" />
-                    <span>
-                      {item.states.length} {item.states.length === 1 ? 'state' : 'states'}
-                    </span>
-                    <i aria-hidden="true" />
-                    <span className="lib-fw-pill">
-                      <TechStackLogo id="react" size={12} />
-                      <span>React</span>
-                    </span>
-                  </div>
-
-                  <div className="lib-card-actions">
-                    <button
-                      type="button"
-                      className="lib-inspect-btn is-primary"
-                      onClick={() => handleInspect(item)}
-                    >
-                      <span>Inspect &amp; code</span>
-                      <Icon name="arrow_outward" />
-                    </button>
+                    <div className="lib-card-actions">
+                      <button
+                        type="button"
+                        className="lib-inspect-btn is-primary"
+                        onClick={() => handleInspect(item)}
+                      >
+                        <span>Inspect &amp; code</span>
+                        <Icon name="arrow_outward" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>

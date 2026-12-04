@@ -134,29 +134,36 @@ Implementation and browser fixtures are tracked in the [handoff](../handoff.md) 
 - [x] Alignment and equal-gap distribution with selection, parent and root artwork references.
 - [x] Horizontal and vertical reflection with state-level axis flags, plus world-pivot quarter-turns.
 
-### Batch 6 — Existing SVG decomposition milestone
+#### Batch 5.3 recovery roadmap
 
-- Decompose imported SVGs into native editable geometry.
-- Preserve hierarchy and visual fidelity.
-- Independently editable native paths.
-- Expressive CAC logo acceptance benchmark.
+- **5.3R1.** Recovered the interrupted gradient, decorative stroke, alignment and orientation work with focused verification records.
+- **5.3R2.** Unified Solid, Linear and Radial in one paint picker, with direct stop editing and the shared canvas handles.
+- **5.3R3: Library cards and typography implemented.** The cards share 4:3 previews and aligned title and footer rows. The Cloud Stack helper panel is removed. Headings and the CAC wordmark use natural Google Sans Flex spacing.
+- **5.3R4 — Precision inspector implemented.** Cartesian and Transform use compact fields with clear units, property icons and steppers. Review the focused checks and screenshots in the [handoff](../handoff.md).
+- **5.3R5.** Drawing board backgrounds persist per project. Reset uses the current palette and the grid and axes adapt to the chosen color.
+- **5.3R6.** Final verification completed. All 15 gates passed. Batch 5.3 awaits user manual acceptance. See the [regression record](vector-architecture.md#batch-53-regression-record) and [manual checklist](vector-architecture.md#batch-53-manual-acceptance).
+
+### Batch 6 - SVG decomposition
+
+| Assignment | Scope and review outcome |
+| --- | --- |
+| 6A | Specify the conversion architecture and supported SVG elements. Convert the supported set into native geometry and verify visual parity with focused fixtures. |
+| 6B | Expose an editable native hierarchy and preserve unsupported subtrees as SVG. Verify order, inherited presentation, transforms, and round-trip fidelity on mixed artwork. |
+| 6C | Reconcile the Expressive CAC logo with the editable hierarchy. Use the existing mark as the fidelity reference and verify the authored animation and interruption behavior. |
+| 6D | Run decomposition, persistence, SSR and cross-engine export checks, followed by manual acceptance. |
+
+Start 6A after Batch 5.3 manual acceptance.
 
 ### Batch 7 — Native typography and text animation
 
-- Text Tool in floating toolbar with T shortcut.
-- Native editable text layers.
-- Typography inspector.
-- Google Fonts catalogue integration.
-- Font family, style, weight and script filters.
-- Custom font preview.
-- Variable font axes where supported.
-- Font size, line height, letter spacing and alignment.
-- Multiline text and wrapping.
-- Font licensing and export portability.
-- Text typing and rendering animations.
-- Character, word and line staggering.
-- Evaluate existing Anime.js text utilities and other appropriate open-source libraries.
-- Correct Unicode grapheme segmentation, including Indic scripts.
+Priority milestone after Batch 6.
+
+- **7A.** Native Text Tool with a T shortcut and editable text layers.
+- **7B.** Google Fonts catalog and API integration, searchable font selection, style and weight filters, lazy loading and font previews. Keep restricted API credentials out of frontend code.
+- **7C.** Multilingual, script-aware font selection for Bengali, Devanagari, Latin and other Google Fonts-supported scripts. Preserve Unicode shaping and provide fallback fonts.
+- **7D.** Professional typography controls for size, weight, line height, letter spacing, alignment, wrapping and supported variable-font axes.
+- **7E.** Character, word and line animation, typewriter and scrambling. Segment at Unicode grapheme boundaries and preserve complex-script shaping. Evaluate existing Anime.js text utilities and other open-source options.
+- **7F.** Font licensing, persistence, export parity and verification closeout.
 
 ### Batch 8 — Advanced vector operations
 

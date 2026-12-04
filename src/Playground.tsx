@@ -117,10 +117,12 @@ export type PlaygroundHandoff = {
 };
 
 export default function Playground({
+  defaultBoardBackground = '#eeede7',
   initialHandoff,
   onConsumeHandoff,
   onFallbackDraftChange,
 }: {
+  defaultBoardBackground?: string;
   initialHandoff?: PlaygroundHandoff | null;
   onConsumeHandoff?: () => void;
   onFallbackDraftChange?: (draft: { id: string; project: ComponentProject; hasProgress: boolean } | null) => void;
@@ -462,7 +464,7 @@ export default function Playground({
     }));
   }
 
-  function resetLayerProp<K extends keyof LayerProps>(layerId: string, prop: K) {
+  function resetLayerProp(layerId: string, prop: keyof LayerProps, ...additionalProps: (keyof LayerProps)[]) {
     commitProjectChange('Reset layer property', prev => ({
       project: {
         ...prev,
@@ -472,6 +474,7 @@ export default function Playground({
           if (!prevLayer) return s;
           const nextLayer = { ...prevLayer };
           delete nextLayer[prop];
+          for (const additionalProp of additionalProps) delete nextLayer[additionalProp];
           const nextLayers = { ...s.layers };
           if (Object.keys(nextLayer).length === 0) {
             delete nextLayers[layerId];
@@ -1781,6 +1784,7 @@ export default function Playground({
 
           <CanvasStage
             key={`canvas-${activeId}`}
+            boardBackground={project.boardBackground ?? defaultBoardBackground}
             gradientChannel={inspectorTab === 'design' ? gradientChannel : null}
             onCommitGradient={batchPatchLayerHelper}
             layers={project.layers}
@@ -1861,6 +1865,11 @@ export default function Playground({
 
           <PropertiesPanel
             key={`inspector-${activeId}`}
+            boardBackground={project.boardBackground ?? defaultBoardBackground}
+            boardBackgroundIsCustom={Boolean(project.boardBackground)}
+            onBoardBackgroundChange={color => commitProjectChange('Change board background', prev =>
+              prev.boardBackground === color ? null : { project: { ...prev, boardBackground: color } },
+            )}
             gradientChannel={gradientChannel}
             onGradientChannel={(layerId, channel) => setGradientTarget(channel ? {
               projectId: activeId, stateId: project.states[stateIndex].id, layerId, channel,

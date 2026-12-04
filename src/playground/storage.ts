@@ -5,6 +5,7 @@ import { migrateLegacyStateDelays } from './motionMath';
 import { isShapeType } from './shapes';
 import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './svgPaint';
 import { isImportedSvgGraphic, type ComponentProject } from './types';
+import { parseHexInput } from '../personalization/colorMath';
 
 const SAVED_COMPONENTS_KEY = 'cac.saved-components.v1';
 const ACTIVE_COMPONENT_KEY = 'cac.active-component-id.v1';
@@ -138,8 +139,12 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
       }
     }
   }
+  const boardBackground = typeof candidate.boardBackground === 'string'
+    ? parseHexInput(candidate.boardBackground)
+    : null;
   return {
     schemaVersion: 2,
+    ...(boardBackground ? { boardBackground } : {}),
     fileName: typeof candidate.fileName === 'string' && candidate.fileName.trim() ? candidate.fileName : 'Untitled',
     motionEngine:
       candidate.motionEngine === 'framer-motion' ||
@@ -216,6 +221,7 @@ export function loadSavedComponent(id: string): SavedComponentEntry | undefined 
 }
 
 export function hasProjectProgress(project: ComponentProject): boolean {
+  if (project.boardBackground) return true;
   if (project.layers.length > 0 || project.states.length > 1) return true;
   if ((project.fileName || 'Untitled').trim() !== 'Untitled') return true;
   const base = project.states[0];

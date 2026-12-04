@@ -593,6 +593,7 @@
 }
 
 .artboard {
+  --board-ink: #22231e;
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -602,8 +603,8 @@
   user-select: none;
   touch-action: none;
   background:
-    radial-gradient(#c5c2b6 1px, transparent 1px) 0 0 / 16px 16px,
-    #eeede7;
+    radial-gradient(color-mix(in srgb, var(--board-ink) 22%, transparent) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--board-background, #eeede7);
 }
 
 .artboard[data-canvas-cursor="select"] {
@@ -695,7 +696,7 @@
 
 .axis-line {
   position: absolute;
-  background: rgba(34, 35, 30, 0.12);
+  background: color-mix(in srgb, var(--board-ink) 24%, transparent);
 }
 
 .axis-x {
@@ -720,8 +721,8 @@
   height: 7px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  border: 1.5px solid rgba(34, 35, 30, 0.42);
-  background: #eeede7;
+  border: 1.5px solid color-mix(in srgb, var(--board-ink) 62%, transparent);
+  background: var(--board-background, #eeede7);
 }
 
 .origin-label {
@@ -730,15 +731,15 @@
   top: calc(50% + 5px);
   font-size: 0.66rem;
   font-variant-numeric: tabular-nums;
-  color: rgba(34, 35, 30, 0.45);
+  color: var(--board-label, rgba(34, 35, 30, 0.45));
 }
 
 .axis-tag {
   position: absolute;
   font-size: 0.68rem;
   font-weight: 600;
-  color: rgba(34, 35, 30, 0.36);
-  background: #eeede7cc;
+  color: var(--board-label, rgba(34, 35, 30, 0.36));
+  background: var(--board-background, #eeede7);
   padding: 0.05rem 0.25rem;
   border-radius: 0.25rem;
 }
@@ -747,6 +748,16 @@
 .axis-tag-neg-y { bottom: 0.6rem; left: calc(50% + 0.4rem); }
 .axis-tag-neg-x { left: 0.65rem; top: calc(50% + 0.35rem); }
 .axis-tag-pos-x { right: 0.65rem; top: calc(50% + 0.35rem); }
+
+.board-background-control > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.board-background-control .spectrum-picker,
+.board-background-control > button {
+  margin-top: .7rem;
+}
 
 .snap-guide {
   position: absolute;
@@ -1278,6 +1289,67 @@
   outline: none;
 }
 
+.precision-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(6.65rem, calc((100% - .4rem) / 2))), 1fr));
+  gap: .35rem .4rem;
+}
+
+.prop-num-field.is-precision {
+  min-width: 0;
+}
+
+.is-precision .prop-num-wrap {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto 1.25rem;
+  min-height: 2.25rem;
+  gap: .15rem;
+  padding: 0 .15rem 0 .3rem;
+}
+
+.precision-leading,
+.precision-leading > label {
+  display: grid;
+  justify-items: center;
+  color: var(--muted);
+}
+
+.is-precision .prop-num-wrap input {
+  padding: 0;
+}
+
+.precision-steppers {
+  display: grid;
+  grid-template-rows: repeat(2, 1fr);
+  border-inline-start: 1px solid var(--line);
+}
+
+.precision-steppers button {
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  min-block-size: 1.0625rem;
+  padding: 0;
+  border-radius: .2rem;
+  color: var(--muted);
+}
+
+.precision-steppers button:hover,
+.precision-steppers button:focus-visible {
+  background: var(--tint);
+  color: var(--primary);
+}
+
+.precision-steppers button:focus-visible,
+.is-precision .prop-mini-reset:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.precision-increase {
+  transform: rotate(180deg);
+}
+
 .prop-unit {
   font-size: 0.72rem;
   color: var(--muted);
@@ -1357,25 +1429,92 @@
   gap: 0.35rem;
 }
 
+.unified-paint,
+.unified-paint .prop-spectrum-popover,
+.unified-paint .prop-slider-field,
+.unified-paint .color-hex-row {
+  min-width: 0;
+}
+
+.unified-paint .color-hex-row > button {
+  flex-shrink: 0;
+}
+
+.unified-paint .hex-input {
+  width: 100%;
+  font-family: inherit;
+}
+
+.unified-paint input[type="range"],
+.unified-paint input[type="number"] {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.paint-modes {
+  display: flex;
+  align-self: flex-start;
+  gap: 0.25rem;
+}
+
+.paint-mode[aria-pressed="true"] {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.paint-mode-sample {
+  width: 1rem;
+  height: 0.875rem;
+  border-radius: 0.2rem;
+  border: 1px solid currentColor;
+  background: currentColor;
+}
+
+.paint-mode-sample.is-linear {
+  background: linear-gradient(115deg, currentColor, transparent);
+}
+
+.paint-mode-sample.is-radial {
+  background: radial-gradient(circle, currentColor, transparent 77%);
+}
+
+.unified-paint .spectrum-sv,
+.unified-paint .spectrum-hue {
+  width: auto;
+  margin-inline: 0.6rem;
+}
+
+.gradient-stops {
+  position: relative;
+  margin-inline: 1rem;
+}
+
 .gradient-stop-strip {
   position: relative;
-  min-height: 1.5rem;
-  margin: 0.25rem 0.55rem;
+  height: 2.05rem;
+  margin-bottom: 0.55rem;
   border: 1px solid var(--md-sys-color-outline);
   border-radius: 0.375rem;
   cursor: crosshair;
+  background-color: var(--md-sys-color-surface);
+  background-image: var(--paint-strip), conic-gradient(var(--md-sys-color-surface-container-highest) 25%,
+    transparent 0 50%, var(--md-sys-color-surface-container-highest) 0 75%, transparent 0);
+  background-size: 100% 100%, 0.75rem 0.75rem;
+}
+
+.gradient-stop-marker {
+  position: absolute;
+  transform: translateX(-50%);
 }
 
 .gradient-stop-handle {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
+  display: block;
   width: 1rem;
   height: 1rem;
   padding: 0;
   border: 1px solid var(--md-sys-color-on-surface);
   border-radius: 50%;
-  transform: translate(-50%, -50%);
   cursor: grab;
   touch-action: none;
 }
@@ -1386,10 +1525,37 @@
   outline-offset: 2px;
 }
 
-.gradient-native-color {
-  width: 1.4rem;
-  min-width: 1.4rem;
+.gradient-stop-remove {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.48rem;
+  display: grid;
+  place-items: center;
+  width: 0.95rem;
+  height: 0.95rem;
   padding: 0;
+  border-radius: 50%;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--md-sys-color-outline);
+}
+
+.gradient-stop-remove:disabled {
+  opacity: 0.48;
+}
+
+.paint-advanced > summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.paint-advanced[open] > :not(summary) {
+  margin-top: 0.55rem;
+}
+
+.paint-advanced .prop-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .prop-group-head-actions {

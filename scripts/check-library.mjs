@@ -350,7 +350,7 @@ try {
 
   assert.equal(await page.locator('.lib-card').count(), 2);
   assert.equal(await page.locator('.lib-card button[aria-label*="Copy"], .lib-card button[aria-label*="Download"]').count(), 0);
-  await page.locator('.lib-card .lib-card-cap').first().waitFor();
+  assert.equal(await page.getByText('Opens an editable Playground project', { exact: false }).count(), 0);
 
   const cloudBtn = page.getByRole('button', { name: 'Cloud provider cards: Google Cloud, AWS and Azure' }).first();
   await cloudBtn.waitFor({ timeout: 10000 });
@@ -359,6 +359,35 @@ try {
   assert.equal(await cloudBtn.getAttribute('aria-pressed'), 'true');
   await cloudBtn.press('Escape');
   assert.equal(await cloudBtn.getAttribute('aria-pressed'), 'false');
+
+  const tiltButton = page.getByRole('button', { name: /^Interact with TiltCard/ });
+  await tiltButton.waitFor();
+  for (const width of [1280, 821, 768, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForFunction(() => {
+      const frame = document.querySelector('.lib-playground-frame').getBoundingClientRect();
+      const hit = document.querySelector('.lib-playground-hit').getBoundingClientRect();
+      return hit.width <= frame.width + 1 && hit.height <= frame.height + 1;
+    });
+    const cards = await page.locator('.lib-card').evaluateAll(elements => elements.map(card => {
+      const stage = card.querySelector('.lib-preview-stage').getBoundingClientRect();
+      return {
+        width: stage.width,
+        height: stage.height,
+        top: stage.top,
+        title: card.querySelector('h3').getBoundingClientRect().top,
+        action: card.querySelector('.lib-inspect-btn').getBoundingClientRect().bottom,
+      };
+    }));
+    for (const card of cards) {
+      assert.ok(Math.abs(card.height - card.width * 3 / 4) <= 1, 'Preview aspect ratio at ' + width);
+    }
+    if (Math.abs(cards[0].top - cards[1].top) <= 1) {
+      assert.ok(Math.abs(cards[0].title - cards[1].title) <= 1, 'Title alignment at ' + width);
+      assert.ok(Math.abs(cards[0].action - cards[1].action) <= 1, 'Footer alignment at ' + width);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   await page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Handcrafted' }).click();
   assert.equal(await page.locator('.lib-card').count(), 1);

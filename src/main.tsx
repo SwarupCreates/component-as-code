@@ -248,6 +248,7 @@ function App() {
       {route === 'library' && <Library onInspectComponent={entry => openEntryInPlayground(entry)} />}
       {route === 'playground' && (
         <Playground
+          defaultBoardBackground={personalization.resolved.tokens.surfaceContainerHigh}
           initialHandoff={pendingHandoff}
           onConsumeHandoff={() => setPendingHandoff(null)}
           onFallbackDraftChange={setFallbackDraft}

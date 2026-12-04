@@ -820,8 +820,15 @@ try {
   await pPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await pPage.getByRole('button', { name: 'Select shape Rectangle' }).click();
   await pPage.locator('.shape-surface').first().waitFor();
+  await pPage.locator('.artboard').click({ position: { x: 42, y: 60 } });
+  await pPage.locator('.board-background-control summary').click();
+  const projectBoardColor = pPage.getByLabel('Board background hex value', { exact: true });
+  await projectBoardColor.fill('#aab7c9');
+  await projectBoardColor.press('Enter');
+  await pPage.locator('.layer-item[data-layer-kind="shape"] .layer-row').click();
   const baselineShapeFill = await pPage.evaluate(() => getComputedStyle(document.querySelector('.shape-surface')).backgroundColor);
   const baselineArtboardBg = await pPage.evaluate(() => getComputedStyle(document.querySelector('.artboard')).backgroundColor);
+  assert.equal(baselineArtboardBg, 'rgb(170, 183, 201)');
   await pButton('Export code').click();
   const baselineTsx = await pPage.getByRole('dialog').locator('.export-code-box code').textContent();
   await pPage.keyboard.press('Escape');
@@ -882,7 +889,7 @@ try {
   await checkRenderedSymbols(pPage);
   assert.ok(!reloadUrls.some(u => u.includes('material-color-utilities')), 'Expected persisted custom theme reload with zero lazy chunk fetch');
 
-  // User artboard, shape fill, and TSX export remain 100% isolated under custom theme + dark appearance.
+  // A project board override, shape fill, and the TSX export remain isolated under custom theme + dark appearance.
   await pButton('Personalize theme').click();
   await pButton('Dark theme').click();
   await pPage.keyboard.press('Escape');
@@ -1343,8 +1350,7 @@ try {
 
   const cloudCard = libPage.locator('.lib-card').filter({ hasText: 'Cloud Stack' });
   const tiltCard = libPage.locator('.lib-card').filter({ hasText: 'Tilt Card' });
-  await cloudCard.locator('.lib-card-cap').waitFor();
-  assert.equal(await tiltCard.locator('.lib-card-cap').count(), 0);
+  assert.equal(await libPage.getByText('Opens an editable Playground project', { exact: false }).count(), 0);
 
   // Interact with both cards directly inside Library previews.
   const cloudPreviewBtn = cloudCard.getByRole('button', { name: 'Cloud provider cards: Google Cloud, AWS and Azure' });
@@ -1497,6 +1503,7 @@ try {
   await libPage.getByLabel('Component file name').press('Enter');
   await libPage.locator('.layer-item').first().locator('.layer-row').click();
   await libPage.getByLabel('Y', { exact: true }).fill('24');
+  await libPage.getByLabel('Y', { exact: true }).press('Enter');
   await libPage.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
 
   await libPage.locator('nav a[href="#library"]').click();
@@ -1902,6 +1909,7 @@ try {
   await vecPage.getByLabel('Stroke hex value', { exact: true }).fill('#ff6f00');
   await vecPage.getByLabel('Stroke opacity', { exact: true }).fill('50');
   await vecPage.getByLabel('Layer opacity', { exact: true }).fill('80');
+  await vecPage.getByLabel('Layer opacity', { exact: true }).press('Enter');
   await vecPage.waitForFunction(() => {
     const layer = document.querySelector('.artboard .canvas-layer');
     const p = document.querySelector('.artboard .canvas-layer svg #A');
@@ -2201,6 +2209,7 @@ try {
   await gPage.getByLabel('Rotation', { exact: true }).fill('30');
   await gPage.getByLabel('Scale', { exact: true }).fill('1.25');
   await gPage.getByLabel('Layer opacity', { exact: true }).fill('75');
+  await gPage.getByLabel('Layer opacity', { exact: true }).blur();
   const waitForSettledFirstChild = async () => {
     let prev = await gPage.locator('.artboard .canvas-layer:not(.is-group)').first().boundingBox();
     for (let i = 0; i < 12; i++) {

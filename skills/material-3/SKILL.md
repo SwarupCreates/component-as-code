@@ -10,6 +10,12 @@ description: >
 
 # Material Design 3
 
+## CAC web inspector
+
+- Validate container widths of 240, 260, 280, 320 and 375 CSS px in addition to viewport sizes. Inputs, fieldsets, sliders, swatches and buttons must fit their panels. Correct sizing rather than masking overflow.
+- Reuse existing controls and preserve natural Google Sans Flex typography. Remove duplicate labels, swatches, inputs and unnecessary fieldsets. Inspect browser screenshots for visual hierarchy and consistent controls.
+- Verify small batches independently and update the handoff immediately after each checkpoint. Run focused tests per batch and the full suite at final closeout.
+
 This skill guides implementation of Google's Material Design 3 (MD3) — a personal, adaptive, expressive design system. MD3 uses dynamic color, tonal surfaces, rounded shapes, and spring-based motion to create UIs that feel alive and personal.
 
 ## Philosophy

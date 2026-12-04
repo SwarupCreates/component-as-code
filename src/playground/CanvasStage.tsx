@@ -5,6 +5,7 @@ import { shapeEnterSpring, useLayoutMotion } from '../motion';
 import type { EditorToolId } from './commands';
 import { componentTransitions, computeStageBounds, transformStyle, hasArtworkReflection } from './composition';
 import { Icon } from '../components/Icon';
+import { contrastRatioHex } from '../personalization/colorMath';
 import { usePenDraft, type PenContinuation, type PenDraftActions } from './usePenDraft';
 import { useVectorPointEditor, type PointEditSelection } from './useVectorPointEditor';
 import { VectorOverlay } from './VectorOverlay';
@@ -134,6 +135,7 @@ type DragSession =
     };
 
 type CanvasStageProps = {
+  boardBackground: string;
   gradientChannel: PaintChannel | null;
   onCommitGradient: (id: string, patch: Partial<LayerProps>) => void;
   layers: LayerBase[];
@@ -540,6 +542,7 @@ function snapCoordinate(
 }
 
 export function CanvasStage({
+  boardBackground,
   gradientChannel,
   onCommitGradient,
   layers,
@@ -1351,6 +1354,9 @@ export function CanvasStage({
     : pointEditor.cursor ? pointEditor.cursor
     : activeTool;
   const zoomPct = Math.round(viewport.zoom * 100);
+  const boardInk = contrastRatioHex(boardBackground, '#000000') >= contrastRatioHex(boardBackground, '#ffffff')
+    ? '#000000'
+    : '#ffffff';
 
   return (
     <div
@@ -1369,10 +1375,13 @@ export function CanvasStage({
           data-canvas-cursor={canvasCursor}
           style={
             !preview
-              ? {
+              ? ({
+                  '--board-background': boardBackground,
+                  '--board-ink': boardInk,
+                  '--board-label': boardInk,
                   backgroundPosition: `calc(50% + ${viewport.panX}px) calc(50% + ${viewport.panY}px)`,
                   backgroundSize: `${Math.max(8, 16 * viewport.zoom)}px ${Math.max(8, 16 * viewport.zoom)}px`,
-                }
+                } as React.CSSProperties)
               : undefined
           }
           onPointerMove={handlePointerMove}
