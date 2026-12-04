@@ -2,6 +2,10 @@ import { createTiltCardFixture } from '../playground/defaults';
 import { SUPPORTED_MOTION_ENGINES } from '../playground/engines';
 import type { ComponentProject, MotionEngine } from '../playground/types';
 import { CLOUD_STACK_LIMITATIONS, createCloudStackProject } from './templates/cloudStackTemplate';
+import {
+  PULL_CORD_LANTERN_LIMITATIONS,
+  createPullCordLanternProject,
+} from './templates/lanternTemplate';
 import type {
   LibraryCategory,
   LibraryComponentEntry,
@@ -92,9 +96,47 @@ const cloudStackEntry: LibraryComponentEntry = {
   },
 };
 
+const pullCordLanternEntry: LibraryComponentEntry = {
+  id: 'pull-cord-lantern',
+  name: 'Pull-Cord Lantern',
+  description:
+    'Pull to toggle the light and dark appearance with a spring-return cord, preserved SVG glow, and optional click sound. Hover does not toggle.',
+  category: 'Toggles',
+  kind: 'Theme switch',
+  version: '1.0.0',
+  origin: 'handcrafted',
+  framework: 'react',
+  defaultEngine: 'framer-motion',
+  supportedEngines: ['framer-motion', 'animejs', 'css'],
+  tags: ['lantern', 'toggle', 'theme', 'light', 'dark', 'spring', 'svg', 'gradient', 'glow', 'audio'],
+  states: ['Off', 'Lit', 'Pulling (Off)', 'Pulling (Lit)'],
+  author: 'Component as Code',
+  license: 'MIT',
+  editability: {
+    level: 'partial',
+    summary:
+      'Editable SVG vectors and spring-powered Prototype states; blur filters stay preserved, while audio and host callbacks are reference-only.',
+    limitations: PULL_CORD_LANTERN_LIMITATIONS,
+  },
+  preview: {
+    backdrop: '#f4f3ef',
+    interactiveHint: 'Pull to toggle · Hover alone does not change the theme',
+  },
+  createProject(engine = 'framer-motion'): ComponentProject {
+    return createPullCordLanternProject(engine);
+  },
+  handcrafted: {
+    exportName: 'LanternToggle',
+    exportStyle: 'named',
+    loadComponent: () => import('./fixtures/LanternLibraryPreview'),
+    loadSource: async () => (await import('./fixtures/LanternToggle.tsx?raw')).default,
+  },
+};
+
 export const LOCAL_LIBRARY_COMPONENTS: readonly LibraryComponentEntry[] = [
   cloudStackEntry,
   tiltCardEntry,
+  pullCordLanternEntry,
 ];
 
 export function filterLibraryComponents(

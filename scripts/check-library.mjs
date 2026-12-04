@@ -163,6 +163,7 @@ try {
   } = await server.ssrLoadModule('/src/library/registry.ts');
   const { createExpressiveCacLogoProject } = await server.ssrLoadModule('/src/library/templates/expressiveCacLogo.ts');
   const { CLOUD_STACK_LIMITATIONS } = await server.ssrLoadModule('/src/library/templates/cloudStackTemplate.ts');
+  const { PULL_CORD_LANTERN_LIMITATIONS } = await server.ssrLoadModule('/src/library/templates/lanternTemplate.ts');
   const { generateComponentCode } = await server.ssrLoadModule('/src/playground/codegen.ts');
   const { compilePreviewModule } = await server.ssrLoadModule('/src/preview/compile.ts');
   const { createStarterZip } = await server.ssrLoadModule('/src/playground/starterZip.ts');
@@ -170,16 +171,22 @@ try {
   const all = await localLibraryRegistry.listComponents();
   assert.deepEqual(
     all.map(c => c.id),
-    ['cloud-stack', 'tilt-card'],
+    ['cloud-stack', 'tilt-card', 'pull-cord-lantern'],
   );
 
   const cloudEntry = all.find(c => c.id === 'cloud-stack');
   const tiltEntry = all.find(c => c.id === 'tilt-card');
+  const lanternEntry = all.find(c => c.id === 'pull-cord-lantern');
   assert.equal(cloudEntry.origin, 'handcrafted');
   assert.equal(cloudEntry.editability.level, 'partial');
   assert.ok(CLOUD_STACK_LIMITATIONS.length >= 3);
   assert.equal(tiltEntry.origin, 'playground');
   assert.equal(tiltEntry.editability.level, 'full');
+  assert.equal(lanternEntry.origin, 'handcrafted');
+  assert.equal(lanternEntry.category, 'Toggles');
+  assert.equal(lanternEntry.editability.level, 'partial');
+  assert.ok(PULL_CORD_LANTERN_LIMITATIONS.some(item => item.includes('Web Audio')));
+  assert.ok(PULL_CORD_LANTERN_LIMITATIONS.some(item => item.includes('callback')));
   assert.equal(all.some(c => c.id === 'expressive-cac-logo'), false);
   const internalLogoProject = createExpressiveCacLogoProject();
   assert.deepEqual(internalLogoProject.states.map(state => state.name), ['Default', 'Hover', 'Press']);
@@ -190,7 +197,7 @@ try {
 
   assert.deepEqual(
     filterLibraryComponents(all, { origin: 'handcrafted' }).map(c => c.id),
-    ['cloud-stack'],
+    ['cloud-stack', 'pull-cord-lantern'],
   );
   assert.deepEqual(
     filterLibraryComponents(all, { origin: 'playground' }).map(c => c.id),
@@ -204,7 +211,10 @@ try {
     filterLibraryComponents(all, { query: 'tilt' }).map(c => c.id),
     ['tilt-card'],
   );
-  assert.deepEqual(filterLibraryComponents(all, { category: 'Toggles' }), []);
+  assert.deepEqual(
+    filterLibraryComponents(all, { category: 'Toggles' }).map(c => c.id),
+    ['pull-cord-lantern'],
+  );
 
   // Mutating an editable copy returned from registry must never mutate subsequent copies.
   const cloudCopyA = createEditableProjectFromEntry(cloudEntry);
@@ -250,6 +260,26 @@ try {
   assert.equal(incoming.get('cs-outline').opacity.config.durationMs, 400);
   assert.equal(incoming.get('cs-outline').opacity.delayMs, 100);
 
+  const lanternCopy = createEditableProjectFromEntry(lanternEntry);
+  assert.equal(lanternCopy.fileName, 'PullCordLantern');
+  assert.deepEqual(lanternCopy.states.map(state => state.name), ['Off', 'Lit', 'Pulling (Off)', 'Pulling (Lit)']);
+  const lanternCord = lanternCopy.layers.find(layer => layer.sourceSvgId === 'lantern-cord');
+  const lanternGlow = lanternCopy.layers.find(layer => layer.sourceSvgId === 'lantern-glow');
+  assert.ok(lanternCord && lanternGlow, 'Lantern cord and filtered glow should remain distinct editable layers.');
+  const lanternOff = lanternCopy.states.find(state => state.name === 'Off');
+  const lanternPullingOff = lanternCopy.states.find(state => state.name === 'Pulling (Off)');
+  const pullRule = lanternOff.interactions?.find(rule => rule.trigger === 'while-pressing');
+  assert.ok(pullRule, 'Lantern Off state should pull on press.');
+  assert.equal(lanternOff.interactions?.some(rule => rule.trigger === 'while-hovering'), false);
+  assert.deepEqual(pullRule.transition.spring, { stiffness: 400, damping: 25, mass: 1 });
+  assert.ok(pullRule.transition.layerTiming?.[lanternCord.id], 'Cord spring timing must use its materialized layer ID.');
+  assert.ok(pullRule.transition.layerTiming?.[lanternGlow.id]?.opacity);
+  assert.equal(pullRule.transition.layerTiming?.[lanternGlow.id]?.opacity.durationMs, 400);
+  assert.equal(pullRule.transition.layerTiming?.['lantern-cord'], undefined);
+  assert.equal(
+    lanternPullingOff.layers[lanternCord.id].y - lanternOff.layers[lanternCord.id].y,
+    -15,
+  );
 
   // 3. Verify reference CloudStack.tsx verbatim fidelity, strict tsc, dual-instance gradient IDs & ZIP packaging.
   const diskCloudStack = await readFile(
@@ -303,10 +333,11 @@ try {
   assert.match(zipFiles.get('src/main.tsx'), /import ExportedComponent from '\.\/components\/CloudStack';/);
   assert.equal(zipFiles.get('src/components/CloudStack.tsx'), diskCloudStack);
 
-  // 4. Verify CAC-generated code from BOTH editable Library templates compiles strictly across all 3 engines + TSX/JSX.
+  // 4. Verify all editable Library templates compile strictly across all 3 engines + TSX/JSX.
   for (const [entry, expectedName] of [
     [cloudEntry, 'CloudStack'],
     [tiltEntry, 'TiltCard'],
+    [lanternEntry, 'PullCordLantern'],
   ]) {
     for (const engine of ['framer-motion', 'animejs', 'css']) {
       const editable = createEditableProjectFromEntry(entry, engine);
@@ -340,7 +371,7 @@ try {
     }
   }
 
-  // 5. WebKit harness check: Library cards, no intermediate modal, no card copy/download shortcuts, direct Inspect callback & error boundary.
+  // 5. WebKit harness check: Library cards, interactive previews, direct Inspect callback & error boundary.
   await server.listen();
   const address = server.httpServer.address();
   const origin = `http://127.0.0.1:${address.port}`;
@@ -353,12 +384,13 @@ try {
   page.on('pageerror', err => pageErrors.push(err.message));
 
   await page.goto(origin + '/__fixture-library.html');
-  await page.locator('.lib-card').nth(1).waitFor({ timeout: 10000 });
+  await page.locator('.lib-card').nth(2).waitFor({ timeout: 10000 });
   assert.deepEqual(pageErrors, [], `Unexpected pageerror under LazyMotion strict: ${JSON.stringify(pageErrors)}`);
 
-  assert.equal(await page.locator('.lib-card').count(), 2);
+  assert.equal(await page.locator('.lib-card').count(), 3);
   assert.equal(await page.locator('.lib-card button[aria-label*="Copy"], .lib-card button[aria-label*="Download"]').count(), 0);
-  assert.equal(await page.getByText('Opens an editable Playground project', { exact: false }).count(), 0);
+  assert.equal(await page.getByText('Opens an editable Playground project', { exact: false }).count(), 1);
+  assert.equal(await page.getByText(/audio and host callbacks are reference-only/).count(), 1);
 
   const cloudBtn = page.getByRole('button', { name: 'Cloud provider cards: Google Cloud, AWS and Azure' }).first();
   await cloudBtn.waitFor({ timeout: 10000 });
@@ -390,20 +422,22 @@ try {
     for (const card of cards) {
       assert.ok(Math.abs(card.height - card.width * 3 / 4) <= 1, 'Preview aspect ratio at ' + width);
     }
-    if (Math.abs(cards[0].top - cards[1].top) <= 1) {
-      assert.ok(Math.abs(cards[0].title - cards[1].title) <= 1, 'Title alignment at ' + width);
-      assert.ok(Math.abs(cards[0].action - cards[1].action) <= 1, 'Footer alignment at ' + width);
+    if (cards.every(card => Math.abs(card.top - cards[0].top) <= 1)) {
+      for (const card of cards.slice(1)) {
+        assert.ok(Math.abs(cards[0].title - card.title) <= 1, 'Title alignment at ' + width + ': ' + JSON.stringify(cards));
+        assert.ok(Math.abs(cards[0].action - card.action) <= 1, 'Footer alignment at ' + width + ': ' + JSON.stringify(cards));
+      }
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 
   await page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Handcrafted' }).click();
-  assert.equal(await page.locator('.lib-card').count(), 1);
-  await page.getByRole('button', { name: /Inspect & code/i }).first().click();
+  assert.equal(await page.locator('.lib-card').count(), 2);
+  await page.locator('.lib-card').filter({ hasText: 'Pull-Cord Lantern' }).getByRole('button', { name: /Inspect & code/i }).click();
 
   // Direct Playground handoff: no detail modal dialog must open.
   assert.equal(await page.getByRole('dialog').count(), 0);
-  assert.deepEqual(await page.evaluate(() => window.__inspectedEntries), [{ id: 'cloud-stack', name: 'Cloud Stack' }]);
+  assert.deepEqual(await page.evaluate(() => window.__inspectedEntries), [{ id: 'pull-cord-lantern', name: 'Pull-Cord Lantern' }]);
 
   // PreviewErrorBoundary catches crashes and recovers on Retry.
   await page.locator('.lib-preview-error[role="alert"]').waitFor();
@@ -412,7 +446,7 @@ try {
   await page.getByTestId('recovered-preview').waitFor();
 
   await ctx.close();
-  console.log('Passed: public Library registry, internal logo project fixture, CloudStack reference + editable template strict tsc/SSR parity, LazyMotion isolation & direct Inspect handoff.');
+  console.log('Passed: three-component public registry, internal logo project fixture, CloudStack and Lantern native templates, strict exports, responsive cards, LazyMotion isolation and direct Inspect handoff.');
 } finally {
   await browser?.close();
   await server.close();

@@ -260,6 +260,16 @@ nav { display: flex; align-items: center; gap: .35rem; }
 .lib-card { display: flex; flex-direction: column; min-width: 0; container: library-card / inline-size; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--paper); overflow: hidden; transition: border-color var(--motion), box-shadow var(--motion), background-color var(--motion); }
 .lib-card:hover { border-color: var(--md-sys-color-outline); box-shadow: 0 10px 28px -18px #18171140; }
 .lib-preview-stage { position: relative; isolation: isolate; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; aspect-ratio: 4 / 3; padding: clamp(.75rem, 2vw, 1.15rem); color: #242522; color-scheme: light; border-bottom: 1px solid var(--line); overflow: hidden; }
+.lib-preview-stage[data-component-id="pull-cord-lantern"] { padding: 0; }
+.lantern-stage { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 2rem .55rem .35rem; box-sizing: border-box; color-scheme: light; overflow: hidden; transition: background-color 400ms ease, color 400ms ease; }
+.lantern-stage.is-detail { min-height: 19.5rem; padding: 2.5rem 1.5rem 1.25rem; border-radius: .95rem; border: 1px solid var(--line); }
+.lantern-stage-chrome { position: absolute; top: .45rem; left: .55rem; right: .55rem; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: .45rem; pointer-events: none; }
+.lantern-stage-pill, .lantern-sound-btn { pointer-events: auto; display: inline-flex; align-items: center; gap: .32rem; padding: .24rem .52rem; border-radius: 999px; font-size: .71rem; font-weight: 600; line-height: 1.1; border: 1px solid rgba(36, 37, 34, .14); background: rgba(255, 255, 255, .78); color: #242522; backdrop-filter: blur(8px); transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease; }
+.lantern-stage.is-lit .lantern-stage-pill, .lantern-stage.is-lit .lantern-sound-btn { border-color: rgba(255, 255, 255, .18); background: rgba(22, 23, 28, .78); color: #f4efe6; }
+.lantern-sound-btn:hover { background: rgba(255, 255, 255, .96); }
+.lantern-stage.is-lit .lantern-sound-btn:hover { background: rgba(38, 40, 48, .92); }
+.lantern-sound-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.lantern-stage svg { max-width: 100%; max-height: 100%; }
 .lib-playground-frame { position: relative; align-self: stretch; justify-self: stretch; }
 .lib-playground-hit { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 1rem; }
 .lib-playground-hit:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
@@ -273,12 +283,15 @@ nav { display: flex; align-items: center; gap: .35rem; }
 .lib-origin-badge.is-handcrafted { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); border-color: transparent; }
 .lib-card h3 { margin: .1rem 0 0; font-size: 1.15rem; line-height: 1.2; }
 .lib-card-desc { margin: 0; font-size: .84rem; line-height: 1.48; color: var(--muted); }
+.lib-card-cap { margin: 0; font-size: .76rem; line-height: 1.4; color: var(--muted); }
 .lib-card-footer { display: grid; gap: .52rem; margin-top: auto; padding-top: .2rem; }
 .lib-card-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .42rem; font-size: .77rem; color: var(--muted); }
 .lib-card-details { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .42rem; }
 .lib-card-meta i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 .lib-engine-pill { margin-inline-start: auto; }
 @container library-card (max-width: 22rem) {
+  .lib-badge-row { flex-wrap: nowrap; gap: .25rem; }
+  .lib-badge-row > * { padding-inline: .36rem; font-size: .65rem; white-space: nowrap; }
   .lib-card-meta { flex-direction: column; align-items: flex-start; }
   .lib-engine-pill { margin-inline-start: 0; }
 }
@@ -302,6 +315,9 @@ nav { display: flex; align-items: center; gap: .35rem; }
 footer { margin-top: 3.5rem; padding-block: 1.35rem max(1.8rem, calc(env(safe-area-inset-bottom) + 3.25rem)); border-top: 1px solid var(--line); font-size: .81rem; color: var(--muted); }
 footer a { gap: .25rem; }
 footer .symbol { font-size: 1rem; }
+@media (prefers-reduced-motion: reduce) {
+  .lantern-stage, .lantern-stage-pill, .lantern-sound-btn { transition: none; }
+}
 @media (min-width: 1550px) { .motion-sample { min-height: 26rem; } .paper-stack { width: 12rem; } }
 @media (max-width: 960px) {
   .nav-shell { min-height: 4.35rem; }
