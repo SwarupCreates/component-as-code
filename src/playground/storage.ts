@@ -1,3 +1,6 @@
+import { normalizeNativeTextAnimation } from './nativeTextAnimation';
+import { normalizeNativeText, normalizeNativeTypography } from './nativeTextModel';
+import { normalizeNativeTextFont } from './googleFonts';
 import { createInitialProject } from './defaults';
 import { normalizeHierarchy } from './hierarchy';
 import { normalizeVectorGeometry } from './vectorPath';
@@ -59,6 +62,11 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
       }
       if (layer.kind === 'path') {
         return { ...layer, geometry: normalizeVectorGeometry(layer.geometry) };
+      }
+      if (layer.kind === 'text') {
+        return { ...layer, text: normalizeNativeText(layer.text), font: normalizeNativeTextFont(layer.font),
+          typography: layer.typography ? normalizeNativeTypography(layer.typography) : undefined,
+          animation: layer.animation ? normalizeNativeTextAnimation(layer.animation) : undefined };
       }
       if (layer.kind === 'icon' && layer.graphic) {
         const imported = isImportedSvgGraphic(layer.graphic);

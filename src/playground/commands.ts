@@ -1,6 +1,6 @@
 import type { ShapeType } from './types';
 
-export type EditorToolId = 'select' | 'pan' | 'shape' | 'icons' | 'svg' | 'pen';
+export type EditorToolId = 'select' | 'pan' | 'shape' | 'icons' | 'svg' | 'pen' | 'text';
 
 export type ToolDefinition = {
   id: EditorToolId;
@@ -15,6 +15,7 @@ export const EDITOR_TOOL_REGISTRY: ToolDefinition[] = [
   { id: 'select', label: 'Select', shortcut: 'V', enabled: true, batch: 2, kind: 'mode' },
   { id: 'pan', label: 'Hand / Pan', shortcut: 'H', enabled: true, batch: 2, kind: 'mode' },
   { id: 'pen', label: 'Pen Tool', shortcut: 'P', enabled: true, batch: 3, kind: 'mode' },
+  { id: 'text', label: 'Text Tool', shortcut: 'T', enabled: true, batch: 7, kind: 'mode' },
   { id: 'shape', label: 'Shape tools', enabled: true, batch: 2, kind: 'flyout' },
   { id: 'icons', label: 'Icons', enabled: true, batch: 2, kind: 'action' },
   { id: 'svg', label: 'Import SVG', enabled: true, batch: 2, kind: 'action' },
@@ -39,6 +40,7 @@ export type EditorCommandId =
   | 'tool.select'
   | 'tool.pan'
   | 'tool.pen'
+  | 'tool.text'
   | 'tool.shape.rectangle'
   | 'tool.shape.ellipse'
   | 'tool.shape.line'
@@ -156,6 +158,7 @@ export function matchEditorCommand(
     if (lower === 'v') return { command: 'tool.select' };
     if (lower === 'h') return { command: 'tool.pan' };
     if (lower === 'p') return { command: 'tool.pen' };
+  if (lower === 't') return { command: 'tool.text' };
     if (lower === 'r') return { command: 'tool.shape.rectangle' };
     if (lower === 'o') return { command: 'tool.shape.ellipse' };
     if (lower === 'l') return { command: 'tool.shape.line' };

@@ -42,6 +42,8 @@ import {
   type Srt2D,
 } from './transforms';
 import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
+import { NATIVE_TEXT_HEIGHT, NATIVE_TEXT_WIDTH } from './nativeTextModel';
+import { NativeText, NativeTextEditor } from './NativeText';
 import { clientToCanvasCartesian, INITIAL_VIEWPORT, zoomViewportAtCenter, zoomViewportAtClientPoint, type ViewportState } from './viewport';
 import {
   clamp,
@@ -153,6 +155,10 @@ type CanvasStageProps = {
   penContinuation: PenContinuation | null;
   nextVectorId: (prefix: string) => string;
   onCreateVectorPath: (path: VectorSubpath) => void;
+  textEditLayerId: string | null;
+  onBeginTextEdit: (id: string) => void;
+  onFinishTextEdit: (id: string, content: string | null) => void;
+  onFinishTextPlacement: (point: { x: number; y: number }, content: string | null) => void;
   pointEdit: PointEditSelection | null;
   onStartPointEdit: (id: string) => void;
   onSelectVectorAnchors: (ids: string[]) => void;
@@ -201,6 +207,10 @@ export function ComponentComposition({
   onPointerDownRoot,
   onPointerDownLayer,
   onClickLayer,
+  textEditLayerId,
+  onFinishTextEdit,
+  textPlacement,
+  onFinishTextPlacement,
   onPointerDownHandle,
   enteringLayerIds,
   onLayerEnterComplete,
@@ -218,6 +228,10 @@ export function ComponentComposition({
   onPointerDownRoot?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onPointerDownLayer?: (layerId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onClickLayer?: (layerId: string, e: React.MouseEvent<HTMLDivElement>) => void;
+  textEditLayerId?: string | null;
+  onFinishTextEdit?: (id: string, content: string | null) => void;
+  textPlacement?: { x: number; y: number } | null;
+  onFinishTextPlacement?: (content: string | null) => void;
   onPointerDownHandle?: (
     layerId: string,
     corner: HandleCorner,
@@ -339,7 +353,11 @@ export function ComponentComposition({
         onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
       >
         {reflectArtwork(states, layer.id, props, <>
-        {(layer.kind === 'shape' || layer.kind === 'path') ? (() => {
+        {layer.kind === 'text' ? (
+          textEditLayerId === layer.id && onFinishTextEdit
+            ? <NativeTextEditor key={layer.id} initial={layer.text} font={layer.font} typography={layer.typography} onFinish={content => onFinishTextEdit(layer.id, content)} />
+            : <NativeText text={layer.text} font={layer.font} typography={layer.typography} />
+        ) : (layer.kind === 'shape' || layer.kind === 'path') ? (() => {
           const frames = nativePaintFrames(states, layer);
           const patterned = hasStrokePattern(states, layer.id);
           const shapeSurface = (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
@@ -490,6 +508,10 @@ export function ComponentComposition({
       )}
 
       {rootLayers.map(renderNode)}
+      {textPlacement && onFinishTextPlacement && <div className="native-text-draft" style={{
+        left: textPlacement.x - NATIVE_TEXT_WIDTH / 2, top: -textPlacement.y - NATIVE_TEXT_HEIGHT / 2,
+        width: NATIVE_TEXT_WIDTH, height: NATIVE_TEXT_HEIGHT,
+      }}><NativeTextEditor initial="" onFinish={onFinishTextPlacement} /></div>}
 
       {interactive && multiBox && (
         <div
@@ -567,6 +589,10 @@ export function CanvasStage({
   penContinuation,
   nextVectorId,
   onCreateVectorPath,
+  textEditLayerId,
+  onBeginTextEdit,
+  onFinishTextEdit,
+  onFinishTextPlacement,
   pointEdit,
   onStartPointEdit,
   onSelectVectorAnchors,
@@ -601,6 +627,10 @@ export function CanvasStage({
   onCreateDrawnShape,
 }: CanvasStageProps) {
   const artboardRef = useRef<HTMLDivElement>(null);
+  const [textPlacement, setTextPlacement] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (preview || activeTool !== 'text') setTextPlacement(null);
+  }, [preview, activeTool]);
   const dragRef = useRef<DragSession | null>(null);
   const layerClicks = useRef<{ id: string; x: number; y: number; time: number } | null>(null);
   const isLayerDrag = useRef(false);
@@ -804,7 +834,7 @@ export function CanvasStage({
       startPanSession(e);
       return;
     }
-    if (penEnabled || editingPoints) return;
+    if (penEnabled || editingPoints || activeTool === 'text') return;
     e.stopPropagation();
     onSelect({ type: 'root' });
     gestureDidMutateRef.current = false;
@@ -842,6 +872,9 @@ export function CanvasStage({
     } else if (layerMap.get(targetId)?.kind === 'path') {
       layerClicks.current = null;
       onStartPointEdit(targetId);
+    } else if (layerMap.get(targetId)?.kind === 'text') {
+      layerClicks.current = null;
+      onBeginTextEdit(targetId);
     }
   }
 
@@ -852,7 +885,7 @@ export function CanvasStage({
       startPanSession(e);
       return;
     }
-    if (penEnabled || editingPoints || (activeTool === 'shape' && pendingShapeType)) {
+    if (penEnabled || editingPoints || activeTool === 'text' || (activeTool === 'shape' && pendingShapeType)) {
       // Allow drawing shapes cleanly even when cursor starts over existing layer artwork.
       return;
     }
@@ -957,7 +990,7 @@ export function CanvasStage({
     if (!artEl) return;
     if (
       e.target instanceof HTMLElement &&
-      e.target.closest('.canvas-hud, .editor-floating-toolbar-anchor, button, a, input')
+      e.target.closest('.canvas-hud, .editor-floating-toolbar-anchor, button, a, input, textarea')
     ) {
       return;
     }
@@ -969,6 +1002,15 @@ export function CanvasStage({
 
     const rect = artEl.getBoundingClientRect();
     const canvasPt = clientToCanvasCartesian(e.clientX, e.clientY, rect, viewport);
+    if (activeTool === 'text' && e.isPrimary && e.button === 0) {
+      // Keep the pointer's default focus action from blurring the new textarea.
+      e.preventDefault();
+      if (!textPlacement) {
+        const rel = relativeSrt({ ...rootProps, scale: rootProps.scale || 1 }, { ...canvasPt, rotation: 0, scale: 1 }).srt;
+        setTextPlacement({ x: Math.round(rel.x + NATIVE_TEXT_WIDTH / 2), y: Math.round(rel.y - NATIVE_TEXT_HEIGHT / 2) });
+      }
+      return;
+    }
     if (penEnabled) {
       pen.down(e, canvasPt);
       return;
@@ -1578,6 +1620,14 @@ export function CanvasStage({
               onPointerDownRoot={handlePointerDownRoot}
               onPointerDownLayer={handlePointerDownLayer}
               onClickLayer={handleClickLayer}
+              textEditLayerId={textEditLayerId}
+              onFinishTextEdit={onFinishTextEdit}
+              textPlacement={textPlacement}
+              onFinishTextPlacement={content => {
+                if (!textPlacement) return;
+                setTextPlacement(null);
+                onFinishTextPlacement(textPlacement, content);
+              }}
               onPointerDownHandle={handlePointerDownHandle}
             />
             {gradientKey && gradientDefinition && gradientProps && gradientWorld &&

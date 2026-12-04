@@ -1,4 +1,5 @@
 import { reflectArtwork } from './reflectArtwork';
+import { NativeText } from './NativeText';
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, m, useReducedMotion, type Transition } from 'motion/react';
 import { animate, cubicBezier, spring, type AnimationParams, type JSAnimation } from 'animejs';
@@ -443,7 +444,7 @@ function FramerAnimatedComposition({
         transition={frameTx}
       >
         {reflectArtwork(states, layer.id, props, <>
-        {(layer.kind === 'shape' || layer.kind === 'path') ? (
+        {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
           (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
             <m.div
               className="shape-surface"
@@ -943,7 +944,7 @@ function AnimeAnimatedComposition({
         className={'canvas-layer' + (layer.kind === 'icon' ? ' is-icon' : ' is-shape')}
       >
         {reflectArtwork(states, layer.id, props, <>
-        {(layer.kind === 'shape' || layer.kind === 'path') ? (
+        {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
           (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
             <div
               ref={el => {
@@ -1123,7 +1124,7 @@ function CssAnimatedComposition({
         }}
       >
         {reflectArtwork(states, layer.id, props, <>
-        {(layer.kind === 'shape' || layer.kind === 'path') ? (
+        {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
           (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
             <div
               className="shape-surface"

@@ -329,7 +329,9 @@ export function LayerPanel({
                         />
                       </svg>
                     );
-                  })() : layer.kind === 'path' ? <Icon name="pen" size={15} /> : (
+                  })() : layer.kind === 'path' ? <Icon name="pen" size={15} /> : layer.kind === 'text' ? (
+                    <span className="native-text-tool-symbol is-small" aria-hidden="true">T</span>
+                  ) : (
                     <Icon
                       name={isImportedSvgGraphic(layer.graphic) ? 'code' : 'interests'}
                       size={15}

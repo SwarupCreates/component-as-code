@@ -160,7 +160,7 @@ Implementation and browser fixtures are tracked in the [handoff](../handoff.md) 
 
 ### Batch 7 — Native typography and text animation
 
-Next major feature milestone. The proposed sequencing of UI refinements before 7A–7F awaits user approval.
+Batch 7 followed UI-05 technical closeout. Native text, the starter font catalog, mixed-script fallback, typography controls, text animation and linked-font exports are implemented. The comprehensive live Google Fonts Developer API catalog remains a follow-up requiring a key held server-side. See [handoff](../handoff.md) for verification and manual review.
 
 - **7A.** Native Text Tool with a T shortcut and editable text layers.
 - **7B.** Google Fonts catalog and API integration, searchable font selection, style and weight filters, lazy loading and font previews. Keep restricted API credentials out of frontend code.

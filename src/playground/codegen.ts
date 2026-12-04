@@ -1,3 +1,6 @@
+import { nativeTypographyCss } from './nativeTextModel';
+import { nativeTextAnimationCss, segmentNativeText } from './nativeTextAnimation';
+import { googleFontStylesheetUrl, nativeTextFontCss, nativeTextFontStack } from './googleFonts';
 import {
   buildInteractionButtonProps,
   buildMotionHelpers,
@@ -79,6 +82,17 @@ type LayerCodeParts = {
   animeAnimateBlock?: string;
 };
 
+function buildNativeTextJsx(layer: Extract<LayerBase, { kind: 'text' }>, stateKey: string): string {
+  const css = JSON.stringify({ ...nativeTypographyCss(layer.typography), ...nativeTextFontCss(layer.font, layer.text) });
+  const animated = layer.animation && layer.animation.effect !== 'none' ? layer.animation : null;
+  if (!animated) return '        <span dir="auto" style={' + css + '}>{' + JSON.stringify(layer.text) + '}</span>';
+  const parts = segmentNativeText(layer.text, animated).map(item => {
+    const alternate = item.decoyA ? '<span className="cac-native-text-decoy a" data-cac-decoy={' + JSON.stringify(item.decoyA) + '} /><span className="cac-native-text-decoy b" data-cac-decoy={' + JSON.stringify(item.decoyB) + '} />' : '';
+    return '<span aria-hidden="true" className={' + JSON.stringify('cac-native-text-unit ' + item.effect) + '} style={{animationDelay:' + JSON.stringify(item.delay + 'ms') + '}}><span className="cac-native-text-actual">{' + JSON.stringify(item.text) + '}</span>' + alternate + '</span>';
+  }).join('');
+  return '        <><style>{' + JSON.stringify(nativeTextAnimationCss) + '}</style><span dir="auto" key={' + stateKey + '} aria-label={' + JSON.stringify(layer.text) + '} data-text-animation={' + JSON.stringify(animated.effect) + '} style={' + css + '}>' + parts + '</span></>';
+}
+
 function buildLayerCode(
   project: ComponentProject,
   layer: LayerBase,
@@ -101,7 +115,7 @@ function buildLayerCode(
   const defaultKey = JSON.stringify(project.states[interactionStates(project.states).base].id);
   const expr = `${varName}[${stateKeyExpr}] ?? ${varName}[${defaultKey}]`;
 
-  if (layer.kind === 'group') {
+  if (layer.kind === 'group' || layer.kind === 'text') {
     const entries = project.states.map((st, sIdx) => {
       const p = resolveLayerProps(project.states, sIdx, layer.id);
       const opacityVal = clamp(p.opacity ?? 1, 0, 1);
@@ -126,8 +140,9 @@ function buildLayerCode(
       `${entries.join(',\n')}\n` +
       `  };\n` +
       `  const ${activeVar} = ${expr};`;
+    const inner = layer.kind === 'text' ? buildNativeTextJsx(layer, stateKeyExpr) : childrenJsx;
     const indentedChildren = '\n' + reflectionOpen +
-      (childrenJsx ? indentBlock(childrenJsx, reflected ? 4 : 2) + '\n' : '') + reflectionClose;
+      (inner ? indentBlock(inner, reflected ? 4 : 2) + '\n' : '') + reflectionClose;
 
     if (engine === 'framer-motion') {
       return {
@@ -1014,7 +1029,7 @@ function varyingSlotMapsOrUndefined(map: Map<string, string>): Map<string, strin
 export function generateComponentCode(
   project: ComponentProject,
   format: 'tsx' | 'jsx',
-): { componentName: string; fileName: string; code: string } {
+): { componentName: string; fileName: string; code: string; fontStylesheets: string[] } {
   const ts = format === 'tsx';
   const engine: MotionEngine = project.motionEngine ?? 'framer-motion';
   const componentName = sanitizeIdentifier(project.fileName, 'Untitled');
@@ -1042,7 +1057,7 @@ export function generateComponentCode(
 
   const visibleLayers = flattenVisibleInTreeOrder(project.layers);
   const indexById = new Map(visibleLayers.map((l, idx) => [l.id, idx]));
-  const hasGroupLayer = visibleLayers.some(l => l.kind === 'group');
+  const hasGroupLayer = visibleLayers.some(l => l.kind === 'group' || l.kind === 'text');
   const hasBoxShapeLayer = visibleLayers.some(
     l => l.kind === 'shape' && isBoxShape(resolveShapeType(l)) && !nativePaintFrames(project.states, l) && !hasArtworkReflection(project.states, l.id),
   );
@@ -1086,7 +1101,9 @@ export function generateComponentCode(
     ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent${hasNativePaint ? ', type ElementType' : ''}${decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
     : '';
   const fragmentImport = hasArtworkPaint || rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
-  const imports = `${engineImport}import { ${fragmentImport}${hooks}${reactTypeImports} } from 'react';\n\n`;
+  const fontStylesheets = [...new Set(visibleLayers.flatMap(layer => layer.kind === 'text' ? nativeTextFontStack(layer.font, layer.text).map(googleFontStylesheetUrl) : []))];
+  const fontNotes = fontStylesheets.length ? '// To use the authored web fonts, load these CSS stylesheets in your host app (system fallback is included):\n' + fontStylesheets.map(url => '// ' + url).join('\n') + '\n' : '';
+  const imports = `${fontNotes}${engineImport}import { ${fragmentImport}${hooks}${reactTypeImports} } from 'react';\n\n`;
 
   const tsFrameTypes = ts
     ? `type RootFrame = { x: number; y: number; rotate: number; scale: number; transform: string; reflection?: string };\n` +
@@ -1357,6 +1374,7 @@ export function generateComponentCode(
     componentName,
     fileName,
     code: imports + tsFrameTypes + propsType + motionPreamble + body,
+    fontStylesheets,
   };
 }
 

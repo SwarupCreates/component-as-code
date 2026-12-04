@@ -1,5 +1,40 @@
 # CAC Handoff
 
+## Batch 7F export closeout (5 December 2026, IST)
+
+- **Implemented:** T tool and editable Unicode text layers; curated Google Fonts search, weight/style and script filters, lazy CSS2 loading and script fallback; typography and selected variable axes; character, word and explicit-line fade/typewriter/scramble; exported TSX/JSX and linked-font Starter ZIPs. No dependency, lockfile, storage schema, hosting or port change.
+- **Independently verified:** production and GitHub Pages builds, TypeScript and general export gates; five focused typography browser fixtures in Chrome and WebKit; all six engine/format Starter ZIP builds; strict generated TSX; font stylesheet allowlisting; inspector at 240, 260, 280, 320 and 375 CSS px. An actual Noto Sans Bengali font loaded in Chrome. Existing bundle-size warnings are nonblocking.
+- **Swarup’s manual review:** In a disposable project, add a rectangle. Scrub X with Shift/Alt, Undo, try inline Reset in a secondary state, and check Center. Press T, click the canvas, type two lines (try বাংলা and नमस्ते), then Ctrl+Enter. Double-click the layer to edit. Select a Google Font and adjust the typography; switch to Preview, try an effect and reload to review appearance. Download a Starter ZIP with internet for the font comparison. Manual approval is not recorded.
+- **Limits and next:** The curated catalog is not the full Developer API. Complex scripts animate whole words to preserve shaping, and line animation respects explicit line breaks. Standalone CAC preview is isolated and uses local fallbacks; Starter ZIPs link to remote assets without bundling font binaries. Iconography audit, footer/About, advanced geometry and later roadmap items remain separate.
+
+## Batch 7E text animation
+
+- Added stagger fade, typewriter and scramble by character, word or author-entered line. Character segmentation uses Unicode graphemes; complex-script text keeps complete words, and scramble uses safe reveal where Latin decoys are unsuitable. Preview and generated React share the same timing and reduced-motion behavior. Design continues to show stable editable text.
+- Root build and isolated Chrome/WebKit browser fixtures passed grapheme, word fallback, reduced motion, and Framer Motion/Anime.js/CSS generated previews. Next: 7F package font loading, licensing notes, and final verification.
+
+## Batch 7D typography controls
+
+- Added size, line height, tracking, logical alignment and wrapping controls with shared precision inputs and resets. Supported variable font axes: Inter optical size and Roboto/Open Sans width. Asset URLs request a supported range once for the active axes rather than downloading on every scrub frame.
+- Production build and Chrome/WebKit typography fixture passed, including custom CSS, optical size, undo/redo, reload, live Preview, and generated Preview. Next: 7E text animation; do not reopen 7D unless the later regression finds a problem.
+
+## Batch 7C multilingual text
+
+- Font picker now filters by supported script. Native text preserves literal Unicode and uses CSS native shaping and bidi with targeted script fallback for Bengali, Devanagari, Arabic, Greek and Cyrillic plus system fallback. Requests never include authored text; Google CSS2 public combinations for Inter and the Bengali, Devanagari and Arabic fallbacks returned HTTP 200.
+- Root build and isolated Chrome/WebKit text, font and mixed-script fixtures passed, including reload, RTL direction, fallback stack and search filters. Test CSS is intercepted for deterministic request assertions; script rendering polish remains available for manual review. Next: 7D typography properties.
+
+## Batch 7B Google Fonts
+
+- Added a searchable starter catalog (family and script names), weight/style filters, CSS2 lazy preview/loading and persistent family, weight and style on native text layers. Font requests contain only family/style/weight, never project copy. The app uses a system fallback if CSS loading fails.
+- Root production build and the isolated Chrome/WebKit font fixture passed: selection, lazy request wiring with a mocked stylesheet, weight/style persistence, and generated styles and font hints. Standalone stays network-isolated and uses the fallback when the font is unavailable; exported source provides the stylesheet URLs for its host.
+- Limitation: catalog is curated from Google Fonts rather than the complete remote Developer API, which requires a key. No credentials were added. Next: 7C explicit script filters and mixed-script fallback; no GitHub push for Batch 7B at this checkpoint.
+
+## Batch 7A native text
+
+- Native Text tool adds a real editable text layer using existing version-2 projects, history and layer transforms. Press T or click the toolbar T, click the Design canvas, type, and press Ctrl+Enter or click away to finish. Double-click or use Edit text to reopen. Escape cancels. New blank drafts do not create layers.
+- Uses plain Unicode text and local system fonts. Shared fixed 24 px presentation is intentional for 7A; no Google Fonts picker, rich typography controls or per-character animation in this checkpoint. Text is preserved through save/reload and all three preview/export engines. Editing content updates the shared layer, not only the active state.
+- Verified on existing port 4317 in isolated Chrome and WebKit: creation, cancel, atomic creation undo/redo, inline editing, persistence, narrow toolbar, Framer Motion/Anime.js/CSS Playground Preview and standalone output. The text is emitted as JSX content, not as HTML. The running server was not restarted.
+- Manual review: create a text layer with T, type two lines (try Bengali), save, double-click to edit, and try Preview. Check the look, drawing point and focus on your own display. Next: Batch 7B Google Fonts catalog and picker; then 7C script-aware fallback. No GitHub push for Batch 7A at this checkpoint.
+
 ## Overnight verification (5 December 2026, IST)
 
 - **Independently verified UI-04:** Production build (TypeScript and Vite) passed. On the existing 4317 server, installed Chrome and WebKit passed the precision inspector, horizontal scrub and Material/Prototype fixtures with no uncaught page errors. These cover typing, steppers, inline Reset and Center, responsive layout, reload, modifiers, undo/redo, cancellation, and project/state isolation. The server was not restarted.

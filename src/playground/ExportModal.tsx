@@ -179,6 +179,9 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
           <code>{activeCode}</code>
         </pre>
 
+        {!showSvg && exported.fontStylesheets.length > 0 && <p className="coord-hint">
+          The ZIP loads selected web fonts. The isolated preview uses local fallbacks.
+        </p>}
         {actionError && <p role="status">{actionError}</p>}
         <div className="export-foot">
           <button type="button" className="workbar-tool-btn" onClick={() => {

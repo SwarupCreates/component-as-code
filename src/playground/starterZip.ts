@@ -4,6 +4,7 @@ export type StarterZipSource = {
   componentName: string;
   fileName: string;
   code: string;
+  fontStylesheets?: readonly string[];
 };
 
 export type StarterZipOptions = {
@@ -20,6 +21,21 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+function starterFontStylesheets(fontStylesheets: readonly string[] = []): string {
+  const links: string[] = [];
+  for (const raw of new Set(fontStylesheets)) {
+    let url: URL;
+    try { url = new URL(raw); } catch { continue; }
+    if (url.protocol !== 'https:' || url.hostname !== 'fonts.googleapis.com' || url.port ||
+      url.pathname !== '/css2' || url.username || url.password || url.hash ||
+      [...url.searchParams.keys()].some(key => key !== 'family' && key !== 'display') ||
+      !url.searchParams.has('family') || url.searchParams.get('display') !== 'swap') continue;
+    const href = url.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    links.push('    <link rel="stylesheet" referrerpolicy="no-referrer" href="' + href + '" />\\n');
+  }
+  return links.join('');
 }
 
 export function createStarterZip(
@@ -88,14 +104,16 @@ export function createStarterZip(
     '',
   ].join('\n');
 
+  const fontLinks = starterFontStylesheets(exported.fontStylesheets);
   const indexHtml =
     `<!doctype html>\n<html lang="en">\n  <head>\n` +
     `    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n` +
-    `    <title>${compName}</title>\n  </head>\n  <body>\n` +
+    fontLinks + `    <title>${compName}</title>\n  </head>\n  <body>\n` +
     `    <div id="root"></div>\n    <script type="module" src="/src/main.${ext}"></script>\n  </body>\n</html>\n`;
 
   const readme =
     `# ${compName}\n\nGenerated with Component as Code.\n\n` +
+    (fontLinks ? 'The starter loads its selected Google Fonts stylesheets online. Offline or blocked requests use system fallbacks. Font binaries are not included. If you self-host, retain the relevant family license: https://github.com/google/fonts.\n\n' : '') +
     `\`\`\`sh\nnpm install\nnpm run dev\n\`\`\`\n`;
 
   const entries = [

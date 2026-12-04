@@ -679,6 +679,17 @@
 .vector-editor-anchor, .vector-editor-handle { fill: var(--surface); }
 .vector-editor-anchor.is-selected, .vector-editor-anchor.is-closing { fill: var(--primary); stroke: var(--surface); }
 
+.artboard[data-canvas-cursor="text"] { cursor: text; }
+.native-text-tool-symbol { display: inline-grid; place-items: center; width: 24px; height: 24px; font-size: 17px; font-weight: 650; line-height: 1; }
+.native-text-tool-symbol.is-small { width: 15px; height: 15px; font-size: 12px; }
+.native-font-picker { display: grid; gap: 7px; min-width: 0; margin-top: 8px; }
+.native-font-picker input { width: 100%; min-width: 0; box-sizing: border-box; }
+.native-font-picker-menu { display: grid; gap: 3px; max-height: 160px; overflow: auto; }
+.native-font-picker-option { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.native-font-picker-option[aria-pressed="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.native-text-draft { position: absolute; z-index: 3; }
+.native-text-input { box-sizing: border-box; padding: 0; margin: 0; border: 0; resize: none; background: var(--md-sys-color-surface, #fff); outline: 2px solid var(--md-sys-color-primary, #6750a4); }
+
 .artboard[data-canvas-cursor="shape"] {
   cursor: crosshair;
 }

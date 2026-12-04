@@ -26,3 +26,9 @@ Component as Code uses `@material/material-color-utilities` (`Material Color Uti
 
 - **Copyright:** Google LLC
 - **License:** Apache License, Version 2.0 (`http://www.apache.org/licenses/LICENSE-2.0`)
+
+## Native text Google Fonts
+
+CAC’s native text catalog derives family names and supported variants from [Google Fonts family metadata](https://github.com/google/fonts). When a font is selected or previewed, the app requests its [Google Fonts CSS2 stylesheet](https://developers.google.com/fonts/docs/css2) by family and style; no project text is sent. Native text font binaries are not redistributed in this repository or in Starter ZIPs. The Starter ZIP links to the selected fonts; the isolated CAC preview intentionally falls back to system fonts when the web font is unavailable.
+
+If you choose to self-host an exported font, obtain the file and preserve the copyright and license notices supplied for that family upstream. See [Google Fonts licensing and usage](https://developers.google.com/fonts/faq). System fonts follow the platform’s own licensing.

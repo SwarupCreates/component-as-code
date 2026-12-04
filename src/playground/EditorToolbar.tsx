@@ -149,7 +149,7 @@ export function EditorToolbar({
           aria-label="Editor tools"
         >
           {enabledTools.map(tool => {
-            if (tool.id === 'select' || tool.id === 'pan' || tool.id === 'pen') {
+            if (tool.id === 'select' || tool.id === 'pan' || tool.id === 'pen' || tool.id === 'text') {
               const isActive = activeTool === tool.id;
               const titleText = tool.shortcut ? `${tool.label} (${tool.shortcut})` : tool.label;
               return (
@@ -175,7 +175,8 @@ export function EditorToolbar({
                     />
                   )}
                   <span className="editor-tool-content">
-                    <Icon name={tool.id === 'select' ? 'pointer' : tool.id === 'pan' ? 'hand' : 'pen'} size={PRIMARY_TOOL_ICON_SIZE} />
+                    {tool.id === 'text' ? <span className="native-text-tool-symbol" aria-hidden="true">T</span>
+                      : <Icon name={tool.id === 'select' ? 'pointer' : tool.id === 'pan' ? 'hand' : 'pen'} size={PRIMARY_TOOL_ICON_SIZE} />}
                   </span>
                 </button>
               );

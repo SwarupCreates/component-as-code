@@ -1,4 +1,4 @@
-export type LayerKind = 'shape' | 'icon' | 'group' | 'path';
+export type LayerKind = 'shape' | 'icon' | 'group' | 'path' | 'text';
 
 export type HandleMode = 'corner' | 'smooth' | 'mirrored' | 'independent';
 export type BezierHandle = { dx: number; dy: number };
@@ -178,7 +178,12 @@ type LayerFields = {
 };
 
 export type VectorPathLayer = LayerFields & { kind: 'path'; geometry: VectorGeometry };
-export type LayerBase = VectorPathLayer | (LayerFields & { kind: Exclude<LayerKind, 'path'> });
+export type NativeTextAxes = Partial<Record<'opsz' | 'wdth', number>>;
+export type NativeTextFont = { family: string; weight: number; style: 'normal' | 'italic'; axes?: NativeTextAxes };
+export type NativeTextTypography = { size: number; lineHeight: number; letterSpacing: number; align: 'start' | 'center' | 'end'; wrap: boolean };
+export type NativeTextAnimation = { effect: 'none' | 'stagger' | 'typewriter' | 'scramble'; unit: 'character' | 'word' | 'line'; delay: number };
+export type NativeTextLayer = LayerFields & { kind: 'text'; text: string; font?: NativeTextFont; typography?: NativeTextTypography; animation?: NativeTextAnimation };
+export type LayerBase = VectorPathLayer | NativeTextLayer | (LayerFields & { kind: Exclude<LayerKind, 'path' | 'text'> });
 
 export type MotionEngine = 'framer-motion' | 'animejs' | 'css';
 

@@ -67,6 +67,9 @@ import {
 } from './playground/storage';
 import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './playground/svgPaint';
 import { SvgImportModal } from './playground/SvgImportModal';
+import { NATIVE_TEXT_HEIGHT, NATIVE_TEXT_WIDTH, normalizeNativeText, normalizeNativeTypography } from './playground/nativeTextModel';
+import { normalizeNativeTextFont } from './playground/googleFonts';
+import { normalizeNativeTextAnimation } from './playground/nativeTextAnimation';
 import { getWorldBoundingBox } from './playground/transforms';
 import { useStateInteractionMachine } from './playground/useStateMachine';
 import type { PenContinuation, PenDraftActions } from './playground/usePenDraft';
@@ -87,6 +90,9 @@ import {
   type LayerBase,
   type LayerProps,
   type MotionEngine,
+  type NativeTextAnimation,
+  type NativeTextFont,
+  type NativeTextTypography,
   type RootProps,
   type Selection,
   type ShapeType,
@@ -159,6 +165,7 @@ export default function Playground({
   const [enteredGroupId, setEnteredGroupId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryStack>(() => createEmptyHistory());
   const [activeTool, setActiveTool] = useState<EditorToolId>('select');
+  const [textEditLayerId, setTextEditLayerId] = useState<string | null>(null);
   const penDraftRef = useRef<PenDraftActions | null>(null);
   const [penContinuation, setPenContinuation] = useState<PenContinuation | null>(null);
   const [pointEdit, setPointEdit] = useState<PointEditSelection | null>(null);
@@ -549,6 +556,67 @@ export default function Playground({
     }));
   }
 
+  function finishTextPlacement(point: { x: number; y: number }, content: string | null) {
+    setActiveTool('select');
+    if (content === null || !content.trim()) return;
+    const id = nextId('text');
+    const value = normalizeNativeText(content);
+    commitProjectChange('Add text', prev => ({
+      project: {
+        ...prev, schemaVersion: 2,
+        layers: [...prev.layers, { id, name: 'Text', kind: 'text', text: value, visible: true }],
+        states: prev.states.map(state => state.isBase ? { ...state, layers: { ...state.layers, [id]: {
+          ...createIconDefaults(), ...point, width: NATIVE_TEXT_WIDTH, height: NATIVE_TEXT_HEIGHT,
+        } } } : state),
+      },
+      selection: singleLayerSelection(id),
+    }));
+  }
+
+  function editNativeText(id: string) {
+    setInspectorTab('design');
+    setSelection(singleLayerSelection(id));
+    setTextEditLayerId(id);
+  }
+
+  function setNativeTextFont(id: string, font?: NativeTextFont) {
+    const validated = normalizeNativeTextFont(font);
+    commitProjectChange('Change text font', prev => {
+      const layer = prev.layers.find(item => item.id === id);
+      if (layer?.kind !== 'text' || JSON.stringify(layer.font) === JSON.stringify(validated)) return null;
+      return { project: { ...prev, layers: prev.layers.map(item => item.id === id ? { ...layer, font: validated } : item) } };
+    });
+  }
+
+  function setNativeTextTypography(id: string, typography: NativeTextTypography) {
+    const validated = normalizeNativeTypography(typography);
+    commitProjectChange('Change typography', prev => {
+      const layer = prev.layers.find(item => item.id === id);
+      if (layer?.kind !== 'text' || JSON.stringify(normalizeNativeTypography(layer.typography)) === JSON.stringify(validated)) return null;
+      return { project: { ...prev, layers: prev.layers.map(item => item.id === id ? { ...layer, typography: validated } : item) } };
+    });
+  }
+
+  function setNativeTextAnimation(id: string, animation: NativeTextAnimation) {
+    const validated = normalizeNativeTextAnimation(animation);
+    commitProjectChange('Change text animation', prev => {
+      const layer = prev.layers.find(item => item.id === id);
+      if (layer?.kind !== 'text' || JSON.stringify(normalizeNativeTextAnimation(layer.animation)) === JSON.stringify(validated)) return null;
+      return { project: { ...prev, layers: prev.layers.map(item => item.id === id ? { ...layer, animation: validated } : item) } };
+    });
+  }
+
+  function finishTextEdit(id: string, content: string | null) {
+    setTextEditLayerId(current => current === id ? null : current);
+    if (content === null) return;
+    const value = normalizeNativeText(content);
+    commitProjectChange('Edit text', prev => {
+      const layer = prev.layers.find(l => l.id === id);
+      if (layer?.kind !== 'text' || layer.text === value) return null;
+      return { project: { ...prev, layers: prev.layers.map(l => l.id === id ? { ...layer, text: value } : l) } };
+    });
+  }
+
   function insertShapeLayer(
     shapeType: ShapeType,
     customRect?: { x: number; y: number; width?: number; height?: number },
@@ -726,7 +794,12 @@ export default function Playground({
 
   useEffect(() => {
     setPointEdit(null);
+    setTextEditLayerId(null);
   }, [activeId]);
+
+  useEffect(() => {
+    if (preview || activeTool !== 'select') setTextEditLayerId(null);
+  }, [preview, activeTool]);
 
   useEffect(() => {
     if ((activeTool !== 'select' && !penContinuation) || preview) setPointEdit(null);
@@ -743,7 +816,7 @@ export default function Playground({
     setActiveTool('select');
   }
 
-  function chooseTool(tool: 'select' | 'pan' | 'pen' | 'shape', shapeType?: ShapeType) {
+  function chooseTool(tool: 'select' | 'pan' | 'pen' | 'shape' | 'text', shapeType?: ShapeType) {
     if (activeTool === 'pen') {
       finishPen();
       if (tool === 'pen') tool = 'select';
@@ -1588,6 +1661,10 @@ export default function Playground({
         case 'tool.pen':
           chooseTool('pen');
           break;
+        case 'tool.text':
+          setInspectorTab('design');
+          chooseTool('text');
+          break;
         case 'edit.finishPath':
           finishPen();
           if (penContinuation) setActiveTool('select');
@@ -1861,6 +1938,10 @@ export default function Playground({
             penContinuation={penContinuation}
             nextVectorId={nextId}
             onCreateVectorPath={insertVectorPath}
+            textEditLayerId={textEditLayerId}
+            onBeginTextEdit={editNativeText}
+            onFinishTextEdit={finishTextEdit}
+            onFinishTextPlacement={finishTextPlacement}
             pointEdit={pointEdit}
             onStartPointEdit={id => {
               setInspectorTab('design');
@@ -1882,7 +1963,8 @@ export default function Playground({
                 canGroup={selectedIds.length >= 1}
                 canUngroup={selectedIds.some(id => layerMap.get(id)?.kind === 'group')}
                 onSelectTool={tool => {
-                  if (tool === 'select' || tool === 'pan' || tool === 'pen') {
+                  if (tool === 'select' || tool === 'pan' || tool === 'pen' || tool === 'text') {
+                    if (tool === 'text') setInspectorTab('design');
                     chooseTool(tool);
                   }
                 }}
@@ -1937,6 +2019,10 @@ export default function Playground({
               projectId: activeId, stateId: project.states[stateIndex].id, layerId, channel,
             } : null)}
             onRenameLayer={handleRenameLayer}
+            onEditNativeText={editNativeText}
+            onNativeTextFontChange={setNativeTextFont}
+            onNativeTextTypographyChange={setNativeTextTypography}
+            onNativeTextAnimationChange={setNativeTextAnimation}
             pointEdit={pointEdit}
             onCommitVectorGeometry={commitVectorGeometry}
             onSetVectorGeometryScope={setVectorGeometryScope}

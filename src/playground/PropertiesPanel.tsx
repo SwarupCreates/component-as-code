@@ -1,3 +1,7 @@
+import { NativeTextFontPicker } from './NativeTextFontPicker';
+import type { NativeTextAnimation, NativeTextFont, NativeTextTypography } from './types';
+import { NativeTextAnimationControls } from './NativeTextAnimationControls';
+import { NativeTypographyControls } from './NativeTypographyControls';
 import { NumberInput, type PrecisionOptions } from '../components/PrecisionInput';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { StrokeSelector } from './StrokeSelector';
@@ -74,6 +78,10 @@ type PropertiesPanelProps = {
   onStartPointEdit: (id: string) => void;
   onDeleteVectorAnchors: (ids: string[]) => void;
   onRenameLayer: (id: string, name: string) => void;
+  onEditNativeText: (id: string) => void;
+  onNativeTextFontChange: (id: string, font?: NativeTextFont) => void;
+  onNativeTextTypographyChange: (id: string, typography: NativeTextTypography) => void;
+  onNativeTextAnimationChange: (id: string, animation: NativeTextAnimation) => void;
   preview: boolean;
   inspectorTab: InspectorTab;
   onChangeInspectorTab: (tab: InspectorTab) => void;
@@ -709,6 +717,10 @@ export function PropertiesPanel({
   onStartPointEdit,
   onDeleteVectorAnchors,
   onRenameLayer,
+  onEditNativeText,
+  onNativeTextFontChange,
+  onNativeTextTypographyChange,
+  onNativeTextAnimationChange,
   preview,
   inspectorTab,
   onChangeInspectorTab,
@@ -1160,7 +1172,7 @@ export function PropertiesPanel({
   const importedPaint = isImportedSvg && layer.graphic?.nodes?.length && svgAppearance?.mode === 'override';
   const importedOverlay = importedPaint && artworkGradientOverlay(layer, states, stateIndex);
   const showUniformPaintControls =
-    !isGroup &&
+    !isGroup && layer.kind !== 'text' &&
     (layer.kind === 'shape' || !svgAppearance || !isImportedSvg || svgAppearance.mode === 'override');
   const layerScope = JSON.stringify([currentState.id, layer.id]);
   const layerOpacityPct = Math.round(clamp(props.opacity ?? 1, 0, 1) * 100);
@@ -1184,7 +1196,7 @@ export function PropertiesPanel({
                 ? `Group · ${groupChildCount} ${groupChildCount === 1 ? 'item' : 'items'}`
                 : layer.kind === 'shape'
                   ? `Vector shape · ${shapeDef.name}`
-                  : layer.kind === 'path' ? 'Native vector path' : isImportedSvg
+                  : layer.kind === 'path' ? 'Native vector path' : layer.kind === 'text' ? 'Text layer' : isImportedSvg
                     ? layer.graphic?.preservedReason ? 'Preserved SVG' : `Imported SVG · ${layer.graphic?.name ?? 'SVG'}`
                     : `Symbol · ${layer.graphic?.name ?? 'icon'}`}
             </span>
@@ -1592,6 +1604,13 @@ export function PropertiesPanel({
             onResetAll={() => onResetAllSvgSlotPaints(layer.id)}
           />
         )}
+
+        {layer.kind === 'text' && <div className="prop-group">
+          <button type="button" className="tool-chip" onClick={() => onEditNativeText(layer.id)}>Edit text</button>
+          <NativeTextFontPicker key={layer.id} current={layer.font} onChange={font => onNativeTextFontChange(layer.id, font)} />
+          <NativeTypographyControls value={layer.typography} onChange={value => onNativeTextTypographyChange(layer.id, value)} />
+          <NativeTextAnimationControls text={layer.text} value={layer.animation} onChange={value => onNativeTextAnimationChange(layer.id, value)} />
+        </div>}
 
         {layer.kind === 'path' && <div className="prop-group">
           <label className="proto-row">
