@@ -63,6 +63,18 @@ export type NativePaintTrack = {
 
 const normalized = (value: number, fallback: number) => Number.isFinite(value) ? clamp(value, 0, 1) : fallback;
 
+export function nativeGradientFrame(gradient: NativeGradient, x: number, y: number, width: number, height: number): NonNullable<NativePaintTrack['gradient']> {
+  const coordX = (value: number, fallback: number) => x + normalized(value, fallback) * width;
+  const coordY = (value: number, fallback: number) => y + normalized(value, fallback) * height;
+  const kind = gradient.kind === 'radial' ? 'radial' : 'linear';
+  return {
+    kind, stops: normalizedStops(gradient),
+    coords: kind === 'linear'
+      ? { x1: coordX(gradient.x1, 0), y1: coordY(gradient.y1, 0), x2: coordX(gradient.x2, 1), y2: coordY(gradient.y2, 1) }
+      : { cx: coordX(gradient.cx, 0.5), cy: coordY(gradient.cy, 0.5), r: Math.max(0.001, normalized(gradient.r, 0.5) * Math.max(width, height)) },
+  };
+}
+
 export function nativePaintFrames(states: ComponentState[], layer: LayerBase): NativePaintTrack[][] | null {
   if (layer.kind !== 'shape' && layer.kind !== 'path') return null;
   const patterned = hasStrokePattern(states, layer.id);
@@ -98,14 +110,7 @@ export function nativePaintFrames(states: ComponentState[], layer: LayerBase): N
         const width = bounds?.width ?? Math.max(8, props.width);
         const height = bounds?.height ?? Math.max(8, props.height);
         const origin = bounds ? 0.5 : 0;
-        const x = (value: number, fallback: number) => (normalized(value, fallback) - origin) * width;
-        const y = (value: number, fallback: number) => (normalized(value, fallback) - origin) * height;
-        track.gradient = {
-          kind, stops,
-          coords: kind === 'linear'
-            ? { x1: x(gradient.x1, 0), y1: y(gradient.y1, 0), x2: x(gradient.x2, 1), y2: y(gradient.y2, 1) }
-            : { cx: x(gradient.cx, 0.5), cy: y(gradient.cy, 0.5), r: Math.max(0.001, normalized(gradient.r, 0.5) * Math.max(width, height)) },
-        };
+        track.gradient = nativeGradientFrame(gradient, -origin * width, -origin * height, width, height);
       }
       const entry = tracks.get(key) ?? { sample: track, states: new Map() };
       entry.states.set(index, track);

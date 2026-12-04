@@ -15,7 +15,9 @@ import {
 import { transitionSummary } from './motionMath';
 import { PrototypePanel } from './PrototypePanel';
 import { SelectionColorsSection } from './SelectionColorsSection';
+import type { SvgConversionSummary } from './materializeSvg';
 import { resolveSvgAppearance } from './svgPaint';
+import { artworkGradientOverlay, artworkPaintPlan } from './artworkPaint';
 import { resolveStrokeTrim } from './strokeTrim';
 import { addGradientStop, defaultGradient, editGradientStop, gradientStopId, type PaintChannel } from './nativePaint';
 import {
@@ -102,6 +104,8 @@ type PropertiesPanelProps = {
   onChangeShapeType: (layerId: string, shapeType: ShapeType) => void;
   onOpenIconsForLayer: (layerId: string) => void;
   onSetSvgEditMode: (layerId: string, mode: SvgEditMode) => void;
+  onReviewSvgConversion: (id: string) => SvgConversionSummary;
+  onConvertSvg: (id: string) => SvgConversionSummary;
   onUpdateSvgSlotPaint: (layerId: string, slotId: string, paint: VectorPaint) => void;
   onResetSvgSlotPaint: (layerId: string, slotId: string) => void;
   onResetAllSvgSlotPaints: (layerId: string) => void;
@@ -393,7 +397,7 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
   onChange: (paint: VectorPaint) => void;
   onReset?: () => void;
   active: boolean;
-  onActivate: () => void;
+  onActivate?: () => void;
   onDeactivate: () => void;
   pickerOpen: boolean;
   onPickerOpenChange: (open: boolean) => void;
@@ -468,7 +472,7 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
       if (active) onDeactivate();
     } else {
       if (definition?.kind !== mode) patch({ ...(definition ?? defaultGradient(mode, color)), kind: mode });
-      onActivate();
+      onActivate?.();
     }
   };
   const setColor = (next: string) => {
@@ -541,8 +545,8 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
     </div>
     <details className="paint-advanced">
       <summary>{title} gradient settings</summary>
-      <button type="button" className="tool-chip" aria-pressed={active}
-        onClick={active ? onDeactivate : onActivate}>Edit {channel} gradient on canvas</button>
+      {onActivate && <button type="button" className="tool-chip" aria-pressed={active}
+        onClick={active ? onDeactivate : onActivate}>Edit {channel} gradient on canvas</button>}
       <div className="prop-grid-2">
         <label className="proto-inline-field">
           <span className="proto-inline-label">Position %</span>
@@ -822,6 +826,40 @@ function VectorInspector({ layer, editing, onCommit, onEdit, onDelete, onRename 
   </section>;
 }
 
+function SvgConversionAction({ review, convert }: { review: () => SvgConversionSummary; convert: () => SvgConversionSummary }) {
+  const [report, setReport] = useState<SvgConversionSummary>();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dismiss = () => { setReport(undefined); trigger.current?.focus(); };
+  return (
+    <section className="prop-group svg-conversion" onKeyDown={event => {
+      if (event.key === 'Escape' && report) {
+        event.stopPropagation();
+        dismiss();
+      }
+    }}>
+      <button ref={trigger} type="button" className="tool-chip" onClick={() => report ? dismiss() : setReport(review())}
+        aria-expanded={report !== undefined}>
+        <Icon name="ungroup" size={15} />
+        Convert to editable layers
+      </button>
+      {report && <>
+        <div className="svg-conversion-summary" role="status">
+          {'blocked' in report ? report.blocked : <>
+            <p>{report.paths} editable {report.paths === 1 ? 'path' : 'paths'} · {report.preserved} preserved SVG {report.preserved === 1 ? 'layer' : 'layers'}</p>
+            {report.limitations.length > 0 && <p>Preserved SVG keeps its original geometry. {report.limitations.join(', ')}.</p>}
+          </>}
+        </div>
+        <div className="svg-conversion-actions">
+          {'blocked' in report || <button type="button" className="tool-chip" onClick={() => setReport(convert())}>Convert SVG</button>}
+          <button type="button" className="tool-chip" onClick={dismiss}>
+            {'blocked' in report ? 'Close' : 'Cancel'}
+          </button>
+        </div>
+      </>}
+    </section>
+  );
+}
+
 export function PropertiesPanel({
   boardBackground,
   boardBackgroundIsCustom,
@@ -859,6 +897,8 @@ export function PropertiesPanel({
   onChangeShapeType,
   onOpenIconsForLayer,
   onSetSvgEditMode,
+  onReviewSvgConversion,
+  onConvertSvg,
   onUpdateSvgSlotPaint,
   onResetSvgSlotPaint,
   onResetAllSvgSlotPaints,
@@ -1281,6 +1321,8 @@ export function PropertiesPanel({
   const maxCornerRadius = Math.max(40, Math.round(Math.min(props.width, props.height) / 2));
   const svgAppearance = layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
   const isImportedSvg = Boolean(svgAppearance?.isImportedSvg);
+  const importedPaint = isImportedSvg && layer.graphic?.nodes?.length && svgAppearance?.mode === 'override';
+  const importedOverlay = importedPaint && artworkGradientOverlay(layer, states, stateIndex);
   const showUniformPaintControls =
     !isGroup &&
     (layer.kind === 'shape' || !svgAppearance || !isImportedSvg || svgAppearance.mode === 'override');
@@ -1307,7 +1349,7 @@ export function PropertiesPanel({
                 : layer.kind === 'shape'
                   ? `Vector shape · ${shapeDef.name}`
                   : layer.kind === 'path' ? 'Native vector path' : isImportedSvg
-                    ? `Imported SVG · ${layer.graphic?.name ?? 'SVG'}`
+                    ? layer.graphic?.preservedReason ? 'Preserved SVG' : `Imported SVG · ${layer.graphic?.name ?? 'SVG'}`
                     : `Symbol · ${layer.graphic?.name ?? 'icon'}`}
             </span>
           </div>
@@ -1706,6 +1748,10 @@ export function PropertiesPanel({
             </div>
           )}
 
+        {isImportedSvg && (layer.graphic?.preservedReason
+          ? <p className="inspector-note">{layer.graphic.preservedReason}. Internal geometry stays in SVG.</p>
+          : <SvgConversionAction key={layer.id} review={() => onReviewSvgConversion(layer.id)} convert={() => onConvertSvg(layer.id)} />)}
+
         {isImportedSvg && svgAppearance?.mode === 'preserve' && (
           <SelectionColorsSection
             slots={svgAppearance.slots}
@@ -1741,14 +1787,15 @@ export function PropertiesPanel({
           editing={pointEdit?.layerId === layer.id ? pointEdit : null} onCommit={onCommitVectorGeometry}
           onEdit={() => onStartPointEdit(layer.id)} onDelete={onDeleteVectorAnchors} onRename={onRenameLayer} />}
 
-        {(layer.kind === 'path' ? (props.pathGeometry ?? layer.geometry).subpaths.some(path => path.closed)
-          : layer.kind === 'shape' && shapeDef.editable.fill) &&
+        {(importedPaint || (layer.kind === 'path' ? (props.pathGeometry ?? layer.geometry).subpaths.some(path => path.closed)
+          : layer.kind === 'shape' && shapeDef.editable.fill)) &&
           <NativePaintField {...paintPicker(layer.id, 'fill')} key={currentState.id + layer.id + 'fill'} channel="fill" paint={resolveLayerFillPaint(props)} seed={props.fill}
-            active={gradientChannel === 'fill'} onActivate={() => onGradientChannel(layer.id, 'fill')} onDeactivate={() => onGradientChannel(layer.id, null)}
+            active={gradientChannel === 'fill'} onActivate={importedPaint && !importedOverlay ? undefined : () => onGradientChannel(layer.id, 'fill')} onDeactivate={() => onGradientChannel(layer.id, null)}
             onReset={(['fillPaint', 'fill', 'fillOpacity'] as const).some(key => isLayerOverridden(currentState, layer.id, key))
               ? () => onResetLayer(layer.id, 'fillPaint', 'fill', 'fillOpacity') : undefined}
             onChange={fillPaint => onPatchLayer(layer.id, { fillPaint, ...(fillPaint.kind === 'solid' ? { fill: fillPaint.color, fillOpacity: fillPaint.opacity } : {}) })} />}
-        {showUniformPaintControls && layer.kind === 'icon' && (
+        {importedPaint && layer.graphic && artworkPaintPlan(layer.graphic).limited && <p className="coord-hint">Gradient overrides retain original paint wherever this SVG needs shared references, a stylesheet or unsupported content.</p>}
+        {showUniformPaintControls && layer.kind === 'icon' && !importedPaint && (
           <ColorOpacityField
             title="Fill"
             color={props.fill}
@@ -1823,17 +1870,17 @@ export function PropertiesPanel({
 
         {showUniformPaintControls && (
           <>
-            {(layer.kind === 'path' || layer.kind === 'shape') &&
+            {(layer.kind === 'path' || layer.kind === 'shape' || importedPaint) &&
               <NativePaintField {...paintPicker(layer.id, 'stroke')} key={currentState.id + layer.id + 'stroke'} channel="stroke" paint={resolveLayerStrokePaint(props)} seed={props.stroke}
-                active={gradientChannel === 'stroke'} onActivate={() => onGradientChannel(layer.id, 'stroke')} onDeactivate={() => onGradientChannel(layer.id, null)}
+                active={gradientChannel === 'stroke'} onActivate={importedPaint && !importedOverlay ? undefined : () => onGradientChannel(layer.id, 'stroke')} onDeactivate={() => onGradientChannel(layer.id, null)}
                 onReset={(['strokePaint', 'stroke', 'strokeOpacity'] as const).some(key => isLayerOverridden(currentState, layer.id, key))
                   ? () => onResetLayer(layer.id, 'strokePaint', 'stroke', 'strokeOpacity') : undefined}
                 onChange={strokePaint => onPatchLayer(layer.id, {
                   strokePaint,
                   ...(strokePaint.kind === 'solid' ? { stroke: strokePaint.color, strokeOpacity: strokePaint.opacity } : {}),
-                  ...(strokePaint.kind !== 'none' && !props.strokeWidth ? { strokeWidth: 2 } : {}),
+                  ...(strokePaint.kind !== 'none' && (!importedPaint || isStrokeNone) && !props.strokeWidth ? { strokeWidth: 2 } : {}),
                 })} />}
-            {layer.kind === 'icon' && <ColorOpacityField
+            {layer.kind === 'icon' && !importedPaint && <ColorOpacityField
               title="Stroke"
               color={props.stroke}
               opacity={props.strokeOpacity}

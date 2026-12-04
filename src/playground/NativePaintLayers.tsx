@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type ElementType, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, type ElementType, type ReactNode } from 'react';
 import type { NativePaintTrack } from './nativePaint';
+import type { ArtworkPaintFrame } from './artworkPaint';
 
 // This renderer is also embedded by codegen so preview and starter projects share the same SVG.
 // BEGIN EXPORT
@@ -76,6 +77,7 @@ function NativeGradientTrack({ id, gradient, timing, motion, motionTiming, tween
   );
 }
 
+// BEGIN NATIVE GEOMETRY PAINT
 function NativePaintLayers({ id, tracks, fill, strokes, timing, motion, motionTiming, tween }/*ts*/: NativePaintLayerProps/*end*/) {
   return <>{tracks.map(track => (
     <NativePaintTrackLayer key={track.key} id={id} track={track} fill={fill} strokes={strokes}
@@ -106,6 +108,57 @@ function NativePaintTrackLayer({ id, track, fill, strokes, timing, motion, motio
     </>
   );
 }
+// END NATIVE GEOMETRY PAINT
+
+// BEGIN ARTWORK PAINT
+type ArtworkPaintLayersProps = Pick<NativePaintLayerProps, 'id' | 'timing' | 'motion' | 'motionTiming' | 'tween'> & {
+  frames: ArtworkPaintFrame[] | null;
+  transforms: string[];
+  render: (id: string, frame: ArtworkPaintFrame, timing?: string) => ReactNode;
+};
+
+function artworkShapePaint(id/*ts*/: string/*end*/, frame/*ts*/: ArtworkPaintFrame/*end*/, index/*ts*/: number/*end*/) {
+  const value = (track/*ts*/: NativePaintTrack/*end*/) => track.gradient
+    ? 'url(#' + id + '-' + track.channel + '-' + index + ')' : track.color ?? 'none';
+  return {
+    fill: value(frame.fill), fillOpacity: frame.fill.opacity,
+    stroke: frame.strokeWidth > 0 ? value(frame.stroke) : 'none', strokeOpacity: frame.stroke.opacity,
+    strokeWidth: frame.strokeWidth, strokeLinecap: frame.strokeLinecap, strokeLinejoin: frame.strokeLinejoin,
+  };
+}
+
+function artworkShapeTransition(timing/*ts*/?: string/*end*/) {
+  return timing ? ['fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']
+    .map(property => property + ' ' + timing).join(', ') : undefined;
+}
+
+function ArtworkPaintLayers({ frames, ...props }/*ts*/: ArtworkPaintLayersProps/*end*/) {
+  const last = useRef(frames);
+  if (frames) last.current = frames;
+  return <>{last.current?.map(frame => <ArtworkPaintLayer key={frame.key} {...props} frame={frame} />)}</>;
+}
+
+function ArtworkPaintLayer({ id, frame, transforms, render, timing, motion, motionTiming, tween }/*ts*/: Omit<ArtworkPaintLayersProps, 'frames'> & { frame: ArtworkPaintFrame }/*end*/) {
+  const visible = useRef(frame);
+  if (frame.opacity > 0) visible.current = frame;
+  const branch = id + '-' + frame.key;
+  const paint = visible.current;
+  if (!transforms.length) return <>{render(branch, paint, timing)}</>;
+  return <g data-artwork-paint={frame.key} style={{ opacity: frame.opacity, transition: timing ? 'opacity ' + timing : undefined }}>
+    <defs>{[paint.fill, paint.stroke].map(track => {
+      if (!track.gradient) return null;
+      const root = branch + '-' + track.channel;
+      const Gradient = track.gradient.kind === 'linear' ? 'linearGradient' : 'radialGradient';
+      return <Fragment key={track.channel}>
+        <NativeGradientTrack id={root} gradient={track.gradient} timing={timing} motion={motion} motionTiming={motionTiming} tween={tween} />
+        {transforms.map((matrix, index) => <Gradient key={index} id={root + '-' + index} href={'#' + root}
+          gradientUnits="userSpaceOnUse" gradientTransform={matrix || undefined} />)}
+      </Fragment>;
+    })}</defs>
+    {render(branch, paint, timing)}
+  </g>;
+}
+// END ARTWORK PAINT
 // END EXPORT
 
-export { NativePaintLayers, StrokeDecoration };
+export { NativePaintLayers, StrokeDecoration, ArtworkPaintLayers, artworkShapePaint, artworkShapeTransition };

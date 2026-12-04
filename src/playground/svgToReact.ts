@@ -8,6 +8,7 @@ import {
   type ResolvedSvgAppearance,
 } from './svgPaint';
 import type { SvgEditMode, SvgGraphic, SvgNode } from './types';
+import { artworkPaintAttrs } from './artworkPaint';
 
 export { parseInlineStyleString };
 
@@ -419,6 +420,7 @@ export function parseSvgToGraphic(
       viewBox,
       paths,
       nodes: finalNodes,
+      ...(finalNodes !== nodes ? { rootPresentation: true } : {}),
       paintSlots: extractSvgPaintSlots(finalNodes),
       preserveAspectRatio: rootAttrs.preserveAspectRatio,
       preserveColors: true,
@@ -560,6 +562,9 @@ export type SerializeSvgJsxOptions = {
   appearance?: ResolvedSvgAppearance;
   modeOverride?: SvgEditMode;
   nodeFilter?: 'all' | 'defs-only' | 'visual-only';
+  inDefinition?: boolean;
+  keepDefinitionGroups?: boolean;
+  artworkTargets?: Map<string, number>;
   prefixPath?: string;
   lookups?: ReturnType<typeof buildSlotLookupMaps>;
   slotMapExpr?: string;
@@ -618,12 +623,13 @@ export function serializeSvgNodesToJsx(
     }
 
     const isDef = isSvgDefTag(node.tag);
+    const inDefinition = options.inDefinition || isDef;
     if (filter === 'visual-only' && isDef) {
       return;
     }
     if (filter === 'defs-only') {
       if (!isDef && !nodeContainsDefTag(node)) return;
-      if (!isDef && node.tag.toLowerCase() === 'g') {
+      if (!options.keepDefinitionGroups && !isDef && node.tag.toLowerCase() === 'g') {
         const nestedDefs = serializeSvgNodesToJsx(node.children, indent, {
           ...options,
           referencedIds: refs,
@@ -637,17 +643,24 @@ export function serializeSvgNodesToJsx(
 
     const fillNone = resolveNodeFillNone(node, inheritedNone);
     const attrs: Record<string, string> = { ...node.attrs };
+    if (options.artworkTargets?.size && !inDefinition) delete attrs.id;
+    if (options.keepDefinitionGroups && filter === 'defs-only' && !isDef) delete attrs.id;
     const isShape = SHAPE_TAGS.has(node.tag);
     const mode = options.modeOverride ?? appearance?.mode;
 
-    if (appearance && lookups) {
-      const directives = resolveNodePaintDirectives(
+    if ((appearance && lookups) || options.artworkTargets) {
+      const artworkTarget = options.artworkTargets?.get(nodePath);
+      const directives = !options.artworkTargets && appearance && lookups && (!inDefinition || mode !== 'override') ? resolveNodePaintDirectives(
         node,
         nodePath,
         appearance,
         lookups,
         mode,
-      );
+      ) : {
+        stripAttrKeys: new Set(artworkTarget === undefined ? [] : artworkPaintAttrs),
+        stripStyleKeys: new Set(artworkTarget === undefined ? [] : artworkPaintAttrs),
+        applyAttrs: {} as Record<string, string | number>,
+      };
       for (const k of directives.stripAttrKeys) {
         delete attrs[k];
       }
@@ -655,7 +668,7 @@ export function serializeSvgNodesToJsx(
       const cssTransitionProp = options.animated?.cssTransitionExpr;
       const animEngine = options.animated?.engine;
       const paintExpr = options.paint;
-      const isOverrideShape = mode === 'override' && isShape && Boolean(paintExpr);
+      const isOverrideShape = mode === 'override' && isShape && !inDefinition && !options.artworkTargets && Boolean(paintExpr);
       const fillSlotId =
         mode === 'preserve' && isShape
           ? options.slotByPathAndChannel?.get(`${nodePath}:fill`)
@@ -747,6 +760,15 @@ export function serializeSvgNodesToJsx(
           ),
         )
         .filter((item): item is string => item !== null);
+      if (artworkTarget !== undefined) {
+        const styleIdx = attrLines.findIndex(item => item.startsWith('style={{'));
+        if (styleIdx >= 0) {
+          attrLines[styleIdx] = attrLines[styleIdx].replace(/}\}$/, ', transition: artworkShapeTransition(paintTiming) }}');
+        } else {
+          attrLines.push('style={{ transition: artworkShapeTransition(paintTiming) }}');
+        }
+        attrLines.push(`{...artworkShapePaint(paintId, paintFrame, ${artworkTarget})}`);
+      }
 
       const hasDynamicShapePaint =
         isOverrideShape || Boolean(dynamicProps.fill) || Boolean(dynamicProps.stroke);
@@ -827,6 +849,7 @@ export function serializeSvgNodesToJsx(
         inheritedFillNone: fillNone,
         prefixPath: nodePath,
         lookups,
+        inDefinition,
       });
       if (inner) {
         lines.push(`${open}>\n${inner}\n${pad}</${tagName}>`);
@@ -884,10 +907,12 @@ export function serializeSvgNodesToJsx(
     }
     const inner = serializeSvgNodesToJsx(node.children, indent + 2, {
       ...options,
+      nodeFilter: filter === 'defs-only' && isDef ? 'all' : filter,
       referencedIds: refs,
       inheritedFillNone: fillNone,
       prefixPath: nodePath,
       lookups,
+      inDefinition,
     });
     lines.push(`${open}>\n${inner}\n${pad}</${node.tag}>`);
   });

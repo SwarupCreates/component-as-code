@@ -3,6 +3,7 @@ import type { PaintChannel } from './playground/nativePaint';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
 import { CanvasStage } from './playground/CanvasStage';
+import { materializeSvg, type SvgConversionSummary } from './playground/materializeSvg';
 import {
   isEditableEventTarget,
   isOpenDropdownInDom,
@@ -804,6 +805,24 @@ export default function Playground({
         : prev.layers;
       return { project: { ...prev, layers, states } };
     });
+  }
+
+  function reviewSvgConversion(id: string): SvgConversionSummary {
+    const result = materializeSvg(projectRef.current, id);
+    return 'blocked' in result ? result : { paths: result.paths, preserved: result.preserved, limitations: result.limitations };
+  }
+
+  function convertSvg(id: string): SvgConversionSummary {
+    const result = materializeSvg(projectRef.current, id);
+    if ('blocked' in result) return result;
+    if (commitProjectChange('Convert SVG to editable layers', () => ({
+      project: result.project,
+      selection: singleLayerSelection(id),
+    }))) {
+      setPointEdit(null);
+      setGradientTarget(null);
+    }
+    return { paths: result.paths, preserved: result.preserved, limitations: result.limitations };
   }
 
   function updateSvgSlotPaint(layerId: string, slotId: string, paint: VectorPaint) {
@@ -1916,6 +1935,8 @@ export default function Playground({
               setIconsModal({ open: true, mode: 'replace', layerId })
             }
             onSetSvgEditMode={handleSetSvgEditMode}
+            onReviewSvgConversion={reviewSvgConversion}
+            onConvertSvg={convertSvg}
             onUpdateSvgSlotPaint={updateSvgSlotPaint}
             onResetSvgSlotPaint={resetSvgSlotPaint}
             onResetAllSvgSlotPaints={resetAllSvgSlotPaints}

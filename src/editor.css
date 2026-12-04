@@ -878,6 +878,36 @@
   overflow: visible;
 }
 
+.canvas-layer[data-preserved-svg] {
+  pointer-events: none;
+}
+
+.canvas-layer[data-preserved-svg] .icon-surface > *,
+.canvas-layer[data-preserved-svg] .handles > * {
+  pointer-events: auto;
+}
+
+.svg-conversion {
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.svg-conversion-summary {
+  color: var(--muted);
+  font-size: .78rem;
+  overflow-wrap: anywhere;
+}
+
+.svg-conversion-summary p + p {
+  margin-top: .35rem;
+}
+
+.svg-conversion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
 .icon-surface path {
   transition: var(--composition-path-transition);
 }

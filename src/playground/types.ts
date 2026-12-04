@@ -108,6 +108,8 @@ export type SvgGraphic = {
   rawWidth?: number;
   rawHeight?: number;
   preserveAspectRatio?: string;
+  rootPresentation?: boolean;
+  preservedReason?: string;
 };
 
 export type LayerProps = {
@@ -172,6 +174,7 @@ type LayerFields = {
   graphic?: SvgGraphic;
   parentId?: string;
   childrenIds?: string[];
+  sourceSvgId?: string;
 };
 
 export type VectorPathLayer = LayerFields & { kind: 'path'; geometry: VectorGeometry };

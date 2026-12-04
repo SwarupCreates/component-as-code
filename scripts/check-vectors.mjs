@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createElement, Fragment } from 'react';
 import * as React from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
@@ -79,15 +80,7 @@ if (typeof globalThis.DOMParser === 'undefined') {
   };
 }
 
-const LOGO_SVG = `<svg width="294" height="201" viewBox="0 0 294 201" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="logo">
-<path id="A" d="M122.426 115.637C121.097 110.903 116.469 107.768 111.557 108.081C83.133 109.89 81.4646 135.724 85.4696 151.638C91.5002 175.605 113.091 180.78 124.229 175.951C127.648 174.469 130.694 171.217 132.494 167.209C135.673 160.132 135.684 157.878 134.937 153.204M122.426 115.637C122.393 115.519 122.357 115.402 122.318 115.285M122.426 115.637L129.883 137.454M122.318 115.285C121.849 113.861 121.482 108.859 121.976 108.47C122.742 107.869 124.531 116.176 129.883 137.454M122.318 115.285L129.883 137.454M134.937 153.204C134.623 151.239 131.653 142.633 129.883 137.454M134.937 153.204L129.883 137.454M134.937 153.204C135.736 160.155 139.043 168.76 142.931 171.095C146.819 173.431 153.394 176.578 159 174.095" stroke="black" stroke-width="16" stroke-linecap="round" stroke-linejoin="bevel"/>
-<path id="C1" d="M225.731 103C219.992 94.084 210.427 89 199.138 89C168.18 89 156 121.742 156 140C156 156.98 164.089 182.976 190 190C205.537 194.212 221.662 183.757 229.521 173" stroke="black" stroke-width="16" stroke-linejoin="bevel"/>
-<path id="C2" d="M126 17C119.354 11.4522 110.228 8 100 8C72.9999 8 44 26.866 44 64C44 82.6177 50.9038 119.386 73.1753 144" stroke="black" stroke-width="16" stroke-linejoin="bevel"/>
-<path id="eye1" d="M188.015 39C188.015 39 188 45.7749 188 53.5C188 61.225 188.015 68 188.015 68" stroke="black" stroke-width="16" stroke-linecap="round"/>
-<path id="eye2" d="M229.015 39C229.015 39 229 45.7749 229 53.5C229 61.225 229.015 68 229.015 68" stroke="black" stroke-width="16" stroke-linecap="round"/>
-</g>
-</svg>`;
+const LOGO_SVG = readFileSync(new URL('./fixtures/logo.svg', import.meta.url), 'utf8');
 
 function checkStrictTsx(source, fileName = 'VectorCheck.tsx') {
   const options = {
@@ -128,11 +121,13 @@ const server = await createServer({
 
 try {
   const { parseSvgToGraphic } = await server.ssrLoadModule('/src/playground/svgToReact.ts');
+  const { analyzeSvgDecomposition } = await server.ssrLoadModule('/src/playground/svgDecomposition.ts');
+  const { materializeSvg } = await server.ssrLoadModule('/src/playground/materializeSvg.ts');
   const { extractSvgPaintSlots, seedLayerPropsFromSvg, resolveSvgAppearance } = await server.ssrLoadModule('/src/playground/svgPaint.ts');
   const { BUILTIN_ICONS } = await server.ssrLoadModule('/src/playground/defaults.ts');
   const { isImportedSvgGraphic } = await server.ssrLoadModule('/src/playground/types.ts');
   const { normalizeProject } = await server.ssrLoadModule('/src/playground/storage.ts');
-  const { generateComponentCode } = await server.ssrLoadModule('/src/playground/codegen.ts');
+  const { generateComponentCode, generateSvgLayerModule } = await server.ssrLoadModule('/src/playground/codegen.ts');
   const { viewBoxSize, graphicStroke } = await server.ssrLoadModule('/src/playground/composition.ts');
   const { createCloudStackProject } = await server.ssrLoadModule('/src/library/templates/cloudStackTemplate.ts');
 
@@ -144,11 +139,107 @@ try {
   const parsedLogo = parseSvgToGraphic(LOGO_SVG, 'CAC Logo');
   assert.ok(parsedLogo, 'logo.svg should parse cleanly');
   const logoGraphic = parsedLogo.graphic;
+  const [logoRoot] = analyzeSvgDecomposition(logoGraphic);
+  const [logoGroup] = logoRoot.children;
+  assert.equal(logoGroup.source.attrs.id, 'logo');
+  assert.deepEqual(logoGroup.children.map(node => node.source.attrs.id), ['A', 'C1', 'C2', 'eye1', 'eye2']);
+  for (const node of logoGroup.children) {
+    assert.equal(node.kind, 'native-geometry');
+    assert.equal(node.source.attrs.strokeWidth, '16');
+  }
+  assert.equal(logoGroup.children[0].source.attrs.strokeLinejoin, 'bevel');
+  const nestedLogoProject = {
+    schemaVersion: 2, fileName: 'Nested CAC', boardBackground: '#123456',
+    layers: [
+      { id: 'parent', kind: 'group', name: 'Parent', visible: true, childrenIds: ['icon', 'overlap'] },
+      { id: 'icon', kind: 'icon', name: 'Logo', visible: true, parentId: 'parent', graphic: logoGraphic },
+      { id: 'overlap', kind: 'shape', name: 'Overlap', visible: true, parentId: 'parent', shapeType: 'rectangle' },
+    ],
+    states: [
+      { id: 'base', name: 'Default', isBase: true, root: {}, layers: {
+        parent: { rotation: 10, scale: 1.4 }, icon: { width: 294, height: 201, svgEditMode: 'preserve' },
+      }, interactions: [{
+        id: 'go', trigger: 'on-click', action: 'change-to', destinationStateId: 'next',
+        transition: { animation: 'smart-animate', easing: 'linear', durationMs: 250,
+          layerTiming: { icon: { durationMs: 700, delayMs: 60, opacity: { durationMs: 200 } } } },
+      }] },
+      { id: 'next', name: 'Next', root: {}, layers: { icon: { width: 320, x: 20, flipX: true, opacity: 0.6 } } },
+    ],
+  };
+  const priorSvg = structuredClone(nestedLogoProject);
+  const conversion = materializeSvg(nestedLogoProject, 'icon');
+  assert.equal(conversion.paths, 5);
+  assert.deepEqual(nestedLogoProject, priorSvg);
+  assert.equal(conversion.project.boardBackground, priorSvg.boardBackground);
+  assert.deepEqual(conversion.project.layers[0].childrenIds, ['icon', 'overlap']);
+  assert.equal(conversion.project.layers.find(layer => layer.id === 'icon').parentId, 'parent');
+  assert.deepEqual(conversion.project.states[1].layers.icon, priorSvg.states[1].layers.icon);
+  const proxy = conversion.project.layers.find(layer => layer.sourceSvgId === 'logo').id;
+  const timing = conversion.project.states[0].interactions[0].transition.layerTiming;
+  assert.deepEqual(timing.icon, priorSvg.states[0].interactions[0].transition.layerTiming.icon);
+  assert.deepEqual(timing[proxy], { durationMs: 700, delayMs: 60 });
+  const changingPaint = structuredClone(priorSvg);
+  changingPaint.states[1].layers.icon.svgEditMode = 'override';
+  assert.match(materializeSvg(changingPaint, 'icon').blocked, /paint mode or appearance across states/);
   assert.equal(logoGraphic.sourceKind, 'svg');
   assert.equal(isImportedSvgGraphic(logoGraphic), true);
   const logoVb = viewBoxSize(logoGraphic.viewBox);
   assert.equal(logoVb.w, 294);
   assert.equal(logoVb.h, 201);
+
+  const { ungroupLayers } = await server.ssrLoadModule('/src/playground/hierarchy.ts');
+  const logoAssetId = 'cac-source';
+  const materializedLogo = materializeSvg({
+    schemaVersion: 2, fileName: 'Expressive CAC Logo',
+    layers: [{ id: logoAssetId, kind: 'icon', name: 'CAC source', visible: true, graphic: logoGraphic }],
+    states: [{ id: 'state-default', name: 'Default', isBase: true, root: {}, layers: {
+      [logoAssetId]: { width: 294, height: 201, svgEditMode: 'preserve' },
+    } }],
+  }, logoAssetId);
+  assert.equal(materializedLogo.paths, 5);
+  assert.equal(materializedLogo.preserved, 0);
+  const unwrappedLogo = ungroupLayers(materializedLogo.project, [logoAssetId]);
+  assert.equal(unwrappedLogo.ok, true);
+  const neutralLogo = { layers: unwrappedLogo.project.layers, props: unwrappedLogo.project.states[0].layers };
+  const neutralFile = new URL('../src/library/templates/cacLogoNeutral.json', import.meta.url);
+  if (process.argv.includes('--write-neutral-logo')) writeFileSync(neutralFile, JSON.stringify(neutralLogo, null, 2) + '\n');
+  assert.deepEqual(JSON.parse(readFileSync(neutralFile, 'utf8')), JSON.parse(JSON.stringify(neutralLogo)),
+    'The Library neutral pose must match SVG materialization and ungrouping');
+  const { createExpressiveCacLogoProject } = await server.ssrLoadModule('/src/library/templates/expressiveCacLogo.ts');
+  const { pathTopology: logoTopology } = await server.ssrLoadModule('/src/playground/vectorPath.ts');
+  const { resolveLayerTimings } = await server.ssrLoadModule('/src/playground/layerTiming.ts');
+  const character = createExpressiveCacLogoProject();
+  assert.deepEqual(character.layers, JSON.parse(JSON.stringify(neutralLogo.layers)));
+  assert.deepEqual(character.states[0].layers, neutralLogo.props);
+  const strokes = character.layers.filter(layer => layer.kind === 'path');
+  assert.deepEqual(strokes.map(layer => layer.name), ['A', 'C1', 'C2', 'eye1', 'eye2']);
+  for (const variant of character.states.slice(1)) {
+    for (const layer of strokes) {
+      const geometry = variant.layers[layer.id].pathGeometry;
+      if (!geometry) continue;
+      assert.equal(logoTopology(geometry), logoTopology(layer.geometry));
+      const ids = shape => shape.subpaths.flatMap(path => [path.id, ...path.anchors.map(anchor => anchor.id)]);
+      assert.deepEqual(ids(geometry), ids(layer.geometry));
+      assert.ok(variant.layers[layer.id].scale > 0);
+    }
+  }
+  const hoverTiming = resolveLayerTimings(character.layers, character.states[0].interactions[0].transition, 1);
+  assert.deepEqual(strokes.map(layer => hoverTiming.get(layer.id).motion.delayMs), [63, 36, 24, 12, 0]);
+  assert.equal(createExpressiveCacLogoProject().states[1].layers[strokes[3].id].pathGeometry.subpaths[0].anchors[0].id,
+    strokes[3].geometry.subpaths[0].anchors[0].id);
+  for (const engine of ['framer-motion', 'animejs', 'css']) {
+    for (const format of ['tsx', 'jsx']) {
+      const output = generateComponentCode(createExpressiveCacLogoProject(engine), format);
+      if (format === 'tsx') assert.deepEqual(checkStrictTsx(output.code, 'ExpressiveCACLogo.tsx'), []);
+      const id = 'virtual:expressive-logo-' + engine + '.' + format;
+      modules.set(id, format === 'tsx' ? output.code : (await transform(output.code, { loader: 'jsx', jsx: 'automatic' })).code);
+      const { [output.componentName]: Logo } = await server.ssrLoadModule(id);
+      const html = renderToStaticMarkup(createElement(Fragment, null, createElement(Logo), createElement(Logo, { stateOverride: 'Press' })));
+      assert.equal((html.match(/<path\b/g) ?? []).length, 10);
+      const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+      assert.equal(new Set(ids).size, ids.length);
+    }
+  }
 
   const logoSlots = extractSvgPaintSlots(logoGraphic.nodes);
   assert.equal(logoSlots.length, 1, `Expected 1 stroke paint slot in logo.svg, got ${JSON.stringify(logoSlots)}`);
@@ -299,6 +390,41 @@ try {
     const zeroHtml = renderToStaticMarkup(createElement(LogoTest, { stateOverride: 'ZeroStroke' }));
     assert.match(zeroHtml, /stroke="none"/);
     assert.match(zeroHtml, /stroke-width="0"/);
+  }
+
+  const gradientLogo = structuredClone(logoProject);
+  const gradientStroke = state => ({ kind: 'gradient', gradientId: 'stroke', opacity: 0.6, definition: {
+    kind: state, x1: 0, y1: 0, x2: 1, y2: 1, cx: 0.5, cy: 0.5, r: 0.5,
+    stops: [{ offset: 0, color: '#ec1156', opacity: 0.8 }, { offset: 1, color: '#3d2ee8', opacity: 1 }],
+  } });
+  gradientLogo.layers[0].graphic.nodes = [{ tag: 'g', attrs: { transform: 'translate(20 30) skewX(20)' }, children: gradientLogo.layers[0].graphic.nodes }];
+  gradientLogo.states[1].layers['layer-logo'].strokePaint = gradientStroke('linear');
+  gradientLogo.states[2].layers['layer-logo'].strokePaint = gradientStroke('radial');
+  for (const engine of ['framer-motion', 'animejs', 'css']) {
+    for (const format of ['tsx', 'jsx']) {
+      const output = generateComponentCode({ ...gradientLogo, motionEngine: engine }, format);
+      if (format === 'tsx') assert.deepEqual(checkStrictTsx(output.code, 'GradientLogo.tsx'), [], engine);
+      const id = 'virtual:artwork-gradient-' + engine + '.' + format;
+      modules.set(id, format === 'tsx' ? output.code : (await transform(output.code, { loader: 'jsx', jsx: 'automatic' })).code);
+      const { LogoTest } = await server.ssrLoadModule(id);
+      const html = renderToStaticMarkup(createElement(Fragment, null,
+        createElement(LogoTest, { stateOverride: 'Override' }),
+        createElement(LogoTest, { stateOverride: 'Override' })));
+      const ids = [...html.matchAll(/\bid="([^"]+-artwork-[^"]+)"/g)].map(match => match[1]);
+      assert.ok(ids.length > 3);
+      assert.equal(new Set(ids).size, ids.length);
+      for (const reference of html.matchAll(/(?:href="#|url\(#)([^"\)]+-artwork-[^"\)]+)["\)]/g)) assert.ok(ids.includes(reference[1]));
+      assert.match(html, /gradientTransform="matrix\(1 0 -0\.36/);
+      assert.match(html, /stroke-opacity="0.6"/);
+      assert.match(html, /stroke="none" stroke-opacity="0.6" stroke-width="0"/);
+    }
+  }
+  const gradientModuleProject = { ...gradientLogo, states: [gradientLogo.states[1]] };
+  for (const format of ['tsx', 'jsx']) {
+    const source = generateSvgLayerModule(gradientModuleProject.layers, format, gradientModuleProject.states);
+    if (format === 'tsx') assert.deepEqual(checkStrictTsx(source, 'ArtworkSvg.tsx'), []);
+    else await transform(source, { loader: 'jsx', jsx: 'automatic' });
+    assert.match(source, /<ArtworkPaintLayers/);
   }
 
   // Verify resetting slot override restores original black stroke in Base

@@ -10,6 +10,8 @@ import { usePenDraft, type PenContinuation, type PenDraftActions } from './usePe
 import { useVectorPointEditor, type PointEditSelection } from './useVectorPointEditor';
 import { VectorOverlay } from './VectorOverlay';
 import { GradientOverlay } from './GradientOverlay';
+import { artworkGradientOverlay, artworkPaintFrames } from './artworkPaint';
+import { SvgArtworkOverride } from './SvgArtworkOverride';
 import { hasStrokePattern, hasStrokeTrim, resolveStrokePattern } from './strokeTrim';
 import { NativePaintLayers } from './NativePaintLayers';
 import { nativePaintFrames, nativePaintId, nativeStrokeIds, type PaintChannel } from './nativePaint';
@@ -308,12 +310,14 @@ export function ComponentComposition({
     const fillCss = vectorPaintToCss(fillPaint);
     const strokeCss = vectorPaintToCss(strokePaint);
     const svgAppearance = layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
+    const artwork = svgAppearance?.mode === 'override' ? artworkPaintFrames(layer, states) : null;
 
     return (
       <div
         key={layer.id}
         data-layer-id={layer.id}
         data-layer-kind={layer.kind}
+        data-preserved-svg={layer.graphic?.preservedReason ? true : undefined}
         className={
           'canvas-layer' +
           (layer.kind === 'icon' ? ' is-icon' : ' is-shape') +
@@ -414,10 +418,15 @@ export function ComponentComposition({
             aria-hidden="true"
           >
             {layer.graphic.nodes?.length
-              ? renderGraphicNodes(
+              ? artwork?.plan.targets.size ? <>
+                {renderGraphicNodes(layer.graphic.nodes, `${instance}-${layer.id}-`, { nodeFilter: 'defs-only', keepDefinitionGroups: true })}
+                <SvgArtworkOverride nodes={layer.graphic.nodes} prefix={`${instance}-${layer.id}-`}
+                  id={nativePaintId(instance, layer.id) + '-artwork'} plan={artwork.plan}
+                  frames={artwork.frames[stateIndex]} />
+              </> : renderGraphicNodes(
                   layer.graphic.nodes,
                   `${instance}-${layer.id}-`,
-                  { appearance: svgAppearance },
+                  { appearance: svgAppearance, modeOverride: artwork ? 'preserve' : undefined },
                 )
               : layer.graphic.paths.map((d, i) => (
                   <path
@@ -723,10 +732,15 @@ export function CanvasStage({
   const [gradientDraft, setGradientDraft] = useState<{ key: string; definition: NativeGradient } | null>(null);
   const gradientLayer = gradientChannel && !preview && !editingPoints && !spacePanning && activeTool === 'select' && primarySelectedId
     ? layerMap.get(primarySelectedId) : undefined;
+  const svgGradientOverlay = gradientLayer && gradientLayer.kind === 'icon' ? artworkGradientOverlay(gradientLayer, states, stateIndex) : null;
   const gradientProps = gradientLayer && (gradientLayer.kind === 'shape' || gradientLayer.kind === 'path')
-    ? resolveShapeLayerProps(states, stateIndex, gradientLayer) : undefined;
+    ? resolveShapeLayerProps(states, stateIndex, gradientLayer) : svgGradientOverlay?.props;
   const gradientPaint = gradientProps && (gradientChannel === 'fill' ? resolveLayerFillPaint(gradientProps) : resolveLayerStrokePaint(gradientProps));
   const gradientWorld = gradientLayer && getLayerWorldSrt(layers, states, stateIndex, gradientLayer.id);
+  const gradientWorldFrame = gradientWorld && svgGradientOverlay ? {
+    ...gradientWorld,
+    ...applySrtToPoint(gradientWorld, { x: svgGradientOverlay.offsetX, y: svgGradientOverlay.offsetY }),
+  } : gradientWorld;
   const gradientDefinition = gradientPaint?.kind === 'gradient' ? gradientPaint.definition : undefined;
   const gradientBounds = gradientLayer?.kind === 'path' ? gradientProps?.pathGeometry ?? gradientLayer.geometry : undefined;
   const gradientKey = gradientDefinition && gradientLayer ? JSON.stringify([activeState.id, gradientLayer.id, gradientChannel, gradientDefinition]) : null;
@@ -1584,9 +1598,9 @@ export function CanvasStage({
             {gradientKey && gradientDefinition && gradientProps && gradientWorld &&
               Math.abs(gradientWorld.scale) > 1e-6 && gradientLayer && gradientPaint?.kind === 'gradient' &&
               <GradientOverlay key={gradientKey} gradient={gradientDefinition} draft={gradientDraftValue}
-                world={gradientWorld} zoom={viewport.zoom} width={gradientProps.width} height={gradientProps.height}
-                unitsWidth={gradientBounds?.width ?? Math.max(8, gradientProps.width)}
-                unitsHeight={gradientBounds?.height ?? Math.max(8, gradientProps.height)}
+                world={gradientWorldFrame || gradientWorld} zoom={viewport.zoom} width={svgGradientOverlay?.width ?? gradientProps.width} height={svgGradientOverlay?.height ?? gradientProps.height}
+                unitsWidth={svgGradientOverlay?.unitsWidth ?? gradientBounds?.width ?? Math.max(8, gradientProps.width)}
+                unitsHeight={svgGradientOverlay?.unitsHeight ?? gradientBounds?.height ?? Math.max(8, gradientProps.height)}
                 onDraft={definition => setGradientDraft(definition ? { key: gradientKey, definition } : null)}
                 onCommit={definition => onCommitGradient(gradientLayer.id, { [paintProp]: { ...gradientPaint, definition } })} />}
             {pen.worldDraft && <VectorOverlay paths={[pen.worldDraft]} zoom={viewport.zoom} tail={pen.tail} closing={pen.closing} draft />}

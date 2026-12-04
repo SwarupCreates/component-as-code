@@ -23,6 +23,7 @@ import {
 import { compileVectorPath, hasStatePathGeometry, pathTopology } from './vectorPath';
 import { compileStrokeContours, hasStrokePattern, hasStrokeTrim, resolveStrokePattern, resolveStrokeTrim, trimTransitionProperties } from './strokeTrim';
 import { nativePaintFrames } from './nativePaint';
+import { artworkPaintFrames } from './artworkPaint';
 import nativePaintSource from './NativePaintLayers.tsx?raw';
 import {
   buildSlotLookupMaps,
@@ -49,14 +50,17 @@ function safeComment(text: string): string {
   return text.replace(/\*\//g, '* /');
 }
 
-function buildNativePaintRenderer(ts: boolean, decorated: boolean): string {
+function buildNativePaintRenderer(ts: boolean, decorated: boolean, artwork = false, geometry = true): string {
   const shared = nativePaintSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0];
-  const source = decorated ? shared : shared.replace(/\/\/ BEGIN STROKE DECORATION[\s\S]*?\/\/ END STROKE DECORATION/, '');
+  const native = decorated ? shared : shared.replace(/\/\/ BEGIN STROKE DECORATION[\s\S]*?\/\/ END STROKE DECORATION/, '');
+  const relevant = geometry ? native : native.replace(/\/\/ BEGIN NATIVE GEOMETRY PAINT[\s\S]*?\/\/ END NATIVE GEOMETRY PAINT/, '');
+  const source = artwork ? relevant : relevant.replace(/\/\/ BEGIN ARTWORK PAINT[\s\S]*?\/\/ END ARTWORK PAINT/, '');
   if (ts) {
     const types = "type NativePaintTrack = { key: string; channel: 'fill' | 'stroke'; opacity: number; color?: string; gradient?: { kind: 'linear' | 'radial'; coords: Record<string, number>; stops: { offset: number; color: string; opacity: number }[] } };\n";
-    return types + source.replace(/\/\*(?:ts|end)\*\//g, '') + '\n';
+    const artworkType = artwork ? "type ArtworkPaintFrame = { key: string; opacity: number; fill: NativePaintTrack; stroke: NativePaintTrack; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel' };\n" : '';
+    return types + artworkType + source.replace(/\/\*(?:ts|end)\*\//g, '') + '\n';
   }
-  return source.replace(/type (NativePaintLayerProps|StrokeDecorationProps) = \{[\s\S]+?\n\};/g, '')
+  return source.replace(/type (NativePaintLayerProps|StrokeDecorationProps|ArtworkPaintLayersProps) = [^\n]*\{[\s\S]*?\n\};/g, '')
     .replace(/\/\*ts\*\/[\s\S]*?\/\*end\*\//g, '') + '\n';
 }
 
@@ -595,9 +599,11 @@ function buildLayerCode(
   const graphic = layer.graphic;
   const baseIdx = interactionStates(project.states).base;
   const appearances = project.states.map((_, sIdx) => resolveSvgAppearance(layer, project.states, sIdx));
+  const artwork = artworkPaintFrames(layer, project.states, appearances);
   const baseApp: ResolvedSvgAppearance = appearances[baseIdx] ?? appearances[0] ?? resolveSvgAppearance(layer, project.states, 0);
-  const hasAnyOverride = appearances.some(a => a.mode === 'override');
-  const hasAnyPreserve = appearances.some(a => a.mode === 'preserve');
+  const preserveUnsupported = Boolean(artwork && !artwork.plan.targets.size);
+  const hasAnyOverride = !preserveUnsupported && appearances.some(a => a.mode === 'override');
+  const hasAnyPreserve = preserveUnsupported || appearances.some(a => a.mode === 'preserve');
   const hasMixedModes = Boolean(graphic?.nodes?.length && hasAnyOverride && hasAnyPreserve);
 
   const entries = project.states.map((st, sIdx) => {
@@ -624,6 +630,7 @@ function buildLayerCode(
       `      strokeLinejoin: ${JSON.stringify(app.strokeLinejoin)},\n` +
       `      preserveOpacity: ${app.mode === 'preserve' ? 1 : 0},\n` +
       `      overrideOpacity: ${app.mode === 'override' ? 1 : 0},\n` +
+      (artwork?.plan.targets.size ? `      artworkPaint: ${JSON.stringify(artwork.frames[sIdx])},\n` : '') +
       `    }`
     );
   });
@@ -730,19 +737,31 @@ function buildLayerCode(
       cssPropertiesType: ts ? 'cssProperties' : undefined,
       animated: serializeAnim,
     };
+    const artworkOpts: SerializeSvgJsxOptions = {
+      prefix: commonOpts.prefix, cssPropertiesType: commonOpts.cssPropertiesType,
+      nodeFilter: 'visual-only', artworkTargets: artwork?.plan.targets,
+    };
+    const artworkBody = artwork?.plan.targets.size ?
+      `            <ArtworkPaintLayers id={instanceId + '-artwork-${idx}'} frames={${activeVar}.artworkPaint ?? null}\n` +
+      `              transforms={${JSON.stringify(artwork.plan.transforms)}} timing={layerCssTiming(${layerKey})}` +
+      (engine === 'framer-motion' ? ` motion={motion} motionTiming={layerMotion(${layerKey})}`
+        : engine === 'animejs' ? ` tween={(node, coords) => animate(node, { ...coords, ...paintAnimeTiming(${layerKey}) })}` : '') +
+      `\n              render={(paintId, paintFrame, paintTiming) => <>\n${serializeSvgNodesToJsx(graphic.nodes, 16, artworkOpts)}\n` +
+      '              </>} />' : null;
 
     if (hasMixedModes) {
       const defsBody = serializeSvgNodesToJsx(graphic.nodes, 12, {
         ...commonOpts,
         modeOverride: 'preserve',
         nodeFilter: 'defs-only',
+        keepDefinitionGroups: Boolean(artworkBody),
       });
       const preserveBody = serializeSvgNodesToJsx(graphic.nodes, 14, {
         ...commonOpts,
         modeOverride: 'preserve',
         nodeFilter: 'visual-only',
       });
-      const overrideBody = serializeSvgNodesToJsx(graphic.nodes, 14, {
+      const overrideBody = artworkBody ?? serializeSvgNodesToJsx(graphic.nodes, 14, {
         ...commonOpts,
         modeOverride: 'override',
         nodeFilter: 'visual-only',
@@ -763,6 +782,11 @@ function buildLayerCode(
             : `            <g style={{ opacity: ${activeVar}.overrideOpacity, transition: cssOpacityTransition(${layerKey}) }}>\n${overrideBody}\n            </g>`;
 
       innerSvgBody = [defsBody, preserveGroup, overrideGroup].filter(Boolean).join('\n');
+    } else if (artwork && artworkBody) {
+      const defs = serializeSvgNodesToJsx(graphic.nodes, 12, {
+        prefix: commonOpts.prefix, cssPropertiesType: commonOpts.cssPropertiesType, nodeFilter: 'defs-only', keepDefinitionGroups: true,
+      });
+      innerSvgBody = [defs, artworkBody].filter(Boolean).join('\n');
     } else {
       innerSvgBody = serializeSvgNodesToJsx(graphic.nodes, 12, {
         ...commonOpts,
@@ -1042,7 +1066,9 @@ export function generateComponentCode(
   const rootLayers = getRootLayers(visibleLayers);
   const rootJsxBlocks = rootLayers.map(root => buildRecursive(root).jsxBlock);
   const layerParts = visibleLayers.map(l => partsById.get(l.id)!);
-  const hasNativePaint = rootJsxBlocks.some(block => block.includes('<NativePaintLayers '));
+  const hasArtworkPaint = rootJsxBlocks.some(block => block.includes('<ArtworkPaintLayers '));
+  const hasGeometryPaint = rootJsxBlocks.some(block => block.includes('<NativePaintLayers '));
+  const hasNativePaint = hasArtworkPaint || hasGeometryPaint;
   const decorated = rootJsxBlocks.some(block => block.includes('<StrokeDecoration '));
 
   const engineImport =
@@ -1057,9 +1083,9 @@ export function generateComponentCode(
       ? 'useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore'
       : 'useEffect, useId, useRef, useState, useSyncExternalStore';
   const reactTypeImports = ts
-    ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent${hasNativePaint ? ', type ElementType' : ''}${decorated ? ', type ReactNode' : ''}`
+    ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent${hasNativePaint ? ', type ElementType' : ''}${decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
     : '';
-  const fragmentImport = rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
+  const fragmentImport = hasArtworkPaint || rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
   const imports = `${engineImport}import { ${fragmentImport}${hooks}${reactTypeImports} } from 'react';\n\n`;
 
   const tsFrameTypes = ts
@@ -1074,7 +1100,7 @@ export function generateComponentCode(
         ? `type VectorShapeLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; viewBox: string; d: string; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; openD?: string; fillRule?: 'nonzero' | 'evenodd'; topology?: number; contours?: string[]; pattern?: { strokeDasharray: string; strokeDashoffset: number; strokeLinecap: 'butt' | 'round' | 'square' }; maskWidth?: number; maskHeight?: number;${hasNativePaint ? ' paint?: NativePaintTrack[]; hasFill?: boolean; paintStrokes?: string[];' : ''} trim?: { stroke: string; start: number; end: number; offset: number; direction: string; length: number; position: number; dasharray: string; dashoffset: number; visibility: 'hidden' | 'inherit' } };\n`
         : '') +
       (hasSvgLayer
-        ? `type SvgLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; preserveOpacity: number; overrideOpacity: number };\n`
+        ? `type SvgLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel'; preserveOpacity: number; overrideOpacity: number;${hasArtworkPaint ? ' artworkPaint?: ArtworkPaintFrame[] | null;' : ''} };\n`
         : '') +
       buildStateMachineTypes(ts)
     : '';
@@ -1324,7 +1350,7 @@ export function generateComponentCode(
     "  return () => media?.removeEventListener('change', notify);\n" +
     '}\n\n' +
     buildMotionHelpers(engine, ts, needsCssStrokeTrim || hasNativePaint) +
-    (hasNativePaint ? buildNativePaintRenderer(ts, decorated) : '') +
+    (hasNativePaint ? buildNativePaintRenderer(ts, decorated, hasArtworkPaint, hasGeometryPaint) : '') +
     '\n\n';
 
   return {
@@ -1340,6 +1366,7 @@ export function generateSvgLayerModule(
   states: ComponentState[] = [],
 ): string {
   const used = new Set<string>();
+  let hasArtworkPaint = false;
   const baseIdx = states.length > 0 ? interactionStates(states).base : 0;
   const bodies = layers.flatMap(layer => {
     if (layer.kind !== 'icon' || !layer.graphic) return [];
@@ -1352,11 +1379,13 @@ export function generateSvgLayerModule(
     const hasStates = states.length > 0;
     const appearance = resolveSvgAppearance(layer, states, baseIdx);
     const lookups = buildSlotLookupMaps(appearance.slots, appearance.slotOverrides);
+    const artwork = appearance.mode === 'override' ? artworkPaintFrames(layer, states) : null;
+    const paintFrames = artwork?.frames[baseIdx]?.filter(frame => frame.opacity > 0);
     const fallbackStroke =
       appearance.svgStrokeWidth > 0 && appearance.strokePaint.kind !== 'none'
         ? appearance.strokeCss
         : 'none';
-    const inner = graphic.nodes?.length
+    let inner = graphic.nodes?.length
       ? serializeSvgNodesToJsx(graphic.nodes, 6, {
           prefix: 'svgPrefix',
           appearance,
@@ -1370,10 +1399,24 @@ export function generateSvgLayerModule(
               : `      <path d={${JSON.stringify(d)}} fill="currentColor" />`,
           )
           .join('\n');
+    if (graphic.nodes?.length && artwork) {
+      const options: SerializeSvgJsxOptions = { prefix: 'svgPrefix', cssPropertiesType: format === 'tsx' ? 'cssProperties' : undefined };
+      if (artwork.plan.targets.size && paintFrames?.length) {
+        hasArtworkPaint = true;
+        inner = [serializeSvgNodesToJsx(graphic.nodes, 6, { ...options, nodeFilter: 'defs-only', keepDefinitionGroups: true }),
+          `      <ArtworkPaintLayers id={svgPrefix + 'artwork'} frames={${JSON.stringify(paintFrames)}} transforms={${JSON.stringify(artwork.plan.transforms)}}`,
+          '        render={(paintId, paintFrame, paintTiming) => <>',
+          serializeSvgNodesToJsx(graphic.nodes, 10, { ...options, nodeFilter: 'visual-only', artworkTargets: artwork.plan.targets }),
+          '        </>} />',
+        ].filter(Boolean).join('\n');
+      } else {
+        inner = serializeSvgNodesToJsx(graphic.nodes, 6, options);
+      }
+    }
     const signature = format === 'tsx' ? 'props: svgProps<SVGSVGElement>' : 'props';
     return [
       `export function ${name}(${signature}) {`,
-      ...(inner.includes(' + svgPrefix + ') ? ["  const svgPrefix = useId() + '-';"] : []),
+      ...(inner.includes(' + svgPrefix + ') || inner.includes('id={svgPrefix +') ? ["  const svgPrefix = useId() + '-';"] : []),
       '  return (',
       `    <svg width={${graphic.rawWidth ?? vb.w}} height={${graphic.rawHeight ?? vb.h}}`,
       ...(graphic.preserveAspectRatio ? [`      preserveAspectRatio={${JSON.stringify(graphic.preserveAspectRatio)}}`] : []),
@@ -1393,6 +1436,7 @@ export function generateSvgLayerModule(
         : "import type { SVGProps as svgProps } from 'react';",
     );
   }
-  if (bodies.some(body => body.includes('const svgPrefix = useId()'))) imports.push("import { useId } from 'react';");
-  return [...imports, '', ...bodies].join('\n\n').trim() + '\n';
+  if (hasArtworkPaint) imports.push(`import { Fragment, useId, useLayoutEffect, useRef${format === 'tsx' ? ', type ReactNode, type ElementType' : ''} } from 'react';`);
+  else if (bodies.some(body => body.includes('const svgPrefix = useId()'))) imports.push("import { useId } from 'react';");
+  return [...imports, hasArtworkPaint ? buildNativePaintRenderer(format === 'tsx', false, true, false) : '', ...bodies].join('\n\n').trim() + '\n';
 }

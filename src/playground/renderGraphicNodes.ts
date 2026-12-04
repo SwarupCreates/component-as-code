@@ -10,6 +10,8 @@ import {
 } from './svgPaint';
 import { collectReferencedIds, scopedSvgAttribute } from './svgToReact';
 import type { SvgEditMode, SvgNode } from './types';
+import { artworkPaintAttrs, type ArtworkPaintFrame } from './artworkPaint';
+import { artworkShapePaint, artworkShapeTransition } from './NativePaintLayers';
 
 export type LegacyOverrideColors = {
   fill: string;
@@ -32,6 +34,9 @@ export type RenderGraphicNodesOptions = {
   nodeFilter?: 'all' | 'defs-only' | 'visual-only';
   prefixPath?: string;
   lookups?: ReturnType<typeof buildSlotLookupMaps>;
+  inDefinition?: boolean;
+  keepDefinitionGroups?: boolean;
+  artwork?: { id: string; frame: ArtworkPaintFrame; targets: Map<string, number>; timing?: string };
   animateShapes?: boolean;
   motionTransition?: Transition;
   cssShapeTransition?: string;
@@ -122,12 +127,13 @@ export function renderGraphicNodes(
     }
 
     const isDef = isSvgDefTag(node.tag);
+    const inDefinition = options.inDefinition || isDef;
     if (filter === 'visual-only' && isDef) {
       return;
     }
     if (filter === 'defs-only') {
       if (!isDef && !nodeContainsDefTag(node)) return;
-      if (!isDef && node.tag.toLowerCase() === 'g') {
+      if (!options.keepDefinitionGroups && !isDef && node.tag.toLowerCase() === 'g') {
         const innerDefs = renderGraphicNodes(
           node.children,
           prefix,
@@ -148,7 +154,7 @@ export function renderGraphicNodes(
     const isShape = SVG_SHAPE_TAGS.has(node.tag);
 
     let directives =
-      appearance && lookups
+      appearance && lookups && !options.artwork && (!inDefinition || mode === 'preserve')
         ? resolveNodePaintDirectives(node, nodePath, appearance, lookups, mode)
         : null;
 
@@ -160,9 +166,19 @@ export function renderGraphicNodes(
       };
     }
 
+    const artwork = options.artwork;
+    const target = artwork?.targets.get(nodePath);
+    if (artwork && target !== undefined) {
+      directives.stripAttrKeys = new Set(artworkPaintAttrs);
+      directives.stripStyleKeys = new Set(artworkPaintAttrs);
+      directives.applyAttrs = artworkShapePaint(artwork.id, artwork.frame, target);
+    }
+
     let styleObj: Record<string, string | number> | undefined;
     for (const [k, v] of Object.entries(node.attrs)) {
       if (directives.stripAttrKeys.has(k)) continue;
+      if (artwork?.targets.size && k === 'id' && !inDefinition) continue;
+      if (options.keepDefinitionGroups && filter === 'defs-only' && !isDef && k === 'id') continue;
       if (k === 'style') {
         const scoped = scopedSvgAttribute(k, v, prefix, refs);
         const parsed = parseInlineStyleString(scoped, directives.stripStyleKeys);
@@ -186,6 +202,9 @@ export function renderGraphicNodes(
 
     if (options.cssShapeTransition && hasOverriddenShapePaint) {
       styleObj = { ...(styleObj ?? {}), transition: options.cssShapeTransition };
+    }
+    if (artwork?.timing && target !== undefined) {
+      styleObj = { ...styleObj, transition: artworkShapeTransition(artwork.timing) ?? '' };
     }
 
     if (styleObj && Object.keys(styleObj).length > 0) {
@@ -217,6 +236,7 @@ export function renderGraphicNodes(
             nodeFilter: nextChildFilter,
             prefixPath: nodePath,
             lookups,
+            inDefinition,
           },
           inheritedFillNone,
           refs,

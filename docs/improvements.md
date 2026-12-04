@@ -141,22 +141,26 @@ Implementation and browser fixtures are tracked in the [handoff](../handoff.md) 
 - **5.3R3: Library cards and typography implemented.** The cards share 4:3 previews and aligned title and footer rows. The Cloud Stack helper panel is removed. Headings and the CAC wordmark use natural Google Sans Flex spacing.
 - **5.3R4 — Precision inspector implemented.** Cartesian and Transform use compact fields with clear units, property icons and steppers. Review the focused checks and screenshots in the [handoff](../handoff.md).
 - **5.3R5.** Drawing board backgrounds persist per project. Reset uses the current palette and the grid and axes adapt to the chosen color.
-- **5.3R6.** Final verification completed. All 15 gates passed. Batch 5.3 awaits user manual acceptance. See the [regression record](vector-architecture.md#batch-53-regression-record) and [manual checklist](vector-architecture.md#batch-53-manual-acceptance).
+- **5.3R6.** Final verification completed. All 15 gates passed and Batch 5.3 was manually accepted. See the [regression record](vector-architecture.md#batch-53-regression-record) and [manual checklist](vector-architecture.md#batch-53-manual-acceptance).
 
 ### Batch 6 - SVG decomposition
 
 | Assignment | Scope and review outcome |
 | --- | --- |
-| 6A | Specify the conversion architecture and supported SVG elements. Convert the supported set into native geometry and verify visual parity with focused fixtures. |
-| 6B | Expose an editable native hierarchy and preserve unsupported subtrees as SVG. Verify order, inherited presentation, transforms, and round-trip fidelity on mixed artwork. |
-| 6C | Reconcile the Expressive CAC logo with the editable hierarchy. Use the existing mark as the fidelity reference and verify the authored animation and interruption behavior. |
-| 6D | Run decomposition, persistence, SSR and cross-engine export checks, followed by manual acceptance. |
+| 6A complete | Convert supported primitives and path commands into native geometry. The focused Chromium and WebKit fixtures passed. [6A architecture](vector-architecture.md#batch-6a-svg-geometry-conversion) |
+| 6B.1 ready for manual review | The inspector converts supported paths into one editable hierarchy, with scoped SVG fallbacks and state-aware placement. Focused build, vectors, grouping, exports and both browser engines passed. [Workflow, limits and comparison](vector-architecture.md#batch-6b1-svg-conversion-in-playground) |
+| 6B.2 ready for manual review | Whole-artwork Fill and Stroke gradients use the shared picker, state timing and canvas handles. Focused build, export, vector and two-browser checks passed. [Coordinates, compatibility and screenshots](vector-architecture.md#batch-6b2-imported-svg-overrides) |
+| 6C ready for manual review | Expressive CAC Logo is the third Library template. The native group reproduces the original neutral artwork and adds editable Hover and Press poses. [Source, timing and focused verification](vector-architecture.md#batch-6c-expressive-cac-logo) |
+| 6D ready for manual acceptance | All 15 established gates and six SVG checks passed. [Closeout record and manual checklist](vector-architecture.md#batch-6d-final-verification) |
 
-Start 6A after Batch 5.3 manual acceptance.
+#### 6B imported SVG paint
+
+- Preserve mode retains original SVG paints and gradients. Override mode supports the shared native Solid, Linear and Radial paint controls.
+- A uniform imported SVG override uses the entire artwork as its paint reference. Gradients on decomposed native layers remain independently editable. Integrate both with the 6B hierarchy and paint architecture and document unsupported SVG paint behavior.
 
 ### Batch 7 — Native typography and text animation
 
-Priority milestone after Batch 6.
+Next major feature milestone. The proposed sequencing of UI refinements before 7A–7F awaits user approval.
 
 - **7A.** Native Text Tool with a T shortcut and editable text layers.
 - **7B.** Google Fonts catalog and API integration, searchable font selection, style and weight filters, lazy loading and font previews. Keep restricted API credentials out of frontend code.
@@ -165,7 +169,35 @@ Priority milestone after Batch 6.
 - **7E.** Character, word and line animation, typewriter and scrambling. Segment at Unicode grapheme boundaries and preserve complex-script shaping. Evaluate existing Anime.js text utilities and other open-source options.
 - **7F.** Font licensing, persistence, export parity and verification closeout.
 
-### Batch 8 — Advanced vector operations
+### Approved post-5.3 UI refinements
+
+**Approved order:** UI-01 → UI-02 → UI-03 → UI-04 → UI-05 → Batch 7A–7F. Native text and multilingual Google Fonts remain the next major feature milestone. Each UI assignment gets focused verification. UI-02 reuses the color control and HEX copy action from UI-01.
+
+| Original observation | Status |
+| --- | --- |
+| Gradient stop styling, integrated opacity, and touch-only removal crosses | Pending in UI-01 |
+| Imported SVG gradient support (correction 2) | Implemented in 6B.2 and verified in 6D |
+| Global HEX copy controls | Pending in UI-01 |
+| Empty-selection placeholder and board disclosure, with direct background controls | Pending in UI-02 |
+| Filename editing and save status pills | Pending in UI-02 |
+| Centered empty canvas overlay | Pending in UI-02 |
+| Graphical stroke controls, shared Material dropdowns and Prototype field consistency | Pending in UI-03 |
+| Global numeric scrubbing, steppers and keyboard adjustment | Pending in UI-04, including the inline reset and centering refinement |
+
+- **UI-01 · Paint picker.** Put selected-stop opacity inside the shared spectrum container. Shorten the gradient track and use contrasting handles, preferably pointed markers. Preserve overlapping-stop selection, drag and track click-to-add. Suppress removal crosses for mouse interaction and show touch removal controls on touch and hybrid devices. Preserve Delete and Backspace on focused stops and the minimum-stop guard. Add a reusable, accessible HEX copy icon button to every color-code input without layout shift. Apply Material Design slider contrast and interaction principles to the specialized multi-stop control. Verify overlapping stops, input-type switching and copy feedback.
+- **UI-02 · Workspace cleanup.** Remove the Nothing selected message and Board background disclosure. Expose the swatch, HEX field, copy, eyedropper and spectrum directly after clearing selection, with per-project persistence and theme reset. Retain click-to-edit on the title and remove the dedicated edit action and its reserved space. Place compact Unsaved, Saving, Saved and Save failed pills immediately beside the filename. Animate Saved away after brief confirmation and keep failures visible until resolved. Remove the centered Empty drawing board overlay. Verify editing, successful and failed saves, reset, project switching and reload.
+
+  - Remove the temporary AI-authored Expressive CAC Logo from the public Library and keep the internal regression fixtures.
+  - Use the user’s latest `CACLogoAnimation1` TSX as the navbar logo. Play its complete authored animation on mouse enter and automatically at randomized 180–240 second intervals. Preserve timing, sequence and visual fidelity. Prevent overlapping playback, respect reduced motion, and suspend automatic playback while the tab is hidden. [Supplied TSX source](https://chatgpt.com/library?file_id=libfile_c4f5dfa2587c81919b217813b485a7ef&account_id=personal)
+
+- **UI-03 · Material selection controls.** Replace stroke style, cap and join dropdowns with compact graphical single-selection controls using accurate SVG specimens and the existing animated selection architecture. Preserve stroke authoring and trim. Audit native browser-styled dropdowns across CAC and extend a suitable existing primitive into one Material select or listbox. Migrate Prototype Trigger, Action, Destination, Animation, Easing and other applicable dropdowns. Align field heights, widths, labels, padding and typography. Verify keyboard navigation, focus restoration, outside-click dismissal, Escape and reduced motion.
+- **UI-04 · Global precision and scrubbing.** Extend the compact numeric input across Design, Prototype, paint, stroke, geometry, timing, spring and other editable numeric fields. Retain typing, step buttons and keyboard adjustment. Scrub horizontally from the leading icon or a dedicated handle with property-specific sensitivity, units, precision and validation. Shift is coarse, Alt is fine, Escape cancels and a continuous gesture records one undo entry. Verify text selection, shortcut isolation, project switching and autosave.
+
+  - Apply the inline reset layout everywhere the shared precision input supports inherited values. Use one horizontal row with the property icon, conditional reset icon, numeric value, unit and increment/decrement steppers in that order. Keep field heights equal across default and overridden states. Reset stays beside the property icon and preserves reset, inheritance, mixed-value and undo/redo behavior. Keep the leading property icon available for horizontal scrubbing and isolate reset clicks from scrub gestures.
+  - Replace the **Center (0, 0)** text action in **Cartesian Position & Size** with a compact icon-only control using an appropriate official Material Symbol. Preserve centering at `(0, 0)`, the tooltip, keyboard activation and an accessible label.
+  - Verify default and overridden fields at actual inspector container widths of 240, 260, 280, 320 and 375 CSS px. Check control order, equal field heights, reset and scrub isolation, and keyboard access to Center. Schedule implementation and verification in UI-04 after Batch 6D.
+
+### Batch 8 - Advanced vector operations
 
 - Union.
 - Subtract.

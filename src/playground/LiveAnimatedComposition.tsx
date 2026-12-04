@@ -6,6 +6,8 @@ import { resolveLayerTimings } from './layerTiming';
 import { compileStrokeContours, hasStrokeTrim, hasStrokePattern, resolveStrokePattern, patternTransitionProperties, trimTransitionProperties } from './strokeTrim';
 import { hasStatePathGeometry, pathTopology } from './vectorPath';
 import { NativePaintLayers } from './NativePaintLayers';
+import { artworkPaintFrames } from './artworkPaint';
+import { SvgArtworkOverride } from './SvgArtworkOverride';
 import { nativePaintFrames, nativePaintId, nativeStrokeIds } from './nativePaint';
 import { TrimmedVectorStroke } from './TrimmedVectorStroke';
 import { transformStyle, hasArtworkReflection } from './composition';
@@ -118,6 +120,10 @@ function StaticLayerArtwork({
   layer,
   instance,
   appearance,
+  states,
+  stateIndex,
+  artworkTiming,
+  artworkTween,
   animateSvgPaths,
   motionTransition,
   cssTransition,
@@ -130,6 +136,10 @@ function StaticLayerArtwork({
   layer: LayerBase;
   instance: string;
   appearance: ResolvedSvgAppearance;
+  states: ComponentState[];
+  stateIndex: number;
+  artworkTiming?: string;
+  artworkTween?: React.ComponentProps<typeof SvgArtworkOverride>['tween'];
   animateSvgPaths: boolean;
   motionTransition?: Transition;
   cssTransition?: string;
@@ -147,7 +157,13 @@ function StaticLayerArtwork({
       : 'none';
 
   if (layer.graphic.nodes?.length) {
-    if (appearance.hasMixedModesAcrossStates) {
+    const artwork = artworkPaintFrames(layer, states);
+    const preserveUnsupported = Boolean(artwork && !artwork.plan.targets.size);
+    const override = artwork && !preserveUnsupported ? <SvgArtworkOverride nodes={layer.graphic.nodes} prefix={prefix}
+      id={nativePaintId(instance, layer.id) + '-artwork'} plan={artwork.plan} frames={artwork.frames[stateIndex]}
+      timing={artworkTiming} motion={animateSvgPaths && motionTransition ? m : undefined}
+      motionTiming={motionTransition} tween={artworkTween} /> : null;
+    if (appearance.hasMixedModesAcrossStates && !preserveUnsupported) {
       const preserveOp = appearance.mode === 'preserve' ? 1 : 0;
       const overrideOp = appearance.mode === 'override' ? 1 : 0;
 
@@ -163,6 +179,7 @@ function StaticLayerArtwork({
               appearance,
               modeOverride: 'preserve',
               nodeFilter: 'defs-only',
+              keepDefinitionGroups: Boolean(override),
             })}
             <m.g
               initial={false}
@@ -184,7 +201,7 @@ function StaticLayerArtwork({
               transition={motionTransition}
               style={{ pointerEvents: overrideOp ? 'auto' : 'none' }}
             >
-              {renderGraphicNodes(layer.graphic.nodes, prefix, {
+              {override ?? renderGraphicNodes(layer.graphic.nodes, prefix, {
                 appearance,
                 modeOverride: 'override',
                 nodeFilter: 'visual-only',
@@ -208,6 +225,7 @@ function StaticLayerArtwork({
               appearance,
               modeOverride: 'preserve',
               nodeFilter: 'defs-only',
+              keepDefinitionGroups: Boolean(override),
               onAnimeTarget: onAnimeShapeTarget,
             })}
             <g ref={onAnimePreserveGroupRef}>
@@ -219,7 +237,7 @@ function StaticLayerArtwork({
               })}
             </g>
             <g ref={onAnimeOverrideGroupRef}>
-              {renderGraphicNodes(layer.graphic.nodes, prefix, {
+              {override ?? renderGraphicNodes(layer.graphic.nodes, prefix, {
                 appearance,
                 modeOverride: 'override',
                 nodeFilter: 'visual-only',
@@ -241,6 +259,7 @@ function StaticLayerArtwork({
             appearance,
             modeOverride: 'preserve',
             nodeFilter: 'defs-only',
+            keepDefinitionGroups: Boolean(override),
           })}
           <g
             style={{
@@ -263,7 +282,7 @@ function StaticLayerArtwork({
               pointerEvents: overrideOp ? 'auto' : 'none',
             }}
           >
-            {renderGraphicNodes(layer.graphic.nodes, prefix, {
+            {override ?? renderGraphicNodes(layer.graphic.nodes, prefix, {
               appearance,
               modeOverride: 'override',
               nodeFilter: 'visual-only',
@@ -281,8 +300,12 @@ function StaticLayerArtwork({
         preserveAspectRatio={layer.graphic.preserveAspectRatio}
         aria-hidden="true"
       >
-        {renderGraphicNodes(layer.graphic.nodes, prefix, {
+        {override ? <>
+          {renderGraphicNodes(layer.graphic.nodes, prefix, { nodeFilter: 'defs-only', keepDefinitionGroups: true })}
+          {override}
+        </> : renderGraphicNodes(layer.graphic.nodes, prefix, {
           appearance,
+          modeOverride: preserveUnsupported ? 'preserve' : undefined,
           animateShapes: animateSvgPaths,
           motionTransition,
           cssShapeTransition: cssTransition,
@@ -498,6 +521,8 @@ function FramerAnimatedComposition({
             layer={layer}
             instance={instance}
             appearance={svgAppearance}
+            states={states} stateIndex={stateIndex}
+            artworkTiming={cssTimingSuffix(resolved?.motion.config ?? config, resolved?.motion.delayMs ?? delayMs, reduceMotion || !isSmart) ?? undefined}
             animateSvgPaths={isSmart}
             motionTransition={layerTx}
           />
@@ -907,6 +932,7 @@ function AnimeAnimatedComposition({
     const patterned = hasStrokePattern(states, layer.id);
     const svgAppearance =
       layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
+    const resolved = timings.get(layer.id)?.motion;
 
     return (
       <div
@@ -931,7 +957,6 @@ function AnimeAnimatedComposition({
             const morphable = geometry && hasStatePathGeometry(states, layer.id);
             const geom = buildLayerVectorGeometry(layer, props, Boolean(morphable));
             const trimmed = layer.kind === 'path' && hasStrokeTrim(states, layer.id);
-            const resolved = timings.get(layer.id)?.motion;
             const patternTiming = cssTimingSuffix(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion);
             const transition = cssPropertiesTransition(trimTransitionProperties, patternTiming);
             const tracks = frames?.[stateIndex] ?? frames?.[0];
@@ -984,6 +1009,9 @@ function AnimeAnimatedComposition({
             layer={layer}
             instance={instance}
             appearance={svgAppearance}
+            states={states} stateIndex={stateIndex}
+            artworkTiming={cssTimingSuffix(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion) ?? undefined}
+            artworkTween={(node, coords) => animate(node, { ...coords, ...animeTiming(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion || transitionConfig.animation === 'instant') })}
             animateSvgPaths={false}
             onAnimePreserveGroupRef={el => {
               svgPreserveGroupRefs.current[layer.id] = el;
@@ -1165,6 +1193,7 @@ function CssAnimatedComposition({
             layer={layer}
             instance={instance}
             appearance={svgAppearance}
+            states={states} stateIndex={stateIndex} artworkTiming={timing ?? undefined}
             animateSvgPaths={false}
             cssTransition={vectorPathTransition}
             cssOpacityTransition={cssPropertiesTransition(['opacity'], timing)}

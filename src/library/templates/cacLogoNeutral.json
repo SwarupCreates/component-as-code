@@ -1,0 +1,694 @@
+{
+  "layers": [
+    {
+      "id": "cac-source-svg-3",
+      "parentId": "cac-source-svg-2",
+      "name": "A",
+      "visible": true,
+      "sourceSvgId": "A",
+      "kind": "path",
+      "geometry": {
+        "width": 75.14251324518018,
+        "height": 69.5324708938043,
+        "fillRule": "nonzero",
+        "subpaths": [
+          {
+            "id": "cac-source-svg-3-vector-0",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-3-vector-1",
+                "x": 0.9972566225900863,
+                "y": 27.188749356093382,
+                "outHandle": {
+                  "dx": -1.3290000000000077,
+                  "dy": 4.733999999999995
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-2",
+                "x": -9.871743377409913,
+                "y": 34.74474935609338,
+                "inHandle": {
+                  "dx": 4.911999999999992,
+                  "dy": 0.3130000000000024
+                },
+                "outHandle": {
+                  "dx": -28.424000000000007,
+                  "dy": -1.8089999999999975
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-3",
+                "x": -35.959143377409916,
+                "y": -8.812250643906623,
+                "inHandle": {
+                  "dx": -4.0049999999999955,
+                  "dy": 15.914000000000016
+                },
+                "outHandle": {
+                  "dx": 6.030600000000007,
+                  "dy": -23.966999999999985
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-4",
+                "x": 2.8002566225900836,
+                "y": -33.12525064390661,
+                "inHandle": {
+                  "dx": -11.138000000000005,
+                  "dy": -4.829000000000008
+                },
+                "outHandle": {
+                  "dx": 3.418999999999997,
+                  "dy": 1.4819999999999993
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-5",
+                "x": 11.065256622590084,
+                "y": -24.38325064390662,
+                "inHandle": {
+                  "dx": -1.8000000000000114,
+                  "dy": -4.00800000000001
+                },
+                "outHandle": {
+                  "dx": 3.179000000000002,
+                  "dy": 7.076999999999998
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-6",
+                "x": 13.508256622590096,
+                "y": -10.378250643906625,
+                "inHandle": {
+                  "dx": 0.7469999999999857,
+                  "dy": -4.673999999999978
+                },
+                "handleMode": "independent"
+              }
+            ]
+          },
+          {
+            "id": "cac-source-svg-3-vector-7",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-3-vector-8",
+                "x": 0.9972566225900863,
+                "y": 27.188749356093382,
+                "outHandle": {
+                  "dx": -0.03300000000000125,
+                  "dy": 0.117999999999995
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-9",
+                "x": 0.8892566225900822,
+                "y": 27.540749356093386,
+                "inHandle": {
+                  "dx": 0.03900000000000148,
+                  "dy": -0.11700000000000443
+                },
+                "handleMode": "independent"
+              }
+            ]
+          },
+          {
+            "id": "cac-source-svg-3-vector-10",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-3-vector-11",
+                "x": 0.9972566225900863,
+                "y": 27.188749356093382,
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-12",
+                "x": 8.454256622590094,
+                "y": 5.371749356093375,
+                "handleMode": "independent"
+              }
+            ]
+          },
+          {
+            "id": "cac-source-svg-3-vector-13",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-3-vector-14",
+                "x": 0.8892566225900822,
+                "y": 27.540749356093386,
+                "outHandle": {
+                  "dx": -0.4689999999999941,
+                  "dy": 1.4239999999999924
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-15",
+                "x": 0.5472566225900835,
+                "y": 34.35574935609338,
+                "inHandle": {
+                  "dx": -0.4939999999999998,
+                  "dy": -0.3889999999999958
+                },
+                "outHandle": {
+                  "dx": 0.7660000000000053,
+                  "dy": 0.6009999999999991
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-16",
+                "x": 8.454256622590094,
+                "y": 5.371749356093375,
+                "inHandle": {
+                  "dx": -5.352000000000004,
+                  "dy": 21.278000000000006
+                },
+                "handleMode": "independent"
+              }
+            ]
+          },
+          {
+            "id": "cac-source-svg-3-vector-17",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-3-vector-18",
+                "x": 0.8892566225900822,
+                "y": 27.540749356093386,
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-19",
+                "x": 8.454256622590094,
+                "y": 5.371749356093375,
+                "handleMode": "independent"
+              }
+            ]
+          },
+          {
+            "id": "cac-source-svg-3-vector-20",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-3-vector-21",
+                "x": 13.508256622590096,
+                "y": -10.378250643906625,
+                "outHandle": {
+                  "dx": -0.3140000000000214,
+                  "dy": 1.9650000000000034
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-22",
+                "x": 8.454256622590094,
+                "y": 5.371749356093375,
+                "inHandle": {
+                  "dx": 1.7699999999999818,
+                  "dy": -5.179000000000002
+                },
+                "handleMode": "independent"
+              }
+            ]
+          },
+          {
+            "id": "cac-source-svg-3-vector-23",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-3-vector-24",
+                "x": 13.508256622590096,
+                "y": -10.378250643906625,
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-25",
+                "x": 8.454256622590094,
+                "y": 5.371749356093375,
+                "handleMode": "independent"
+              }
+            ]
+          },
+          {
+            "id": "cac-source-svg-3-vector-26",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-3-vector-27",
+                "x": 13.508256622590096,
+                "y": -10.378250643906625,
+                "outHandle": {
+                  "dx": 0.7989999999999782,
+                  "dy": -6.950999999999993
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-28",
+                "x": 21.502256622590096,
+                "y": -28.269250643906616,
+                "inHandle": {
+                  "dx": -3.8880000000000052,
+                  "dy": 2.335000000000008
+                },
+                "outHandle": {
+                  "dx": 3.887999999999977,
+                  "dy": -2.3360000000000127
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-3-vector-29",
+                "x": 37.571256622590084,
+                "y": -31.269250643906616,
+                "inHandle": {
+                  "dx": -5.6059999999999945,
+                  "dy": -2.483000000000004
+                },
+                "handleMode": "independent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cac-source-svg-4",
+      "parentId": "cac-source-svg-2",
+      "name": "C1",
+      "visible": true,
+      "sourceSvgId": "C1",
+      "kind": "path",
+      "geometry": {
+        "width": 73.52099999999999,
+        "height": 101.95495589744667,
+        "fillRule": "nonzero",
+        "subpaths": [
+          {
+            "id": "cac-source-svg-4-vector-0",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-4-vector-1",
+                "x": 32.970500000000015,
+                "y": 36.97747794872333,
+                "outHandle": {
+                  "dx": -5.739000000000004,
+                  "dy": 8.915999999999997
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-4-vector-2",
+                "x": 6.377500000000026,
+                "y": 50.97747794872333,
+                "inHandle": {
+                  "dx": 11.288999999999987,
+                  "dy": 0
+                },
+                "outHandle": {
+                  "dx": -30.958,
+                  "dy": 0
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-4-vector-3",
+                "x": -36.76049999999998,
+                "y": -0.022522051276666843,
+                "inHandle": {
+                  "dx": 0,
+                  "dy": 18.257999999999996
+                },
+                "outHandle": {
+                  "dx": 0,
+                  "dy": -16.97999999999999
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-4-vector-4",
+                "x": -2.760499999999979,
+                "y": -50.02252205127667,
+                "inHandle": {
+                  "dx": -25.911,
+                  "dy": 7.024000000000001
+                },
+                "outHandle": {
+                  "dx": 15.537000000000006,
+                  "dy": -4.211999999999989
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-4-vector-5",
+                "x": 36.76050000000001,
+                "y": -33.02252205127667,
+                "inHandle": {
+                  "dx": -7.8589999999999804,
+                  "dy": -10.757000000000005
+                },
+                "handleMode": "independent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cac-source-svg-5",
+      "parentId": "cac-source-svg-2",
+      "name": "C2",
+      "visible": true,
+      "sourceSvgId": "C2",
+      "kind": "path",
+      "geometry": {
+        "width": 82,
+        "height": 136,
+        "fillRule": "nonzero",
+        "subpaths": [
+          {
+            "id": "cac-source-svg-5-vector-0",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-5-vector-1",
+                "x": 41,
+                "y": 59,
+                "outHandle": {
+                  "dx": -6.646000000000001,
+                  "dy": 5.5478000000000005
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-5-vector-2",
+                "x": 15,
+                "y": 68,
+                "inHandle": {
+                  "dx": 10.227999999999994,
+                  "dy": 0
+                },
+                "outHandle": {
+                  "dx": -27.000100000000003,
+                  "dy": 0
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-5-vector-3",
+                "x": -41,
+                "y": 12,
+                "inHandle": {
+                  "dx": 0,
+                  "dy": 37.134
+                },
+                "outHandle": {
+                  "dx": 0,
+                  "dy": -18.6177
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-5-vector-4",
+                "x": -11.824700000000007,
+                "y": -68,
+                "inHandle": {
+                  "dx": -22.271499999999996,
+                  "dy": 24.614000000000004
+                },
+                "handleMode": "independent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cac-source-svg-6",
+      "parentId": "cac-source-svg-2",
+      "name": "eye1",
+      "visible": true,
+      "sourceSvgId": "eye1",
+      "kind": "path",
+      "geometry": {
+        "width": 1,
+        "height": 29,
+        "fillRule": "nonzero",
+        "subpaths": [
+          {
+            "id": "cac-source-svg-6-vector-0",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-6-vector-1",
+                "x": 0.007499999999993179,
+                "y": 14.5,
+                "outHandle": {
+                  "dx": 0,
+                  "dy": 0
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-6-vector-2",
+                "x": -0.007499999999993179,
+                "y": 0,
+                "inHandle": {
+                  "dx": 0,
+                  "dy": 7.725099999999998
+                },
+                "outHandle": {
+                  "dx": 0,
+                  "dy": -7.725000000000001
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-6-vector-3",
+                "x": 0.007499999999993179,
+                "y": -14.5,
+                "inHandle": {
+                  "dx": 0,
+                  "dy": 0
+                },
+                "handleMode": "independent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cac-source-svg-7",
+      "parentId": "cac-source-svg-2",
+      "name": "eye2",
+      "visible": true,
+      "sourceSvgId": "eye2",
+      "kind": "path",
+      "geometry": {
+        "width": 1,
+        "height": 29,
+        "fillRule": "nonzero",
+        "subpaths": [
+          {
+            "id": "cac-source-svg-7-vector-0",
+            "closed": false,
+            "anchors": [
+              {
+                "id": "cac-source-svg-7-vector-1",
+                "x": 0.007499999999993179,
+                "y": 14.5,
+                "outHandle": {
+                  "dx": 0,
+                  "dy": 0
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-7-vector-2",
+                "x": -0.007499999999993179,
+                "y": 0,
+                "inHandle": {
+                  "dx": 0,
+                  "dy": 7.725099999999998
+                },
+                "outHandle": {
+                  "dx": 0,
+                  "dy": -7.725000000000001
+                },
+                "handleMode": "independent"
+              },
+              {
+                "id": "cac-source-svg-7-vector-3",
+                "x": 0.007499999999993179,
+                "y": -14.5,
+                "inHandle": {
+                  "dx": 0,
+                  "dy": 0
+                },
+                "handleMode": "independent"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cac-source-svg-2",
+      "name": "logo",
+      "visible": true,
+      "sourceSvgId": "logo",
+      "kind": "group",
+      "childrenIds": [
+        "cac-source-svg-3",
+        "cac-source-svg-4",
+        "cac-source-svg-5",
+        "cac-source-svg-6",
+        "cac-source-svg-7"
+      ]
+    }
+  ],
+  "props": {
+    "cac-source-svg-3": {
+      "x": -15.331256622590075,
+      "y": -43.34874935609338,
+      "rotation": 0,
+      "scale": 1,
+      "width": 75.14251324518018,
+      "height": 69.5324708938043,
+      "opacity": 1,
+      "fillPaint": {
+        "kind": "none"
+      },
+      "fill": "none",
+      "fillOpacity": 1,
+      "strokePaint": {
+        "kind": "solid",
+        "color": "#000000",
+        "opacity": 1
+      },
+      "stroke": "#000000",
+      "strokeOpacity": 1,
+      "strokeWidth": 16,
+      "strokeLinecap": "round",
+      "strokeLinejoin": "bevel"
+    },
+    "cac-source-svg-4": {
+      "x": 56.00049999999999,
+      "y": -40.50047794872333,
+      "rotation": 0,
+      "scale": 1,
+      "width": 73.52099999999999,
+      "height": 101.95495589744667,
+      "opacity": 1,
+      "fillPaint": {
+        "kind": "none"
+      },
+      "fill": "none",
+      "fillOpacity": 1,
+      "strokePaint": {
+        "kind": "solid",
+        "color": "#000000",
+        "opacity": 1
+      },
+      "stroke": "#000000",
+      "strokeOpacity": 1,
+      "strokeWidth": 16,
+      "strokeLinecap": "butt",
+      "strokeLinejoin": "bevel"
+    },
+    "cac-source-svg-5": {
+      "x": -51.75999999999999,
+      "y": 23.477000000000004,
+      "rotation": 0,
+      "scale": 1,
+      "width": 82,
+      "height": 136,
+      "opacity": 1,
+      "fillPaint": {
+        "kind": "none"
+      },
+      "fill": "none",
+      "fillOpacity": 1,
+      "strokePaint": {
+        "kind": "solid",
+        "color": "#000000",
+        "opacity": 1
+      },
+      "stroke": "#000000",
+      "strokeOpacity": 1,
+      "strokeWidth": 16,
+      "strokeLinecap": "butt",
+      "strokeLinejoin": "bevel"
+    },
+    "cac-source-svg-6": {
+      "x": 51.2475,
+      "y": 45.977000000000004,
+      "rotation": 0,
+      "scale": 1,
+      "width": 1,
+      "height": 29,
+      "opacity": 1,
+      "fillPaint": {
+        "kind": "none"
+      },
+      "fill": "none",
+      "fillOpacity": 1,
+      "strokePaint": {
+        "kind": "solid",
+        "color": "#000000",
+        "opacity": 1
+      },
+      "stroke": "#000000",
+      "strokeOpacity": 1,
+      "strokeWidth": 16,
+      "strokeLinecap": "round",
+      "strokeLinejoin": "miter"
+    },
+    "cac-source-svg-7": {
+      "x": 92.2475,
+      "y": 45.977000000000004,
+      "rotation": 0,
+      "scale": 1,
+      "width": 1,
+      "height": 29,
+      "opacity": 1,
+      "fillPaint": {
+        "kind": "none"
+      },
+      "fill": "none",
+      "fillOpacity": 1,
+      "strokePaint": {
+        "kind": "solid",
+        "color": "#000000",
+        "opacity": 1
+      },
+      "stroke": "#000000",
+      "strokeOpacity": 1,
+      "strokeWidth": 16,
+      "strokeLinecap": "round",
+      "strokeLinejoin": "miter"
+    },
+    "cac-source-svg-2": {
+      "x": -10.24,
+      "y": 1.023,
+      "rotation": 0,
+      "scale": 1,
+      "width": 185.521,
+      "height": 182.954,
+      "opacity": 1
+    }
+  }
+}

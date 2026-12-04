@@ -282,3 +282,141 @@ Additional visual checks covered Library cards from 320 to 1280 px with normal a
 The first full WebKit run used an older fixed-background assertion. The fixture now sets an explicit project board color and retains the equality assertion across Personalize changes. The next attempt exposed an ungroup shortcut issued while the numeric input still held focus. The fixture now blurs that field before issuing the canvas command. The first refinement run read zero Pen paths immediately after reload. The rerun waits for the saved project and for the reopened paths, and retains the exact count assertion. The final runs passed with the same application assets. The documented Prototype timing and WebKit post-drag failures did not recur in this closeout.
 
 The R4 screenshot save failure referred to persistent copies of the review images. R6 verified application saving independently in isolated browser contexts, including project switching, reload and quota recovery. Review captures are available in the [screenshot archive](sandbox:C:/workspace/cac53r6/cac-5.3-review-screenshots.zip).
+
+### Batch 6A SVG geometry conversion
+
+The [decomposition analyzer](../src/playground/svgDecomposition.ts) consumes the sanitized `SvgGraphic.nodes` tree from existing import. It preserves source order and group structure and returns each candidate's retained source node, local Y-up center and centered `VectorGeometry`. The geometry uses the same anchors, Bézier handles, framing extrema and path serializer as native Pen artwork. The retained source context carries authored IDs, presentation, transforms and shared references into 6B.
+
+| Input | 6A conversion |
+| --- | --- |
+| `path` | Absolute and relative M, L, H, V, C, S, Q, T and Z, with implicit repetitions and compound contours. Quadratics become equivalent cubics. |
+| `rect`, `circle`, `ellipse` | Unitless SVG geometry. Rounded corners and ellipses use cubic quarter-curve approximations. |
+| `line`, `polyline`, `polygon` | Unitless straight segments. Polygon contours close. |
+| Arc path commands, unit-bearing dimensions, malformed or degenerate geometry, and other elements | Keep the sanitized source and a preservation reason. This includes definition nodes and references. |
+
+6A verifies geometry under retained SVG presentation. The analyzer is the input to 6B's editor conversion transaction. Layer IDs, placement through the SVG viewport and transforms, inherited paint and CSS, SVG reference scoping, and materializing fallback subtrees belong to that transaction. Effects and source semantics that the native layer model cannot express, including filled open contours, require a fidelity check and a retained SVG fallback in 6B.
+
+#### Batch 6B imported SVG paint contract
+
+Preserve mode keeps original SVG paints, gradients and references. Override mode provides the shared native Solid, Linear and Radial controls as a uniform whole-artwork override. Once decomposed, individual native layers have independently editable gradients. Use the same hierarchy, native paint, state and export architecture for both paths. Document any SVG paint constructs that must stay in a preserved subtree or are unavailable in Override.
+
+Run the [focused browser geometry fixture](../scripts/check-svg-decomposition.mjs) and [vector regression suite](../scripts/check-vectors.mjs) when changing the analyzer. The former compares source and round-tripped vector coverage; the latter verifies all five existing CAC logo paths and their retained stroke metadata.
+
+### Batch 6B.1 SVG conversion in Playground
+
+- Select an imported SVG and open **Convert to editable layers** in the inspector. Review the editable path and preserved SVG counts or the blocker, then confirm with **Convert SVG**. Cancel or Escape returns to the artwork with its project data intact.
+- [Materialization](../src/playground/materializeSvg.ts) keeps the original asset ID, parent, name, stacking position and state transform/opacity settings on the replacement group. Authored groups stay nested and source IDs remain as diagnostics. Collision-safe native IDs isolate layers, contours and anchors. SVG viewport mapping, source transforms and reflection compose into the existing CAC coordinates. Representable state dimensions map onto the first level of children, using the source layer's motion timing where specified. Save, reload, undo, redo and project switching use the existing transaction and persistence paths.
+- Supported inherited paints, fill rules, stroke caps and joins, and independent node opacity enter the native renderer. Supported original gradients include bounded object-bounding-box linear gradients, circular radial gradients and numeric user-space gradients the native model can express. Complex paint, open-contour fills, unsupported transforms, effects and geometry stay as SVG. A shared reference between siblings preserves their common enclosing subtree. Each fallback retains its required sanitized definitions and supports existing SVG Selection Colors.
+- An existing visual paint change across states, a stylesheet that affects the entire SVG, ambiguous source IDs, globally shared visible references, or a viewport that cannot be represented blocks conversion with an explanation. State dimensions that switch the viewport-fitting axis or combine a changing viewport with layer stagger also block. Cohesive SVG fallbacks retain the source viewport for sizing, so their Layers bounds can include transparent space.
+- Project schema remains v2 and dependencies are unchanged. Optional metadata records source IDs, retained SVG reasons and imported root presentation. Whole-artwork native gradient Override controls remain scoped to 6B.2.
+- The [CAC logo fixture](../scripts/fixtures/logo.svg) uses the source formerly embedded in the vector gate. It yields five independently selectable paths named A, C1, C2, eye1 and eye2 in source stacking order. All retain black 16-unit strokes, explicit `fill="none"`, the authored bevel joins on the letters and default miter joins on the eyes. [Original and converted comparison](sandbox:C:/workspace/cac-6b1/logo-conversion.png)
+- Production build, `check:vectors`, `check:grouping` and `check:exports` passed. Both browser engines passed [decomposition](../scripts/check-svg-decomposition.mjs) and [editor integration](../scripts/check-svg-conversion-browser.mjs). The editor fixture checks the five native point overlays and an anchor edit, mixed gradients and scoped fallbacks, nested state transforms, exact undo/redo, cancellation and blockers, clipboard, duplication, reload, switching, isolated standalone preview in Framer Motion, Anime.js and CSS, and inspector containment at 240, 260, 280, 320 and 375 CSS px.
+
+| Fixture and metric | Limit | Chromium | WebKit |
+| --- | ---: | ---: | ---: |
+| Logo maximum sampled geometry error, base / variant | 0.15 CSS px | 0.01305 / 0.01073 | 0.01305 / 0.01069 |
+| Logo normalized RGB difference, base / variant | 6% | 4.950% / 4.569% | 4.894% / 4.915% |
+| Mixed native and fallback normalized RGB difference | 6.5% | 5.624% | 5.652% |
+| Existing 6A fixture normalized alpha difference | 0.8% | 0.424% | 0% |
+
+The RGB comparison normalizes the absolute pixel delta against the original artwork’s difference from a blank board. It includes edge antialiasing differences after the artwork is rendered in separate SVG layers. The sampled check measures the screen coordinates of each native logo path against its original SVG path independently of rasterization.
+
+### Batch 6B.2 imported SVG overrides
+
+- Uncheck **Preserve original SVG colors** to edit Fill and Stroke in the shared paint picker. Each channel supports None, Solid, Linear and Radial. The picker stores canonical `VectorPaint` in the current state and uses the existing reset and inheritance rules. Changing modes keeps the sanitized source, Selection Colors edits and authored override values.
+- The [artwork paint plan](../src/playground/artworkPaint.ts) evaluates normalized gradient coordinates once in the original SVG viewBox. It combines the authored SVG transforms down the tree and supplies a scoped gradient reference with the inverse matrix for each distinct child coordinate frame. The shared stops and animated coordinates are inherited by those references. SVG viewport fitting and the editor’s SRT and reflection then act on the whole result. The canvas handles map the same viewBox through the fitted layer bounds, including meet, slice, alignment and `none` fitting.
+- The shared [gradient renderer](../src/playground/NativePaintLayers.tsx) drives the Design canvas, Live Preview, generated TSX/JSX and the SVG layer module. Fill/stroke opacity apply to each eligible painted channel, while authored group opacity, geometry and definitions remain intact. Compatible gradients retain their track by type and stop count. Stop colors and opacities ease, offsets settle immediately, Motion and Anime.js tween coordinates, and CSS applies the new coordinates immediately. Incompatible paint pairs crossfade as ordered artwork branches so each branch keeps its original paint order and group compositing. Preserve and Override use the existing state-mode crossfade.
+- Global stylesheets and references to visible SVG nodes can require keeping the source artwork together. Text, images, `<use>` instances, CSS transforms, and singular SVG transforms may retain their authored paint. The inspector indicates when a gradient has limited coverage. Decomposition reports a blocker for whole-artwork gradient overrides because separate native layers cannot yet express all shared gradient frames and transitions. Original supported SVG gradients remain eligible for native conversion. Schema v2 and dependencies are unchanged.
+- The actual CAC logo fixture exercises continuous stroke paint, canvas drag history, duplication, clipboard, reload and switching. The nested tile fixture uses a nonzero viewBox, reflection and nonuniform child scale, an original gradient, a mask and group opacity. The [browser fixture](../scripts/check-svg-artwork-paint-browser.mjs) compares RGB samples from the transformed artwork against the equivalent untransformed geometry using the same gradient and compositing. Linear and radial maximum errors were both 0 RGB levels in Chromium and WebKit, against a tolerance of 4 per channel. Standalone checks also compare the reference in all three engines. [Paint mode comparison](sandbox:C:/workspace/cac-6b2/svg-artwork-paint-modes.png) · [240 px inspector](sandbox:C:/workspace/cac-6b2/svg-artwork-paint-inspector-240.png)
+
+### Batch 6C Expressive CAC Logo
+
+- The [native neutral snapshot](../src/library/templates/cacLogoNeutral.json) comes from the [original SVG](../scripts/fixtures/logo.svg) through `materializeSvg` and `ungroupLayers`. Ungrouping removes the import wrapper and preserves placement and source paint order. The resulting `logo` group contains A, C1, C2, eye1 and eye2. Default keeps black 16-unit strokes, explicit None fill, bevel joins on the letters and the original miter joins on the round-capped eyes. The vector check compares the snapshot to a fresh conversion. Regenerate it with `node scripts/check-vectors.mjs --write-neutral-logo` when the canonical import output changes.
+- The [project factory](../src/library/templates/expressiveCacLogo.ts) adds restrained demonstration poses because separate expression reference files were unavailable. On Hover, the eyes change length and lean independently while the letters follow with a short group stagger. Press compresses the A and eyes, nudges the letters inward and varies one eye's opacity. Affine path edits preserve contour and anchor IDs and keep both eyes at nonzero scale. Press holds for 220 ms before spring recovery. Pointer entry during the pulse can take it directly back to Hover. Mouse, touch and keyboard activation use the authored Prototype graph.
+- The [registry](../src/library/registry.ts) puts the template under Brand and uses the shared 4:3 Playground preview. Inspect & code opens a fresh schema-v2 project. Point editing, paints, states and timing stay in the normal editor. Framer Motion and Anime.js interpolate compatible paths. CSS applies the target path discretely and eases transform and opacity. Reduced motion keeps the state reactions and applies the target geometry without animated interpolation. The navbar mark, dependencies and document schema are unchanged.
+- The [focused browser fixture](../scripts/check-expressive-logo-browser.mjs) uses the same geometry and raster comparison as 6B.1. The neutral pose measured 0.01305 CSS px maximum sampled error in both engines against the existing 0.15 px limit. The normalized RGB difference was 4.950% in Chromium and 4.894% in WebKit against the existing 6% limit. Both browsers exercised the five point-edit overlays, a state-specific edit with undo, redo and reload, separate Library copies, reduced motion, mouse, keyboard, touch, rapid interruption, and all three Live Preview and standalone engines. Library layouts passed at 320, 375, 768, 821 and 1280 px. The Library gate verifies that two mounted previews react independently. [Original, poses and Layers panel](sandbox:C:/workspace/cac-6c/expressive-cac-logo-comparison.png) · [375 px Library card](sandbox:C:/workspace/cac-6c/expressive-cac-logo-library-375.png)
+
+
+### Batch 6D final verification
+
+All 15 established gates and six SVG checks passed on `feature/firstcommit-v1.0` at `206e8e7` plus working-tree changes. The Pages build ran first and the standard production build supplied the fixed assets for the application browser gates. All 13 emitted asset hashes matched before and after verification. The existing Library and SVG analyzer checks also run their dedicated Vite fixtures. Chromium used installed Chrome with Playwright, and WebKit used the matching Playwright build.
+
+| Gate | Environment | Final result |
+| --- | --- | --- |
+| `build:pages` | TypeScript, Vite | Pass |
+| `build` | TypeScript, Vite | Pass |
+| `check:library` | Node, WebKit | Pass on rerun |
+| `check:timing` | Node | Pass |
+| `check:shapes` | Node | Pass |
+| `check:personalize` | Node | Pass |
+| `check:vectors` | Node, starter builds | Pass |
+| `check:grouping` | Node | Pass |
+| `check:exports` | Node | Pass |
+| `check:browser` | WebKit | Pass |
+| `check:batch4-browser` | Chromium, WebKit | Pass |
+| `check:cloudstack` | Chromium, WebKit | Pass |
+| `check:refinement-browser` | Chromium, WebKit | Pass |
+| `check:workspace-browser` | Chromium, WebKit | Pass |
+| `check:design-controls-browser` | Chromium, WebKit | Pass |
+| [SVG decomposition](../scripts/check-svg-decomposition.mjs) | Chromium, WebKit | Pass |
+| [SVG editor conversion](../scripts/check-svg-conversion-browser.mjs) | Chromium, WebKit | Pass |
+| [Imported artwork paint](../scripts/check-svg-artwork-paint-browser.mjs) | Chromium, WebKit | Pass |
+| [Expressive CAC Logo](../scripts/check-expressive-logo-browser.mjs) | Chromium, WebKit | Pass |
+| [Integrated SVG closeout](../scripts/check-svg-closeout-browser.mjs) | Chromium, WebKit | Pass on rerun |
+| [Integrated Starter ZIP builds](../scripts/check-svg-closeout-exports.mjs) | Node, Vite | Pass |
+
+The first Library run read the first logo preview's Hover label before WebKit settled the pointer-leave update. The fixture now waits for each mounted preview's expected accessible state and keeps both isolation assertions. The first supplemental SVG run expected one serialization of a fully opaque color. It now asserts the exact computed fill and still checks the stored source and the restored slot. The reruns passed without production code changes or altered fidelity thresholds. The previously recorded broad-suite Prototype and workspace drag failures did not recur. Both builds retained the existing chunk-size warning.
+
+#### SVG conversion compatibility
+
+| Workflow or construct | Verified outcome |
+| --- | --- |
+| Unitless primitives and supported path commands, including compound paths | Editable native geometry. Placement, proportions, stacking, nested transforms, reflection and paint survive conversion. |
+| Representable state changes | The replacement keeps the original asset ID and state settings. Supported size changes carry motion timing to converted descendants. Undo restores the original asset and redo restores the converted hierarchy. |
+| Elliptical arc commands, unit-bearing geometry, effects and unsupported semantics | Preserve sanitized SVG subtrees with required definitions. All-unsupported assets receive a diagnostic. Malformed XML is rejected and invalid path geometry is classified for preservation. |
+| Stylesheets, ambiguous IDs, globally shared visible references and unsafe state combinations | Block decomposition with diagnostics when the source cannot be split safely. Source content and state data remain intact. |
+| Source paints and imported overrides | Preserve restores Selection Colors and saved edits. Solid, Linear and Radial override the artwork. Supported source gradients convert to independently editable native paint. A shared whole-artwork gradient override blocks decomposition when separate native layers cannot preserve it. |
+| Workspace and Library | Clipboard, duplication, native point editing, history, reload, project switching and storage failure recovery passed. Both schema versions remain covered. All three Library cards work, and the logo opens independent editable copies. |
+
+#### Export compatibility
+
+| Capability | Framer Motion | Anime.js | CSS |
+| --- | --- | --- | --- |
+| Live Preview, standalone, TSX, JSX and Starter ZIP builds | Pass | Pass | Pass |
+| Compatible native geometry | Interpolates | Interpolates | Switches discretely |
+| Compatible transformed gradient coordinates | Interpolates | Interpolates | Switches discretely |
+| Paint opacity, state changes and interrupted interactions | Pass | Pass | Pass within CSS capabilities |
+| SSR, independent instances and scoped SVG references | Pass | Pass | Pass |
+
+All six integrated starter combinations compiled with native logo morphing beside a transformed imported gradient. Standalone checks exercised the opaque-origin CSP sandbox. Sanitization, malformed input, retained internal definitions and unsupported subtrees are covered by the import, analyzer and browser suites.
+
+#### Fidelity and bundle measurements
+
+| Measurement | Chromium | WebKit | Existing limit |
+| --- | ---: | ---: | ---: |
+| 6A fixture normalized alpha difference | 0.4241% | 0% | 0.8% |
+| 6B.1 neutral / variant maximum sampled geometry error | 0.01305 / 0.01073 CSS px | 0.01305 / 0.01069 CSS px | 0.15 CSS px |
+| 6B.1 neutral / variant normalized RGB difference | 4.958% / 4.569% | 4.894% / 4.915% | 6% |
+| Mixed native/fallback normalized RGB difference | 5.624% | 5.652% | 6.5% |
+| Transformed linear / radial maximum sampled channel error | 0 / 0 | 0 / 0 | 4 RGB levels |
+| 6C Library neutral maximum sampled geometry error | 0.01305 CSS px | 0.01305 CSS px | 0.15 CSS px |
+| 6C Library neutral normalized RGB difference | 4.950% | 4.894% | 6% |
+
+| Main production asset | Batch 5.3 raw → 6D | Raw change | Batch 5.3 gzip → 6D | Gzip change |
+| --- | ---: | ---: | ---: | ---: |
+| JavaScript | 872,160 → 915,117 B | +42,957 B (+4.93%) | 272,884 → 286,728 B | +13,844 B (+5.07%) |
+| CSS | 91,187 → 91,598 B | +411 B (+0.45%) | 17,564 → 17,687 B | +123 B (+0.70%) |
+
+Measurements use the main emitted `index` assets and Node gzip. Dependencies and lockfile are unchanged. Documents remain schema v2 with optional additive metadata and the existing v1 reader.
+
+#### Visual review and manual acceptance
+
+Actual inspector widths of 240, 260, 280, 320 and 375 CSS px passed. Light, dark and custom conversion and paint captures were reviewed, along with the logo comparison and responsive Library card. [Verification logs and screenshots](sandbox:C:/workspace/cac-6d/cac-6d-evidence.zip)
+
+Rounded corners and ellipses retain cubic approximations. Preserved subtrees can include transparent viewport space in the layer bounds. Complex unsupported SVG geometry, effects and references stay imported when native parity is uncertain. CSS retains discrete geometry and gradient-coordinate switches. The demonstration poses were authored without separate expression reference files.
+
+- [ ] Import mixed SVG artwork. Convert, inspect native and preserved layers, then undo, redo and reload. Confirm that a blocked conversion leaves the source intact.
+- [ ] Change Selection Colors, try Solid, Linear and Radial, then return to Preserve. Edit sibling native gradients independently after converting supported source paints.
+- [ ] Try all three Library cards and open two Expressive CAC Logo copies. Edit one copy and confirm that the other retains its original paths and states.
+- [ ] Review logo interactions and standalone exports across all three engines, including CSS switching behavior.
+- [ ] Confirm the [pending UI queue](improvements.md#approved-post-53-ui-refinements) and proposed order after manual acceptance.

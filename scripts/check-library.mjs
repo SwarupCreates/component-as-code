@@ -97,7 +97,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { LazyMotion, MotionConfig, domMax } from 'motion/react';
 import Library from '/src/Library.tsx';
-import { localLibraryRegistry } from '/src/library/registry.ts';
+import { LibraryPreview } from '/src/library/LibraryPreview.tsx';
+import { LOCAL_LIBRARY_COMPONENTS, localLibraryRegistry } from '/src/library/registry.ts';
 import { PreviewErrorBoundary } from '/src/library/PreviewBoundary.tsx';
 import '/src/styles.css';
 import '/src/editor.css';
@@ -127,6 +128,8 @@ function BoundaryHarness() {
   );
 }
 
+const logo = LOCAL_LIBRARY_COMPONENTS.find(entry => entry.id === 'expressive-cac-logo')!;
+
 createRoot(document.getElementById('root')!).render(
   <LazyMotion features={domMax} strict>
     <MotionConfig reducedMotion="user">
@@ -136,6 +139,10 @@ createRoot(document.getElementById('root')!).render(
           window.__inspectedEntries?.push({ id: entry.id, name: entry.name });
         }}
       />
+      <section data-testid="independent-logos" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 250px))' }}>
+        <LibraryPreview entry={logo} />
+        <LibraryPreview entry={logo} />
+      </section>
       <BoundaryHarness />
     </MotionConfig>
   </LazyMotion>,
@@ -169,16 +176,19 @@ try {
   const all = await localLibraryRegistry.listComponents();
   assert.deepEqual(
     all.map(c => c.id),
-    ['cloud-stack', 'tilt-card'],
+    ['cloud-stack', 'tilt-card', 'expressive-cac-logo'],
   );
 
   const cloudEntry = all.find(c => c.id === 'cloud-stack');
   const tiltEntry = all.find(c => c.id === 'tilt-card');
+  const logoEntry = all.find(c => c.id === 'expressive-cac-logo');
   assert.equal(cloudEntry.origin, 'handcrafted');
   assert.equal(cloudEntry.editability.level, 'partial');
   assert.ok(CLOUD_STACK_LIMITATIONS.length >= 3);
   assert.equal(tiltEntry.origin, 'playground');
   assert.equal(tiltEntry.editability.level, 'full');
+  assert.equal(logoEntry.editability.level, 'full');
+  assert.deepEqual(filterLibraryComponents(all, { category: 'Brand' }), [logoEntry]);
 
   assert.deepEqual(
     filterLibraryComponents(all, { origin: 'handcrafted' }).map(c => c.id),
@@ -186,7 +196,7 @@ try {
   );
   assert.deepEqual(
     filterLibraryComponents(all, { origin: 'playground' }).map(c => c.id),
-    ['tilt-card'],
+    ['tilt-card', 'expressive-cac-logo'],
   );
   assert.deepEqual(
     filterLibraryComponents(all, { query: 'gradients' }).map(c => c.id),
@@ -348,7 +358,7 @@ try {
   await page.locator('.lib-card').nth(1).waitFor({ timeout: 10000 });
   assert.deepEqual(pageErrors, [], `Unexpected pageerror under LazyMotion strict: ${JSON.stringify(pageErrors)}`);
 
-  assert.equal(await page.locator('.lib-card').count(), 2);
+  assert.equal(await page.locator('.lib-card').count(), 3);
   assert.equal(await page.locator('.lib-card button[aria-label*="Copy"], .lib-card button[aria-label*="Download"]').count(), 0);
   assert.equal(await page.getByText('Opens an editable Playground project', { exact: false }).count(), 0);
 
@@ -396,6 +406,17 @@ try {
   // Direct Playground handoff: no detail modal dialog must open.
   assert.equal(await page.getByRole('dialog').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.__inspectedEntries), [{ id: 'cloud-stack', name: 'Cloud Stack' }]);
+
+  const logos = page.getByTestId('independent-logos').locator('.lib-playground-hit');
+  await logos.nth(1).waitFor();
+  await logos.first().hover();
+  await page.getByTestId('independent-logos').getByRole('button', { name: /Hover state/ }).waitFor();
+  assert.match(await logos.nth(1).getAttribute('aria-label'), /Default state/);
+  await logos.nth(1).hover();
+  await logos.first().and(page.getByRole('button', { name: /Default state/ })).waitFor();
+  await logos.nth(1).and(page.getByRole('button', { name: /Hover state/ })).waitFor();
+  assert.match(await logos.first().getAttribute('aria-label'), /Default state/);
+  assert.match(await logos.nth(1).getAttribute('aria-label'), /Hover state/);
 
   // PreviewErrorBoundary catches crashes and recovers on Retry.
   await page.locator('.lib-preview-error[role="alert"]').waitFor();
