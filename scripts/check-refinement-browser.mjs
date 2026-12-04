@@ -1,3 +1,4 @@
+import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { createServer, preview } from 'vite';
@@ -151,7 +152,7 @@ async function checkEditor(browser, origin) {
     await page.keyboard.press('Escape');
     const shared = await geometry();
     await button('Add state').click();
-    await page.getByLabel('Path geometry scope').selectOption('state');
+    await chooseField(page.getByLabel('Path geometry scope'), 'state');
     await button('Edit points').click();
     await clickAnchor(anchors('points').last());
     await page.keyboard.press('p');
@@ -276,9 +277,9 @@ async function checkHandwriting(browser, origin, baseline) {
     await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
     await page.getByRole('button', { name: /Edit Default interactions/ }).click();
     await button('Add interaction').click();
-    await field('Interaction trigger').last().selectOption('while-hovering');
-    await field('Destination state').last().selectOption({ label: 'State 2' });
-    await field('Transition easing').last().selectOption({ label: 'Ease in' });
+    await chooseField(field('Interaction trigger').last(), 'while-hovering');
+    await chooseField(field('Destination state').last(), { label: 'State 2' });
+    await chooseField(field('Transition easing').last(), { label: 'Ease in' });
     await field('Transition duration ms').last().fill('1000');
     await button('Preview').click();
 

@@ -79,6 +79,7 @@ const cloudStackEntry: LibraryComponentEntry = {
     level: 'partial',
     summary:
       'Opens an editable Playground project with nested provider groups, original SVG artwork, individual card delays and an outline-to-color crossfade.',
+    showSummaryInLibrary: false,
     limitations: CLOUD_STACK_LIMITATIONS,
   },
   preview: {

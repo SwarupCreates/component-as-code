@@ -1,3 +1,4 @@
+import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 
 export async function checkNativePaint(browser, origin) {
@@ -48,7 +49,7 @@ export async function checkNativePaint(browser, origin) {
     assert.equal(await groups.count(), 2);
     await button('Add state').click();
     await pathRow.click();
-    await field('Path geometry scope').selectOption('state');
+    await chooseField(field('Path geometry scope'), 'state');
     await button('Edit points').click();
     const anchor = await board.locator('[data-vector-overlay="points"] [data-vector-anchor]').last().boundingBox();
     assert.ok(anchor);
@@ -57,9 +58,9 @@ export async function checkNativePaint(browser, origin) {
     await page.mouse.move(anchor.x + anchor.width / 2 + 30, anchor.y + anchor.height / 2 + 35, { steps: 6 });
     await page.mouse.up();
     await page.keyboard.press('Escape');
+    await openPaint('Fill');
     await field('Fill stop 1 hex value').fill('#0000ff');
     await field('Fill stop 1 opacity').fill('45');
-    await openPaint('Fill');
     await page.getByText('Fill gradient settings', { exact: true }).click();
     await field('Fill gradient x2').fill('65');
     await openPaint('Stroke');
@@ -98,23 +99,23 @@ export async function checkNativePaint(browser, origin) {
     await field('State name').press('Enter');
     await page.getByRole('button', { name: /Edit Default interactions/ }).click();
     await button('Add interaction').click();
-    await field('Interaction trigger').last().selectOption('while-hovering');
-    await field('Destination state').last().selectOption({ label: 'Painted' });
+    await chooseField(field('Interaction trigger').last(), 'while-hovering');
+    await chooseField(field('Destination state').last(), { label: 'Painted' });
     for (const group of [groups.first(), groups.nth(1)]) {
       await group.click();
       await page.locator('.proto-layer-timing summary').click();
       await field('Child stagger ms').fill('100');
-      await field('Layer opacity easing').selectOption('linear');
+      await chooseField(field('Layer opacity easing'), 'linear');
       await field('Layer opacity duration ms').fill('160');
     }
     await pathRow.click();
     await page.locator('.proto-layer-timing summary').click();
-    await field('Layer motion easing').selectOption('linear');
+    await chooseField(field('Layer motion easing'), 'linear');
     await field('Layer motion duration ms').fill('550');
     await field('Layer motion delay ms').fill('80');
     await button('Add interaction').click();
-    await field('Destination state').last().selectOption({ label: 'Crossfade' });
-    await field('Transition easing').last().selectOption('linear');
+    await chooseField(field('Destination state').last(), { label: 'Crossfade' });
+    await chooseField(field('Transition easing').last(), 'linear');
     await field('Transition duration ms').last().fill('550');
     await button('Preview').click();
 

@@ -1,3 +1,4 @@
+import { MaterialSelect } from '../components/MaterialSelect';
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/iconRegistry';
@@ -43,10 +44,12 @@ export function LayoutControls({ layers, selection, onAction }: {
   return <section className="prop-group" aria-label="Alignment and distribution">
     <label className="proto-row">
       <span className="proto-row-label">Align to</span>
-      <select className="proto-select" aria-label="Alignment reference" value={reference}
-        onChange={e => { setChosen(e.target.value as LayoutReference); setUnavailable(false); }}>
-        {references.map(value => <option key={value} value={value}>{referenceLabels[value]}</option>)}
-      </select>
+      <MaterialSelect
+        label="Alignment reference"
+        value={reference}
+        onChange={next => { setChosen(next as LayoutReference); setUnavailable(false); }}
+        options={references.map(value => ({ value: value, label: (referenceLabels[value]) }))}
+      />
     </label>
     <div className="layout-actions" role="group" aria-label="Align artwork">{buttons(alignment)}</div>
     {count >= 3 && <div className="layout-actions" role="group" aria-label="Distribute artwork">{buttons(distribution)}</div>}

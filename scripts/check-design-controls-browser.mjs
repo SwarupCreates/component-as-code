@@ -1,3 +1,4 @@
+import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -38,7 +39,7 @@ async function checkGradients(context, origin) {
   await page.mouse.up();
   await rectangle.waitFor();
   await openPaint('Fill');
-    await button('Fill linear gradient').click();
+  await button('Fill linear gradient').click();
   await field('Fill stop 1 hex value').fill('#000000');
   await field('Fill stop 1 opacity').fill('0');
   const strip = field('Fill stop track');
@@ -65,12 +66,17 @@ async function checkGradients(context, origin) {
   await page.keyboard.press('Escape');
   await page.mouse.up();
   assert.equal(await field('Fill stop 3 position').inputValue(), thirdPosition);
-  await button('Remove Fill stop 3').click();
+  assert.equal(await page.locator('.gradient-stop-marker button').count(), 3);
+  await third.tap();
+  assert.equal(await third.getAttribute('aria-pressed'), 'true');
+  await button('Remove Fill stop 3').tap();
   assert.equal(await fill.locator('stop').count(), 2);
+  await button('Fill stop 1').tap();
   assert.ok(await button('Remove Fill stop 1').isDisabled());
   await button('Undo (Ctrl+Z)').click();
   assert.equal(await fill.locator('stop').count(), 3);
-  await button('Fill stop 3').press('Delete');
+  assert.equal(await button('Remove Fill stop 1').isEnabled(), true);
+  await button('Fill stop 3').press('Backspace');
   assert.equal(await fill.locator('stop').count(), 2);
   assert.equal(await rectangle.count(), 1);
   await button('Fill stop 1').press('Delete');
@@ -191,8 +197,8 @@ async function checkStrokePatterns(context, origin) {
   await button('Select tool (V)').click();
   await field('Stroke hex value').fill('#dd1111');
   await field('Stroke thickness').fill('8');
-  await field('Stroke cap').selectOption('butt');
-  await field('Stroke style').selectOption('dashed');
+  await chooseField(field('Stroke cap'), 'butt');
+  await chooseField(field('Stroke style'), 'dashed');
   await field('Dash length').fill('12');
   await field('Gap length').fill('12');
   await field('Stroke end').fill('40');
@@ -200,16 +206,16 @@ async function checkStrokePatterns(context, origin) {
   await ink.waitFor({ state: 'attached' });
   assert.equal(await ink.evaluate(path => getComputedStyle(path).strokeDasharray), '12px, 12px');
   assert.deepEqual(await readStrokePixels(page, ink, [6, 18, 30, 102]), [true, false, true, false]);
-  await field('Stroke style').selectOption('dotted');
-  assert.equal(await field('Stroke cap').inputValue(), 'round');
-  assert.ok(await field('Stroke cap').isDisabled());
+  await chooseField(field('Stroke style'), 'dotted');
+  assert.equal(await fieldValue(field('Stroke cap')), 'round');
+  assert.equal(await field('Stroke cap').getByRole('button', { disabled: true }).count(), 3);
   assert.deepEqual(await readStrokePixels(page, ink, [13, 18, 25, 102]), [true, false, true, false]);
-  await field('Stroke style').selectOption('solid');
-  assert.equal(await field('Stroke cap').inputValue(), 'butt');
-  await field('Stroke style').selectOption('dashed');
-  await field('Stroke direction').selectOption('reverse');
+  await chooseField(field('Stroke style'), 'solid');
+  assert.equal(await fieldValue(field('Stroke cap')), 'butt');
+  await chooseField(field('Stroke style'), 'dashed');
+  await chooseField(field('Stroke direction'), 'reverse');
   assert.deepEqual(await readStrokePixels(page, ink, [78, 126, 138, 150]), [false, true, false, true]);
-  await field('Stroke direction').selectOption('forward');
+  await chooseField(field('Stroke direction'), 'forward');
   await field('Stroke offset').fill('80');
   assert.deepEqual(await readStrokePixels(page, ink, [6, 18, 78, 174]), [true, false, false, true]);
   await field('Stroke end').fill('0');
@@ -225,9 +231,9 @@ async function checkStrokePatterns(context, origin) {
   await field('State name').press('Enter');
   await page.getByRole('button', { name: /Edit Default interactions/ }).click();
   await button('Add interaction').click();
-  await field('Interaction trigger').last().selectOption('while-hovering');
-  await field('Destination state').last().selectOption({ label: 'Revealed' });
-  await field('Transition easing').last().selectOption('linear');
+  await chooseField(field('Interaction trigger').last(), 'while-hovering');
+  await chooseField(field('Destination state').last(), { label: 'Revealed' });
+  await chooseField(field('Transition easing').last(), 'linear');
   await field('Transition duration ms').last().fill('1500');
   const verifyAnimatedPattern = async (target, trigger, selector, engine) => {
     const path = target.locator(selector + ' .shape-decorative-stroke');
@@ -298,7 +304,7 @@ async function checkAlignment(context, origin) {
   const before = await bounds();
   await rows.first().click();
   await rows.last().click({ modifiers: ['Shift'] });
-  assert.equal(await field('Alignment reference').inputValue(), 'selection');
+  assert.equal(await fieldValue(field('Alignment reference')), 'selection');
   await button('Distribute horizontal gaps').click();
   const spaced = await bounds();
   const near = (a, b) => assert.ok(Math.abs(a - b) < 0.08, `${a} != ${b}`);
@@ -323,8 +329,8 @@ async function checkAlignment(context, origin) {
   await page.keyboard.press('ControlOrMeta+g');
   await field('Rotation').fill('30');
   await rows.first().click();
-  assert.equal(await field('Alignment reference').inputValue(), 'parent');
-  await field('Alignment reference').selectOption('root');
+  assert.equal(await fieldValue(field('Alignment reference')), 'parent');
+  await chooseField(field('Alignment reference'), 'root');
   const top = Math.min(...(await bounds()).map(item => item.top));
   await button('Align top').click();
   near(Math.min(...(await bounds()).map(item => item.top)), top);
@@ -412,8 +418,8 @@ async function checkOrientation(context, origin) {
   await field('State name').press('Enter');
   await page.getByRole('button', { name: /Edit Default interactions/ }).click();
   await button('Add interaction').click();
-  await field('Interaction trigger').last().selectOption('while-hovering');
-  await field('Destination state').last().selectOption({ label: 'Flipped' });
+  await chooseField(field('Interaction trigger').last(), 'while-hovering');
+  await chooseField(field('Destination state').last(), { label: 'Flipped' });
   await page.locator('.state-option').filter({ hasText: 'Flipped' }).click();
   await page.reload();
   await group.waitFor();
@@ -494,7 +500,7 @@ async function checkPrecisionInspector(context, origin) {
             const input = field.querySelector('input');
             const name = input.getAttribute('aria-label');
             measure.font = getComputedStyle(input).font;
-            const valueWidth = measure.measureText(samples[name]).width;
+            const valueWidth = measure.measureText(samples[name] ?? input.value).width;
             const controls = [...field.querySelectorAll('input, button, .symbol, .prop-unit')];
             if (frame.left < box.left || frame.right > box.right ||
               controls.some(control => {
@@ -593,6 +599,7 @@ async function checkPrecisionInspector(context, origin) {
   await row('shape').click();
   assert.equal(await read('Rotation'), -27.25);
   assert.equal(await button('Reset Rotation to Default').count(), 0);
+  const normalHeight = (await field('Rotation').locator('..').boundingBox()).height;
   await field('Rotation').clear();
   await enter('Rotation', '-27.25');
   await button('Reset Rotation to Default').waitFor();
@@ -600,6 +607,12 @@ async function checkPrecisionInspector(context, origin) {
   assert.equal(await button('Reset Rotation to Default').count(), 0);
   await enter('Rotation', '-45.5');
   await button('Reset Rotation to Default').waitFor();
+  const overrideLayout = await field('Rotation').locator('..').evaluate(wrap => ({
+    height: wrap.getBoundingClientRect().height,
+    order: Array.from(wrap.children, child => child.className || child.nodeName),
+  }));
+  assert.equal(overrideLayout.height, normalHeight);
+  assert.deepEqual(overrideLayout.order, ['precision-scrub', 'prop-mini-reset', 'INPUT', 'prop-unit', 'precision-steppers']);
   await checkWidths('shape');
   await button('Reset Rotation to Default').click();
   assert.equal(await read('Rotation'), -27.25);
@@ -619,6 +632,12 @@ async function checkPrecisionInspector(context, origin) {
   await enter('Rotation', '-12.5');
   await checkWidths('path');
   await row('shape').click({ modifiers: ['Shift'] });
+  assert.equal(await field('Rotation').getAttribute('placeholder'), 'Mixed');
+  const mixedScrub = button('Scrub Rotation');
+  await mixedScrub.scrollIntoViewIfNeeded();
+  await drag(page, mixedScrub, 20, 0);
+  assert.equal(await field('Rotation').getAttribute('placeholder'), null);
+  await button('Undo (Ctrl+Z)').click();
   assert.equal(await field('Rotation').getAttribute('placeholder'), 'Mixed');
   await enter('Rotation', '-16.5');
   assert.equal(await read('Rotation'), -16.5);
@@ -652,7 +671,170 @@ async function checkPrecisionInspector(context, origin) {
   assert.equal(await read('Scale'), 1.26);
 }
 
+async function checkPrecisionScrub(context, origin) {
+  const page = await context.newPage();
+  const button = name => page.getByRole('button', { name, exact: true });
+  const field = label => page.getByRole('spinbutton', { name: label, exact: true });
+  const read = async label => Number(await field(label).inputValue());
+  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
+  const reached = (label, value) => page.waitForFunction(({ label, value }) =>
+    Number(document.querySelector(`input[aria-label="${label}"]`)?.value) === value, { label, value });
+  const stored = () => page.evaluate(() => localStorage.getItem('cac.saved-components.v1'));
+  const shape = page.locator('.layer-item[data-layer-kind="shape"] .layer-row').first();
+  async function begin(label) {
+    const handle = button('Scrub ' + label);
+    await handle.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await handle.boundingBox();
+    await handle.evaluate(node => node.addEventListener('pointerdown', event => {
+      node.dataset.testPointer = String(event.pointerId);
+    }, { once: true }));
+    const point = { x: x + width / 2, y: y + height / 2 };
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    return { ...point, handle };
+  }
+  const move = (point, dx) => page.mouse.move(point.x + dx, point.y, { steps: 5 });
+  await page.goto(origin + '/#playground');
+  await button('Add shape').click();
+  await page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
+  await button('Select shape Rectangle').click();
+  await shape.click();
+  const shapeType = page.getByRole('combobox', { name: 'Shape type' });
+  await chooseField(shapeType, 'star-5');
+  await field('Star points').fill('99.3');
+  await field('Star points').press('Enter');
+  assert.equal(await read('Star points'), 12);
+  const points = await begin('Star points');
+  await move(points, -40);
+  await page.mouse.up();
+  assert.equal(await read('Star points'), 3);
+  await chooseField(shapeType, { label: 'Rectangle' });
+  await saved();
+  const original = await read('X');
+  const persisted = await stored();
+  let point = await begin('X');
+  await move(point, 20);
+  await reached('X', original + 10);
+  await page.keyboard.press('Delete');
+  assert.equal(await shape.count(), 1);
+  assert.equal(await stored(), persisted);
+  await move(point, 36);
+  await page.mouse.up();
+  assert.equal(await read('X'), original + 18);
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await read('X'), original);
+  await button('Redo (Ctrl+Shift+Z)').click();
+  assert.equal(await read('X'), original + 18);
+  for (const [modifier, expected] of [['Shift', -50], ['Alt', -0.5]]) {
+    point = await begin('X');
+    await page.keyboard.down(modifier);
+    await move(point, -10);
+    await page.keyboard.up(modifier);
+    await reached('X', original + 18 + expected);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await reached('X', original + 18);
+  }
+  for (const cancel of ['pointercancel', 'lostpointercapture', 'blur']) {
+    point = await begin('X');
+    await move(point, 20);
+    await reached('X', original + 28);
+    if (cancel === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    else await point.handle.evaluate((node, event) => {
+      const pointerId = Number(node.dataset.testPointer);
+      if (event === 'lostpointercapture') node.releasePointerCapture(pointerId);
+      else node.dispatchEvent(new PointerEvent(event, { pointerId, bubbles: true }));
+    }, cancel);
+    await page.mouse.up();
+    await reached('X', original + 18);
+  }
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await read('X'), original, 'canceled gestures must not add history');
+  if (context.browser().browserType().name() === 'chromium') {
+    const cdp = await context.newCDPSession(page);
+    const handle = button('Scrub X');
+    await page.setViewportSize({ width: 1440, height: 680 });
+    await handle.scrollIntoViewIfNeeded();
+    const box = await handle.boundingBox();
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + box.height / 2);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 26, y }] });
+    await reached('X', original + 13);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await button('Undo (Ctrl+Z)').click();
+    assert.equal(await read('X'), original);
+    const panel = page.locator('.inspector-body');
+    const scroll = await panel.evaluate(node => node.scrollTop);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 1, y: y - 64 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 1, y: y - 95 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForFunction(before => document.querySelector('.inspector-body').scrollTop > before, scroll);
+    assert.equal(await read('X'), original);
+    await handle.scrollIntoViewIfNeeded();
+    const penBox = await handle.boundingBox();
+    const penX = Math.round(penBox.x + penBox.width / 2);
+    const penY = Math.round(penBox.y + penBox.height / 2);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', pointerType: 'pen', button: 'left', buttons: 1, x: penX, y: penY, clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', pointerType: 'pen', button: 'left', buttons: 1, x: penX + 18, y: penY });
+    await reached('X', original + 9);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', pointerType: 'pen', button: 'left', x: penX + 18, y: penY, clickCount: 1 });
+    await button('Undo (Ctrl+Z)').click();
+    assert.equal(await read('X'), original);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await cdp.detach();
+  } else {
+    await button('Scrub X').tap();
+    assert.equal(await read('X'), original);
+  }
+  await button('Add state').click();
+  await shape.click();
+  const inherited = await read('Rotation');
+  point = await begin('Rotation');
+  await move(point, -24);
+  await page.mouse.up();
+  assert.equal(await read('Rotation'), inherited - 12);
+  await button('Reset Rotation to Default').click();
+  assert.equal(await read('Rotation'), inherited);
+  await button('Undo (Ctrl+Z)').click();
+  assert.equal(await read('Rotation'), inherited - 12);
+  point = await begin('Rotation');
+  await move(point, -24);
+  await button('Default').dispatchEvent('click');
+  await page.mouse.up();
+  assert.equal(await read('Rotation'), inherited);
+  await button('State 2').click();
+  assert.equal(await read('Rotation'), inherited - 12);
+  await saved();
+  await page.reload();
+  await shape.click();
+  assert.equal(await read('Rotation'), inherited - 12);
+  for (const label of ['X', 'Y']) {
+    await field(label).fill('25');
+    await field(label).press('Enter');
+  }
+  const center = button('Center (0, 0)');
+  assert.equal(await center.getAttribute('title'), 'Center (0, 0)');
+  assert.equal(await center.locator('[data-symbol="center_focus_strong"]').count(), 1);
+  await center.press('Enter');
+  assert.equal(await read('X'), 0);
+  assert.equal(await read('Y'), 0);
+  point = await begin('Rotation');
+  await move(point, -20);
+  await button('New component').dispatchEvent('click');
+  await page.mouse.up();
+  assert.equal(await page.locator('.layer-item').count(), 0);
+  const active = JSON.parse(await stored());
+  assert.equal(Object.values(active[0].project.states[1].layers)[0].rotation, inherited - 12);
+}
+
 async function checkBoardBackground(context, origin) {
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      async writeText(value) { window.copiedHex = value; },
+    } });
+  });
   const page = await context.newPage();
   const button = name => page.getByRole('button', { name, exact: true });
   const board = page.locator('.artboard');
@@ -661,10 +843,31 @@ async function checkBoardBackground(context, origin) {
   const field = page.getByLabel('Board background hex value', { exact: true });
   const background = () => board.evaluate(node => getComputedStyle(node).backgroundColor);
   const ink = () => board.locator('.origin-label').evaluate(node => getComputedStyle(node).color);
+  const paper = 'rgb(238, 237, 231)';
+  const checkModes = async expected => {
+    const mode = page.getByRole('group', { name: 'Editor mode' });
+    for (const name of ['Preview', 'Design']) {
+      const frames = await mode.getByRole('button', { name, exact: true }).evaluate(async node => {
+        const board = document.querySelector('.artboard');
+        const sample = () => getComputedStyle(board).backgroundColor;
+        const colors = [sample()];
+        node.click();
+        for (let i = 0; i < 4; i++) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          colors.push(sample());
+        }
+        return colors;
+      });
+      assert.deepEqual(frames, Array(5).fill(expected), name);
+      assert.equal(await board.locator('.cartesian-overlay').isVisible(), name === 'Design');
+    }
+  };
   const clearSelection = async () => {
     await board.click({ position: { x: 45, y: 60 } });
-    await control.waitFor();
-    if (await control.getAttribute('open') === null) await control.locator('summary').click();
+    await field.waitFor();
+    await control.locator('.spectrum-sv').waitFor();
+    assert.equal(await control.locator('summary').count(), 0);
+    assert.equal(await page.getByText(/Nothing selected|Empty drawing board/).count(), 0);
   };
   const edit = async color => {
     await field.fill(color);
@@ -675,35 +878,49 @@ async function checkBoardBackground(context, origin) {
     const entries = JSON.parse(localStorage.getItem('cac.saved-components.v1') ?? '[]');
     return entries.find(entry => entry.id === active)?.project?.boardBackground === color;
   }, color);
+  const screenshots = process.env.CAC_WORKSPACE_SCREENSHOTS;
+  const capture = async name => {
+    if (!screenshots || context.browser().browserType().name() !== 'chromium') return;
+    await mkdir(screenshots, { recursive: true });
+    await page.screenshot({ path: join(screenshots, name + '.png'), animations: 'disabled' });
+  };
 
   await page.goto(origin + '/#playground');
   await page.getByRole('heading', { name: 'Component Root' }).waitFor();
   assert.equal(await control.count(), 0);
   await clearSelection();
   const initial = await background();
-  assert.ok(await button('Reset to theme default').isDisabled());
+  assert.equal(initial, paper);
+  assert.ok(await button('Reset to default background').isDisabled());
+  await checkModes(paper);
+  await capture('workspace-light');
   await edit('#142539');
   await waitSavedColor('#142539');
+  await button('Copy Board background HEX').tap();
+  assert.equal(await page.evaluate(() => window.copiedHex), '#142539');
   assert.equal(await background(), 'rgb(20, 37, 57)');
+  await checkModes('rgb(20, 37, 57)');
   assert.equal(await ink(), 'rgb(255, 255, 255)');
   const darkGrid = await board.evaluate(node => getComputedStyle(node).backgroundImage);
   const darkAxis = await board.locator('.axis-x').evaluate(node => getComputedStyle(node).backgroundColor);
   for (const width of [240, 260, 280, 320, 375]) {
     await inspector.evaluate((node, width) => { node.style.width = width + 'px'; }, width);
-    const escaped = await control.evaluate(element => {
+    const escaped = await inspector.evaluate((inspector, width) => {
+      if (Math.abs(inspector.getBoundingClientRect().width - width) > 1) return -1;
+      const element = inspector.querySelector('.board-background-control');
       const { left, right } = element.getBoundingClientRect();
       return [...element.querySelectorAll('input, button, [role="slider"]')].filter(node => {
         const box = node.getBoundingClientRect();
         return box.left < left - 1 || box.right > right + 1;
       }).length;
-    });
+    }, width);
     assert.equal(escaped, 0, width + ' px');
   }
   await inspector.evaluate(node => { node.style.removeProperty('width'); });
-  const screenshots = process.env.CAC_R6_SCREENSHOTS;
-  if (screenshots && context.browser().browserType().name() === 'chromium') {
-    await mkdir(screenshots, { recursive: true });
-    await page.screenshot({ path: join(screenshots, 'board-custom.png'), animations: 'disabled' });
+  const closeoutScreenshots = process.env.CAC_R6_SCREENSHOTS;
+  if (closeoutScreenshots && context.browser().browserType().name() === 'chromium') {
+    await mkdir(closeoutScreenshots, { recursive: true });
+    await page.screenshot({ path: join(closeoutScreenshots, 'board-custom.png'), animations: 'disabled' });
   }
   await button('Undo (Ctrl+Z)').click();
   assert.equal(await background(), initial);
@@ -733,16 +950,44 @@ async function checkBoardBackground(context, origin) {
   await button('Close personalization panel').click();
   assert.equal(await background(), 'rgb(20, 37, 57)');
   await clearSelection();
-  await button('Reset to theme default').click();
+  await button('Reset to default background').click();
   const themeDefault = await background();
-  assert.notEqual(themeDefault, initial);
-  assert.notEqual(themeDefault, 'rgb(20, 37, 57)');
+  assert.equal(themeDefault, paper);
+  await checkModes(paper);
   await page.waitForFunction(() => {
     const active = localStorage.getItem('cac.active-component-id.v1');
     const entries = JSON.parse(localStorage.getItem('cac.saved-components.v1'));
     return !Object.hasOwn(entries.find(entry => entry.id === active).project, 'boardBackground');
   });
+  await capture('workspace-dark');
+
+  await button('Personalize theme').click();
+  for (const palette of ['Autumn', 'Winter', 'Spring', 'Summer', 'Blossom', 'Midnight']) {
+    await button(palette).click();
+    assert.equal(await background(), paper, palette);
+  }
+  await button('System theme').click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  assert.equal(await background(), paper);
+  await button('Create custom theme').click();
+  await page.getByLabel('Theme name').fill('Workspace Indigo');
+  await page.getByLabel('Primary seed hex value').fill('#4338ca');
+  await page.getByLabel('Primary seed hex value').press('Enter');
+  await button('Apply').click();
+  await page.waitForFunction(() => document.documentElement.dataset.palette.startsWith('custom:'));
+  await button('Light theme').click();
+  await button('Close personalization panel').click();
+  await checkModes(paper);
   await edit('#142539');
+  await waitSavedColor('#142539');
+  const savedTrack = page.locator('.save-status[data-save-status="saved"] .save-status-track');
+  const savedWidth = (await savedTrack.boundingBox()).width;
+  await capture('workspace-custom');
+  await page.waitForFunction(width => {
+    const current = document.querySelector('.save-status-track')?.getBoundingClientRect().width;
+    return current > 1 && current < width - 1;
+  }, savedWidth);
+  await page.locator('.save-status-pill.is-saved').waitFor({ state: 'detached' });
   await button('Add shape').click();
   await page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await button('Select shape Rectangle').click();
@@ -753,6 +998,14 @@ async function checkBoardBackground(context, origin) {
 }
 
 async function checkCompactInspector(context, origin) {
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      async writeText(value) {
+        if (window.refuseHexCopy) throw new Error('Clipboard denied');
+        window.copiedHex = value;
+      },
+    } });
+  });
   const page = await context.newPage();
   const button = name => page.getByRole('button', { name, exact: true });
   await page.goto(origin + '/#playground');
@@ -772,14 +1025,46 @@ async function checkCompactInspector(context, origin) {
   await capture('01-solid-picker');
   await button('Fill linear gradient').click();
   const stopTrack = page.getByLabel('Fill stop track', { exact: true });
+  assert.ok(await stopTrack.evaluate(node => {
+    const height = node.getBoundingClientRect().height;
+    return height >= 8 && height <= 12;
+  }));
   await stopTrack.click();
+  await stopTrack.click();
+  const thirdStop = button('Fill stop 3');
+  const fourthStop = button('Fill stop 4');
+  assert.notEqual((await thirdStop.boundingBox()).y, (await fourthStop.boundingBox()).y);
+  await thirdStop.click();
   await page.getByLabel('Fill stop 3 hex value', { exact: true }).fill('#ad57ae');
+  assert.equal(await paint.locator('.gradient-stop-row.is-selected').getByLabel('Fill stop 3 opacity', { exact: true }).count(), 1);
+  assert.equal(await paint.locator('.spectrum-picker').count(), 0);
+  await button('Fill stop 3 color').click();
+  await paint.getByLabel('Fill stop 3 saturation and brightness', { exact: true }).waitFor();
+  await page.locator('.save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
+  const project = () => page.evaluate(() => localStorage.getItem('cac.saved-components.v1'));
+  const before = await project();
+  const copy = button('Copy Fill stop 3 HEX');
+  await copy.scrollIntoViewIfNeeded();
+  const copySize = await copy.boundingBox();
+  await copy.click();
+  await copy.locator('[data-symbol="check"]').waitFor();
+  assert.equal(await page.evaluate(() => window.copiedHex), '#ad57ae');
+  assert.deepEqual(await copy.boundingBox(), copySize);
+  assert.equal(await project(), before);
+  assert.equal(await page.locator('.save-status[data-save-status="saved"]').count(), 1);
+  await page.evaluate(() => { window.refuseHexCopy = true; });
+  await copy.press('Enter');
+  await copy.locator('[data-symbol="error"]').waitFor();
+  assert.match(await paint.locator('.spectrum-tools-row > [role="status"]').textContent(), /Clipboard access is unavailable/);
+  await fourthStop.press('Delete');
   await capture('02-linear-picker');
   await button('Fill radial gradient').click();
   await capture('03-radial-picker');
-  assert.equal(await paint.locator('.swatch-picker-btn').count(), 1);
+  assert.equal(await paint.locator('.swatch-picker-btn').count(), 4);
   assert.equal(await paint.locator('input[type="color"], fieldset').count(), 0);
-  assert.equal(await paint.getByRole('button', { name: /^Add fill stop$/i }).count(), 0);
+  await button('Add Fill stop').click();
+  assert.equal(await paint.locator('.gradient-stop-row').count(), 4);
+  await button('Remove Fill stop 4').click();
   await page.getByText('Fill gradient settings', { exact: true }).click();
   const inspector = page.locator('.inspector');
   for (const width of [240, 260, 280, 320, 375]) {
@@ -790,16 +1075,26 @@ async function checkCompactInspector(context, origin) {
         const box = child.getBoundingClientRect();
         return box.width && (box.left < left - 0.5 || box.right > right + 0.5);
       }).map(child => child.getAttribute('aria-label') ?? child.textContent);
-      return { overflow: node.scrollWidth - node.clientWidth, escaped };
+      const hexWidths = [...node.querySelectorAll('.gradient-stop-row .hex-input')]
+        .map(field => field.getBoundingClientRect().width);
+      const measure = document.createElement('canvas').getContext('2d');
+      const percentClips = [...node.querySelectorAll('.gradient-stop-row input[role="spinbutton"]')]
+        .filter(field => {
+          measure.font = getComputedStyle(field).font;
+          return measure.measureText('100').width > field.getBoundingClientRect().width + 0.25;
+        }).length;
+      return { overflow: node.scrollWidth - node.clientWidth, escaped, minHex: Math.min(...hexWidths), percentClips };
     });
     assert.ok(layout.overflow <= 1, width + ' px ' + JSON.stringify(layout));
     assert.deepEqual(layout.escaped, [], width + ' px');
+    assert.ok(layout.minHex >= 56, width + ' px gradient HEX input is too narrow: ' + layout.minHex);
+    assert.equal(layout.percentClips, 0, width + ' px gradient percentage should fit 100');
     if (width === 240) await capture('04-narrow-picker');
   }
   await inspector.evaluate(node => { node.style.removeProperty('width'); });
   await page.getByText('Fill gradient settings', { exact: true }).click();
   await page.getByLabel('Stroke thickness', { exact: true }).fill('5');
-  await page.getByLabel('Stroke style', { exact: true }).selectOption('dotted');
+  await chooseField(page.getByLabel('Stroke style', { exact: true }), 'dotted');
   assert.equal(await page.locator('.artboard mask').count(), 0);
   const align = button('Align left');
   const glyph = align.locator('[data-symbol="align_horizontal_left"]');
@@ -820,8 +1115,12 @@ async function checkCompactInspector(context, origin) {
   await page.getByLabel('Theme name').fill('Inspector Indigo');
   await page.getByLabel('Primary seed hex value').fill('#4338ca');
   await page.getByLabel('Primary seed hex value').press('Enter');
+  await page.evaluate(() => { window.refuseHexCopy = false; });
+  await button('Copy Primary seed HEX').click();
+  assert.equal(await page.evaluate(() => window.copiedHex), '#4338ca');
   await button('Apply').click();
   await page.waitForFunction(() => document.documentElement.dataset.palette.startsWith('custom:'));
+  await capture('05-custom-picker');
   await button('Dark theme').click();
   await button('Close personalization panel').click();
   await capture('05-dark-picker');
@@ -850,6 +1149,105 @@ async function checkCompactInspector(context, origin) {
   assert.ok(await glyphFits());
 }
 
+async function checkMaterialControls(context, origin) {
+  const page = await context.newPage();
+  const button = name => page.getByRole('button', { name, exact: true });
+  await page.goto(origin + '/#playground');
+  await button('Icons').click();
+  const dialog = page.getByRole('dialog');
+  const fill = dialog.getByRole('combobox', { name: 'Fill style' });
+  await fill.tap();
+  await dialog.getByRole('option', { name: 'Filled' }).tap();
+  assert.equal(await fieldValue(fill), 'filled');
+  assert.ok(await fill.evaluate(el => document.activeElement === el));
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+
+  await button('Add shape').click();
+  await page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
+  await button('Select shape Rectangle').click();
+  await button('Add state').click();
+  await page.getByRole('tab', { name: 'Prototype' }).click();
+  await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+  await button('Add interaction').click();
+  const inspector = page.locator('.inspector');
+  const trigger = page.getByRole('combobox', { name: 'Interaction trigger' }).last();
+  const easing = page.getByRole('combobox', { name: 'Transition easing' }).last();
+  await trigger.press('ArrowDown');
+  await trigger.press('End');
+  const selectedBefore = await fieldValue(trigger);
+  await trigger.press('Escape');
+  assert.equal(await fieldValue(trigger), selectedBefore);
+  assert.ok(await trigger.evaluate(el => document.activeElement === el));
+  await trigger.press('m');
+  const active = await trigger.getAttribute('aria-activedescendant');
+  assert.match(await page.locator('[id=' + JSON.stringify(active) + ']').textContent(), /mouse/i);
+  await trigger.press('Home');
+  await trigger.press('Space');
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+  await trigger.tap();
+  await page.locator('.artboard').tap({ position: { x: 35, y: 60 } });
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+  await page.locator('.layer-item[data-layer-kind="shape"] .layer-row').click();
+  await page.locator('.proto-layer-timing summary').click();
+  for (const label of ['Layer motion delay ms', 'Layer opacity delay ms']) {
+    const delay = page.getByRole('spinbutton', { name: label, exact: true });
+    assert.equal(await delay.inputValue(), '');
+    assert.match(await delay.getAttribute('aria-valuetext'), /Inherited/);
+    const handle = button('Scrub ' + label);
+    await handle.scrollIntoViewIfNeeded();
+    await drag(page, handle, 12, 0);
+    await page.waitForFunction(label => document.querySelector(`input[aria-label="${label}"]`)?.value === '150', label);
+    await button('Reset ' + label + ' to Default').press('Enter');
+    assert.equal(await delay.inputValue(), '');
+  }
+
+  for (const width of [240, 260, 280, 320, 375]) {
+    await inspector.evaluate((element, width) => {
+      element.closest('.workbody').style.gridTemplateColumns = `16.75rem minmax(0, 1fr) ${width}px`;
+    }, width);
+    const layout = await inspector.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const fields = [...element.querySelectorAll('.material-select, .prop-num-wrap, .proto-text-input')];
+      return {
+        width: rect.width,
+        outside: fields.filter(field => {
+          const box = field.getBoundingClientRect();
+          return box.width && (box.left < rect.left - 1 || box.right > rect.right + 1);
+        }).length,
+      };
+    });
+    assert.deepEqual(layout, { width, outside: 0 });
+  }
+  await easing.press('End');
+  const menu = page.getByRole('listbox', { name: 'Transition easing options' });
+  const bounds = await menu.boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 1440 && bounds.y + bounds.height <= 900);
+  const screenshots = process.env.CAC_PICKER_SCREENSHOTS;
+  if (screenshots && context.browser().browserType().name() === 'chromium') {
+    await mkdir(screenshots, { recursive: true });
+    await page.screenshot({ path: join(screenshots, 'prototype-easing.png'), animations: 'disabled' });
+  }
+  await easing.press('Enter');
+  assert.equal(await fieldValue(easing), 'custom-spring');
+  await page.getByLabel('Spring stiffness', { exact: true }).fill('310');
+  await page.getByLabel('Spring stiffness', { exact: true }).blur();
+  const mass = page.getByRole('spinbutton', { name: 'Spring mass' });
+  const massBefore = Number(await mass.inputValue());
+  const scrubMass = button('Scrub Spring mass');
+  await scrubMass.scrollIntoViewIfNeeded();
+  await drag(page, scrubMass, 20, 0);
+  await page.waitForFunction(expected => Number(document.querySelector('input[aria-label="Spring mass"]').value) === expected, massBefore + 1);
+  await chooseField(easing, 'custom-bezier');
+  await button('Edit Bézier coordinates').click();
+  const y1 = page.getByRole('spinbutton', { name: 'Bézier Y1', exact: true });
+  await y1.fill('3');
+  await y1.press('Enter');
+  assert.equal(await y1.inputValue(), '1.8');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await page.locator('.artboard.is-preview').waitFor();
+}
+
 const site = await preview({ preview: { host: '127.0.0.1', port: 0 } });
 try {
   const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
@@ -862,15 +1260,18 @@ try {
         [checkAlignment, 'alignment and distribution geometry, references and undo'],
         [checkOrientation, 'nested reflection, point editing, rotation, reload and standalone export'],
         [checkPrecisionInspector, 'precision typing, steppers, history, selection, narrow layout and persistence'],
+        [checkPrecisionScrub, 'precision scrubbing, modifiers, history, cancellation and state and project isolation'],
         [checkBoardBackground, 'project board background, theme reset, contrasting grid, storage and export isolation'],
         [checkCompactInspector, '375 px layout, official glyphs, keyboard focus and built-in/custom themes'],
+        [checkMaterialControls, 'anchored Material controls, touch, keyboard, modal and Prototype containment'],
       ];
       assert.ok(!process.argv[2] || fixtures.some(([check]) => check.name === process.argv[2]), 'Unknown design-control fixture');
       for (const [check, label] of fixtures) {
         if (process.argv[2] && process.argv[2] !== check.name) continue;
         const context = await browser.newContext({
           viewport: { width: 1440, height: 900 },
-          reducedMotion: [checkGradients, checkCompactInspector, checkPrecisionInspector].includes(check) ? 'reduce' : 'no-preference',
+          hasTouch: [checkGradients, checkBoardBackground, checkMaterialControls, checkPrecisionScrub].includes(check),
+          reducedMotion: [checkGradients, checkCompactInspector, checkPrecisionInspector, checkMaterialControls, checkPrecisionScrub].includes(check) ? 'reduce' : 'no-preference',
         });
         await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
         try {

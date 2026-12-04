@@ -1,3 +1,4 @@
+import { MaterialSelect } from '../components/MaterialSelect';
 import outlinedSpecimen from './symbol-specimens/outlined.svg';
 import roundedSpecimen from './symbol-specimens/rounded.svg';
 import sharpSpecimen from './symbol-specimens/sharp.svg';
@@ -206,15 +207,13 @@ export function IconsModal({
             />
             <label className="icons-fill-field">
               <span className="visually-hidden">Fill style</span>
-              <select
+              <MaterialSelect
                 className="icons-fill-select"
-                aria-label="Fill style"
+                label="Fill style"
                 value={filled ? 'filled' : 'outline'}
-                onChange={e => setFilled(e.target.value === 'filled')}
-              >
-                <option value="outline">Outline</option>
-                <option value="filled">Filled</option>
-              </select>
+                onChange={next => setFilled(next === 'filled')}
+                options={[{ value: "outline", label: "Outline" }, { value: "filled", label: "Filled" }]}
+              />
             </label>
           </div>
         </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { clamp, normalizeHex } from '../playground/types';
 import { hexToHsv, hsvToHex, parseHexInput, type HsvColor } from '../personalization/colorMath';
 import { EyedropperButton } from './EyedropperButton';
+import { HexCopyButton } from './HexCopyButton';
 
 export type ColorSpectrumPickerProps = {
   label: string;
@@ -176,7 +177,7 @@ export function ColorSpectrumPicker({
       setHsv(hexToHsv(parsed));
       setHexDraft(parsed);
       setHexInvalid(false);
-      onChange(parsed, { isDragging: false });
+      if (parsed !== safeValue) onChange(parsed, { isDragging: false });
     } else {
       setHexDraft(safeValue);
       setHexInvalid(false);
@@ -277,6 +278,7 @@ export function ColorSpectrumPicker({
               }}
             />
           </label>
+          <HexCopyButton label={label} value={parseHexInput(hexDraft) ?? undefined} />
           {showEyedropper && (
             <EyedropperButton label={label} onPick={applySampledHex} />
           )}

@@ -1,3 +1,4 @@
+import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -38,7 +39,7 @@ function driver(page) {
     await field(name).fill(String(value));
     await field(name).press('Enter');
   };
-  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor();
+  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
   return { button, field, board, row, art, makeImport, paint, override, update, saved };
 }
 
@@ -282,9 +283,9 @@ async function checkTransitions(context, origin) {
   await c.field('State name').press('Enter');
   await page.getByRole('button', { name: /Edit Default interactions/ }).click();
   await c.button('Add interaction').click();
-  await c.field('Interaction trigger').last().selectOption('while-hovering');
-  await c.field('Destination state').last().selectOption({ label: 'Gradient' });
-  await c.field('Transition easing').last().selectOption('linear');
+  await chooseField(c.field('Interaction trigger').last(), 'while-hovering');
+  await chooseField(c.field('Destination state').last(), { label: 'Gradient' });
+  await chooseField(c.field('Transition easing').last(), 'linear');
   await c.field('Transition duration ms').last().fill('1200');
 
   const verify = async (target, selector, engine, compatible = false) => {

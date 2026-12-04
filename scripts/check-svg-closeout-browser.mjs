@@ -9,6 +9,11 @@ const source = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 55">
 </svg>`;
 
 async function check(page, origin) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      async writeText(value) { window.copiedHex = value; },
+    } });
+  });
   const button = name => page.getByRole('button', { name, exact: true });
   const board = page.locator('.artboard');
   const layer = id => board.locator(`[data-layer-id=${JSON.stringify(id)}]`);
@@ -17,7 +22,7 @@ async function check(page, origin) {
     const id = localStorage.getItem('cac.active-component-id.v1');
     return JSON.parse(localStorage.getItem('cac.saved-components.v1')).find(entry => entry.id === id).project;
   });
-  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor();
+  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
   const mode = page.locator('.inspector').getByLabel('Preserve original SVG colors', { exact: true });
 
   await page.goto(origin + '/#playground');
@@ -36,10 +41,28 @@ async function check(page, origin) {
   assert.equal(await leftSvg.evaluate(node => getComputedStyle(node).fill), 'rgb(25, 76, 185)');
   await saved();
   const original = await store();
+  const editedSlot = page.locator('.selection-colors-group input.hex-input[value="#194cb9"]');
+  await editedSlot.locator('xpath=following-sibling::button[1]').click();
+  assert.equal(await page.evaluate(() => window.copiedHex), '#194cb9');
+  assert.deepEqual(await store(), original);
+  const inspector = page.locator('.inspector');
+  for (const width of [240, 260, 280, 320, 375]) {
+    await inspector.evaluate((node, width) => { node.style.width = width + 'px'; }, width);
+    const layout = await editedSlot.evaluate(input => {
+      const row = input.closest('.color-hex-row');
+      return { overflow: row.scrollWidth - row.clientWidth, valueWidth: input.clientWidth };
+    });
+    assert.ok(layout.overflow <= 1 && layout.valueWidth >= 56, width + ' px Selection Colors ' + JSON.stringify(layout));
+  }
+  await inspector.evaluate(node => { node.style.removeProperty('width'); });
   await mode.click();
   await button('Fill color').click();
   await button('Fill radial gradient').click();
   assert.ok(await layer(id).locator('radialGradient').count());
+  const stopHex = await page.getByLabel('Fill stop 1 hex value', { exact: true }).inputValue();
+  await button('Fill stop 1 color').click();
+  await button('Copy Fill stop 1 HEX').click();
+  assert.equal(await page.evaluate(() => window.copiedHex), stopHex);
   await mode.click();
   assert.equal(await leftSvg.evaluate(node => getComputedStyle(node).fill), 'rgb(25, 76, 185)');
   assert.equal(await page.locator('.selection-colors-group input.hex-input[value="#194cb9"]').count(), 1);

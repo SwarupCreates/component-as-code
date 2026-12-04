@@ -389,7 +389,7 @@ try {
 
   assert.equal(await page.locator('.lib-card').count(), 3);
   assert.equal(await page.locator('.lib-card button[aria-label*="Copy"], .lib-card button[aria-label*="Download"]').count(), 0);
-  assert.equal(await page.getByText('Opens an editable Playground project', { exact: false }).count(), 1);
+  assert.equal(await page.getByText('Opens an editable Playground project', { exact: false }).count(), 0);
   assert.equal(await page.getByText(/audio and host callbacks are reference-only/).count(), 1);
 
   const cloudBtn = page.getByRole('button', { name: 'Cloud provider cards: Google Cloud, AWS and Azure' }).first();

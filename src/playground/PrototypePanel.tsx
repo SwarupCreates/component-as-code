@@ -1,3 +1,5 @@
+import { MaterialSelect } from '../components/MaterialSelect';
+import { NumberInput } from '../components/PrecisionInput';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimationEngineSelector } from '../components/AnimationEngineSelector';
 import { CurveEditor } from './CurveEditor';
@@ -34,6 +36,24 @@ import {
   type TransitionDirection,
   type TimingOverride,
 } from './types';
+
+const easingOptions = [
+  ...BEZIER_EASING_OPTIONS.map(option => ({ ...option, group: 'Cubic Curves' })),
+  ...SPRING_EASING_OPTIONS.map(option => ({ ...option, group: 'Physics Springs' })),
+];
+const gamepadAliases = [' (A / Cross)', ' (B / Circle)', ' (X)', ' (Y)'];
+const gamepadOptions = [
+  { value: '', label: 'None' },
+  ...Array.from({ length: 16 }, (_, index) => ({
+    value: String(index),
+    label: 'Button ' + index + (gamepadAliases[index] ?? ''),
+  })),
+];
+
+const timingInput = {
+  unit: 'ms', min: 0, step: 25, showLabel: true, labelPosition: 'inline', liveTyping: true,
+  precision: { icon: 'progress', description: 'Time in milliseconds', decimals: 2 },
+} as const;
 
 function createRule(states: ComponentState[], currentState: ComponentState): StateInteraction {
   const other = states.find(s => s.id !== currentState.id) ?? states[0];
@@ -122,24 +142,16 @@ function KeyGamepadCapture({
       </div>
       <div className="proto-row">
         <span className="proto-row-label">Gamepad</span>
-        <select
-          className="proto-select"
-          aria-label="Gamepad button binding"
+        <MaterialSelect
+          label="Gamepad button binding"
           value={typeof gamepadButton === 'number' ? String(gamepadButton) : ''}
-          onChange={e =>
+          onChange={next =>
             onChange({
-              gamepadButton: e.target.value === '' ? undefined : Number(e.target.value),
+              gamepadButton: next === '' ? undefined : Number(next),
             })
           }
-        >
-          <option value="">None</option>
-          {Array.from({ length: 16 }, (_, idx) => (
-            <option key={idx} value={String(idx)}>
-              Button {idx}
-              {idx === 0 ? ' (A / Cross)' : idx === 1 ? ' (B / Circle)' : idx === 2 ? ' (X)' : idx === 3 ? ' (Y)' : ''}
-            </option>
-          ))}
-        </select>
+          options={gamepadOptions}
+        />
       </div>
     </div>
   );
@@ -158,44 +170,29 @@ function LayerTimingFields({ label, inherited, value, onChange }: {
       {(['durationMs', 'delayMs'] as const).map(key => {
         const name = key === 'durationMs' ? 'duration' : 'delay';
         return (
-          <label className="proto-row" key={key}>
-            <span className="proto-row-label">{name === 'duration' ? 'Duration' : 'Delay'}</span>
-            <div className="num-input-wrap">
-              <input
-                type="number"
-                min={0}
-                step={25}
-                aria-label={label + ' ' + name + ' ms'}
-                value={value[key] ?? ''}
-                placeholder={String(inherited[key] ?? 0)}
-                disabled={key === 'durationMs' && isSpringEasing(resolved.easing)}
-                onChange={e => onChange({
-                  ...value,
-                  [key]: e.target.value === '' ? undefined : Math.max(0, e.target.valueAsNumber || 0),
-                })}
-              />
-              <span className="num-unit">ms</span>
-            </div>
-          </label>
+          <NumberInput {...timingInput} key={key} label={label + ' ' + name + ' ms'}
+            displayLabel={name === 'duration' ? 'Duration' : 'Delay'}
+            value={value[key] ?? inherited[key] ?? 0} inherited={value[key] === undefined}
+            placeholder={String(inherited[key] ?? 0)}
+            disabled={key === 'durationMs' && isSpringEasing(resolved.easing)}
+            overridden={value[key] !== undefined} clearToDefault
+            onReset={() => onChange({ ...value, [key]: undefined })}
+            onChange={next => onChange({ ...value, [key]: next })} />
         );
       })}
       <label className="proto-row">
         <span className="proto-row-label">Easing</span>
-        <select className="proto-select"
-          aria-label={label + ' easing'}
+        <MaterialSelect
+          label={label + ' easing'}
           value={value.easing ?? ''}
-          onChange={e => onChange({
+          onChange={next => onChange({
             ...value,
-            easing: (e.target.value || undefined) as EasingPreset | undefined,
+            easing: (next || undefined) as EasingPreset | undefined,
             bezier: undefined,
             spring: undefined,
           })}
-        >
-          <option value="">Inherited</option>
-          {[...BEZIER_EASING_OPTIONS, ...SPRING_EASING_OPTIONS].map(option =>
-            <option key={option.value} value={option.value}>{option.label}</option>,
-          )}
-        </select>
+          options={[{ value: '', label: 'Inherited' }, ...easingOptions]}
+        />
       </label>
       {(value.easing === 'custom-spring' || value.easing === 'custom-bezier') && (
         <CurveEditor transition={resolved} onChange={patch => onChange({ ...value, ...patch })} />
@@ -223,32 +220,23 @@ function SelectedLayerTiming({ layer, transition, onChange }: {
         onChange={value => onChange({ ...motion, opacity: value, stagger })} />
       {layer.kind === 'group' && (
         <>
-          <label className="proto-row">
-            <span className="proto-row-label">Child stagger</span>
-            <div className="num-input-wrap">
-              <input type="number" min={0} step={25} aria-label="Child stagger ms"
-                value={stagger?.intervalMs ?? ''}
-                placeholder="0"
-                onChange={e => onChange({
-                  ...motion, opacity,
-                  stagger: e.target.value === '' ? undefined : {
-                    intervalMs: Math.max(0, e.target.valueAsNumber || 0),
-                    order: stagger?.order ?? 'forward',
-                  },
-                })} />
-              <span className="num-unit">ms</span>
-            </div>
-          </label>
+          <NumberInput {...timingInput} label="Child stagger ms" displayLabel="Child stagger"
+            value={stagger?.intervalMs ?? 0} inherited={!stagger} placeholder="0"
+            overridden={Boolean(stagger)} clearToDefault onReset={() => onChange({ ...motion, opacity })}
+            onChange={intervalMs => onChange({ ...motion, opacity,
+              stagger: { intervalMs, order: stagger?.order ?? 'forward' },
+            })} />
           <label className="proto-row">
             <span className="proto-row-label">Order</span>
-            <select className="proto-select" aria-label="Child stagger order" value={stagger?.order ?? 'forward'}
-              onChange={e => onChange({
+            <MaterialSelect
+              label="Child stagger order"
+              value={stagger?.order ?? 'forward'}
+              onChange={next => onChange({
                 ...motion, opacity,
-                stagger: { intervalMs: stagger?.intervalMs ?? 0, order: e.target.value === 'reverse' ? 'reverse' : 'forward' },
-              })}>
-              <option value="forward">Forward</option>
-              <option value="reverse">Reverse</option>
-            </select>
+                stagger: { intervalMs: stagger?.intervalMs ?? 0, order: next === 'reverse' ? 'reverse' : 'forward' },
+              })}
+              options={[{ value: "forward", label: "Forward" }, { value: "reverse", label: "Reverse" }]}
+            />
           </label>
         </>
       )}
@@ -498,12 +486,11 @@ export function PrototypePanel({
                     <div className="interaction-card-body">
                       <label className="proto-row">
                         <span className="proto-row-label">Trigger</span>
-                        <select
-                          className="proto-select"
-                          aria-label="Interaction trigger"
+                        <MaterialSelect
+                          label="Interaction trigger"
                           value={rule.trigger}
-                          onChange={e => {
-                            const nextTrigger = e.target.value as InteractionTrigger;
+                          onChange={next => {
+                            const nextTrigger = next as InteractionTrigger;
                             const carriedDelay =
                               nextTrigger === 'after-delay'
                                 ? rule.delayMs ??
@@ -518,54 +505,29 @@ export function PrototypePanel({
                                   : rule.transition,
                             });
                           }}
-                        >
-                          {TRIGGER_OPTIONS.map(opt => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={TRIGGER_OPTIONS}
+                        />
                       </label>
 
                       {rule.trigger === 'after-delay' && (
-                        <label className="proto-row">
-                          <span className="proto-row-label">Delay</span>
-                          <div className="num-input-wrap">
-                            <input
-                              type="number"
-                              aria-label="Trigger delay ms"
-                              min={0}
-                              max={30000}
-                              step={50}
-                              value={rule.delayMs ?? 800}
-                              onChange={e =>
-                                handlePatchInteraction(rule.id, {
-                                  delayMs: Math.max(0, Number(e.target.value) || 0),
-                                })
-                              }
-                            />
-                            <span className="num-unit">ms</span>
-                          </div>
-                        </label>
+                        <NumberInput {...timingInput} label="Trigger delay ms" displayLabel="Delay"
+                          max={30000} step={50} value={rule.delayMs ?? 800}
+                          onChange={delayMs => handlePatchInteraction(rule.id, { delayMs })} />
                       )}
 
                       {rule.trigger === 'on-drag' && (
                         <label className="proto-row">
                           <span className="proto-row-label">Drag axis</span>
-                          <select
-                            className="proto-select"
-                            aria-label="Drag axis"
+                          <MaterialSelect
+                            label="Drag axis"
                             value={rule.dragAxis ?? 'any'}
-                            onChange={e =>
+                            onChange={next =>
                               handlePatchInteraction(rule.id, {
-                                dragAxis: e.target.value as DragAxis,
+                                dragAxis: next as DragAxis,
                               })
                             }
-                          >
-                            <option value="any">Any direction</option>
-                            <option value="horizontal">Horizontal</option>
-                            <option value="vertical">Vertical</option>
-                          </select>
+                            options={[{ value: "any", label: "Any direction" }, { value: "horizontal", label: "Horizontal" }, { value: "vertical", label: "Vertical" }]}
+                          />
                         </label>
                       )}
 
@@ -579,12 +541,11 @@ export function PrototypePanel({
 
                       <label className="proto-row">
                         <span className="proto-row-label">Action</span>
-                        <select
-                          className="proto-select"
-                          aria-label="Interaction action"
+                        <MaterialSelect
+                          label="Interaction action"
                           value={rule.action}
-                          onChange={e => {
-                            const nextAction = e.target.value as InteractionAction;
+                          onChange={next => {
+                            const nextAction = next as InteractionAction;
                             const fallbackDest =
                               states.find(s => s.id !== currentState.id)?.id ?? states[0]?.id;
                             handlePatchInteraction(rule.id, {
@@ -595,35 +556,28 @@ export function PrototypePanel({
                                   : rule.destinationStateId,
                             });
                           }}
-                        >
-                          {ACTION_OPTIONS.map(opt => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={ACTION_OPTIONS}
+                        />
                       </label>
 
                       {needsDestination && (
                         <label className="proto-row">
                           <span className="proto-row-label">Destination</span>
-                          <select
-                            className="proto-select"
-                            aria-label="Destination state"
+                          <MaterialSelect
+                            label="Destination state"
+                            placeholder="Choose state"
                             value={rule.destinationStateId ?? ''}
-                            onChange={e =>
+                            onChange={next =>
                               handlePatchInteraction(rule.id, {
-                                destinationStateId: e.target.value,
+                                destinationStateId: next,
                               })
                             }
-                          >
-                            {states.map(st => (
-                              <option key={st.id} value={st.id} disabled={st.id === currentState.id}>
-                                {st.name}
-                                {st.id === currentState.id ? ' (current)' : ''}
-                              </option>
-                            ))}
-                          </select>
+                            options={states.map(state => ({
+                              value: state.id,
+                              label: state.name + (state.id === currentState.id ? ' (current)' : ''),
+                              disabled: state.id === currentState.id,
+                            }))}
+                          />
                         </label>
                       )}
 
@@ -645,43 +599,31 @@ export function PrototypePanel({
                         <>
                           <label className="proto-row">
                             <span className="proto-row-label">Animation</span>
-                            <select
-                              className="proto-select"
-                              aria-label="Transition animation"
+                            <MaterialSelect
+                              label="Transition animation"
                               value={t.animation}
-                              onChange={e =>
+                              onChange={next =>
                                 handlePatchTransition(rule.id, {
-                                  animation: e.target.value as TransitionAnimation,
+                                  animation: next as TransitionAnimation,
                                 })
                               }
-                            >
-                              {ANIMATION_OPTIONS.map(opt => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
+                              options={ANIMATION_OPTIONS}
+                            />
                           </label>
 
                           {isDirectionalAnimation(t.animation) && (
                             <label className="proto-row">
                               <span className="proto-row-label">Direction</span>
-                              <select
-                                className="proto-select"
-                                aria-label="Transition direction"
+                              <MaterialSelect
+                                label="Transition direction"
                                 value={t.direction ?? 'right'}
-                                onChange={e =>
+                                onChange={next =>
                                   handlePatchTransition(rule.id, {
-                                    direction: e.target.value as TransitionDirection,
+                                    direction: next as TransitionDirection,
                                   })
                                 }
-                              >
-                                {DIRECTION_OPTIONS.map(opt => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
+                                options={DIRECTION_OPTIONS}
+                              />
                             </label>
                           )}
 
@@ -689,55 +631,22 @@ export function PrototypePanel({
                             <>
                               <label className="proto-row">
                                 <span className="proto-row-label">Easing</span>
-                                <select
-                                  className="proto-select"
-                                  aria-label="Transition easing"
+                                <MaterialSelect
+                                  label="Transition easing"
                                   value={t.easing}
-                                  onChange={e =>
+                                  onChange={next =>
                                     handlePatchTransition(rule.id, {
-                                      easing: e.target.value as EasingPreset,
+                                      easing: next as EasingPreset,
                                     })
                                   }
-                                >
-                                  <optgroup label="Cubic Curves">
-                                    {BEZIER_EASING_OPTIONS.map(opt => (
-                                      <option key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                  <optgroup label="Physics Springs">
-                                    {SPRING_EASING_OPTIONS.map(opt => (
-                                      <option key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                </select>
+                                  options={easingOptions}
+                                />
                               </label>
 
-                              <label className="proto-row">
-                                <span className="proto-row-label">
-                                  {springMode ? 'Settle est.' : 'Duration'}
-                                </span>
-                                <div className="num-input-wrap">
-                                  <input
-                                    type="number"
-                                    aria-label="Transition duration ms"
-                                    min={0}
-                                    max={10000}
-                                    step={25}
-                                    value={t.durationMs}
-                                    readOnly={springMode && motionEngine !== 'css'}
-                                    onChange={e =>
-                                      handlePatchTransition(rule.id, {
-                                        durationMs: Math.max(0, Number(e.target.value) || 0),
-                                      })
-                                    }
-                                  />
-                                  <span className="num-unit">ms</span>
-                                </div>
-                              </label>
+                              <NumberInput {...timingInput} label="Transition duration ms"
+                                displayLabel={springMode ? 'Settle est.' : 'Duration'} max={10000}
+                                value={t.durationMs} readOnly={springMode && motionEngine !== 'css'}
+                                onChange={durationMs => handlePatchTransition(rule.id, { durationMs })} />
                             </>
                           )}
                           {t.animation === 'smart-animate' && selectedLayer && (
@@ -752,25 +661,9 @@ export function PrototypePanel({
                           )}
 
                           {rule.trigger !== 'after-delay' && (
-                            <label className="proto-row">
-                              <span className="proto-row-label">Delay</span>
-                              <div className="num-input-wrap">
-                                <input
-                                  type="number"
-                                  aria-label="Transition delay ms"
-                                  min={0}
-                                  max={30000}
-                                  step={25}
-                                  value={t.delayMs ?? 0}
-                                  onChange={e =>
-                                    handlePatchTransition(rule.id, {
-                                      delayMs: Math.max(0, Number(e.target.value) || 0),
-                                    })
-                                  }
-                                />
-                                <span className="num-unit">ms</span>
-                              </div>
-                            </label>
+                            <NumberInput {...timingInput} label="Transition delay ms" displayLabel="Delay"
+                              max={30000} value={t.delayMs ?? 0}
+                              onChange={delayMs => handlePatchTransition(rule.id, { delayMs })} />
                           )}
 
                           {t.animation !== 'instant' && (

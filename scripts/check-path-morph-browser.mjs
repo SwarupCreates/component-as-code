@@ -1,3 +1,4 @@
+import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 
 export async function checkPathMorph(browser, origin) {
@@ -29,7 +30,7 @@ export async function checkPathMorph(browser, origin) {
     const base = await drawing.getAttribute('d');
     await button('Select tool (V)').click();
     await button('Add state').click();
-    await page.getByLabel('Path geometry scope').selectOption('state');
+    await chooseField(page.getByLabel('Path geometry scope'), 'state');
     await button('Edit points').click();
     const anchor = await board.locator('[data-vector-overlay="points"] [data-vector-anchor]').last().boundingBox();
     assert.ok(anchor);
@@ -61,9 +62,9 @@ export async function checkPathMorph(browser, origin) {
     await state('Morph').click();
     await page.locator('.layer-panel .layer-item .layer-row').first().click();
     assert.equal(await drawing.getAttribute('d'), changed);
-    assert.equal(await page.getByLabel('Path geometry scope').inputValue(), 'state');
+    assert.equal(await fieldValue(page.getByLabel('Path geometry scope', { exact: true })), 'state');
     await button('Add state').click();
-    await page.getByLabel('Path geometry scope').selectOption('state');
+    await chooseField(page.getByLabel('Path geometry scope'), 'state');
     await button('Edit points').click();
     const midway = await drawing.evaluate(path => {
       const point = path.getPointAtLength(path.getTotalLength() * 0.18).matrixTransform(path.getScreenCTM());
@@ -79,13 +80,13 @@ export async function checkPathMorph(browser, origin) {
     await renameState('Different topology');
     await page.getByRole('button', { name: /Edit Default interactions/ }).click();
     await button('Add interaction').click();
-    await page.getByLabel('Interaction trigger').last().selectOption('while-hovering');
-    await page.getByLabel('Destination state').last().selectOption({ label: 'Morph' });
+    await chooseField(page.getByLabel('Interaction trigger').last(), 'while-hovering');
+    await chooseField(page.getByLabel('Destination state').last(), { label: 'Morph' });
     await page.locator('.proto-layer-timing summary').click();
-    await page.getByLabel('Layer motion easing').selectOption('linear');
-    await page.getByLabel('Layer motion duration ms').fill('550');
+    await chooseField(page.getByLabel('Layer motion easing'), 'linear');
+    await page.getByRole('spinbutton', { name: 'Layer motion duration ms', exact: true }).fill('550');
     await button('Add interaction').click();
-    await page.getByLabel('Destination state').last().selectOption({ label: 'Different topology' });
+    await chooseField(page.getByLabel('Destination state').last(), { label: 'Different topology' });
     await button('Preview').click();
 
     const endpoints = [Number(base.match(/(-?[\d.]+)$/)[1]), Number(changed.match(/(-?[\d.]+)$/)[1])];

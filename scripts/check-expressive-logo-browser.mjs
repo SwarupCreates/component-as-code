@@ -22,7 +22,7 @@ function controls(page) {
     const entries = JSON.parse(localStorage.getItem('cac.saved-components.v1'));
     return { id: key, project: entries.find(entry => entry.id === key).project, entries };
   });
-  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor();
+  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
   const inspect = async () => {
     await card.getByRole('button', { name: 'Inspect & code' }).click();
     await page.waitForURL('**/#playground');

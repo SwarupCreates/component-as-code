@@ -1114,12 +1114,15 @@ html[data-cac-eyedropper-active="true"] .personalize-sheet-scrim {
 
 .spectrum-hex-input {
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   min-height: 2.05rem;
   padding: 0.28rem 0.5rem;
   border-radius: 0.62rem;
   border: 1px solid var(--line);
   background: var(--md-sys-color-surface-container-low);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: 0.82rem;
 }
 
@@ -1129,7 +1132,7 @@ html[data-cac-eyedropper-active="true"] .personalize-sheet-scrim {
   justify-content: flex-end;
 }
 
-.eyedropper-btn {
+:is(.eyedropper-btn, .hex-copy-btn) {
   width: 2.05rem;
   height: 2.05rem;
   padding: 0;
@@ -1143,22 +1146,33 @@ html[data-cac-eyedropper-active="true"] .personalize-sheet-scrim {
   transition: background-color var(--motion), border-color var(--motion), color var(--motion);
 }
 
-.eyedropper-btn.is-compact {
+:is(.eyedropper-btn, .hex-copy-btn).is-compact {
   width: 1.85rem;
   height: 1.85rem;
   border-radius: 0.45rem;
 }
 
 .eyedropper-btn:hover,
-.eyedropper-btn:focus-visible {
+.eyedropper-btn:focus-visible,
+.hex-copy-btn:enabled:hover,
+.hex-copy-btn:focus-visible {
   background: var(--container);
   border-color: var(--primary);
 }
 
-.eyedropper-btn.is-picking {
+.eyedropper-btn.is-picking,
+.hex-copy-btn[data-copy-status="copied"] {
   background: var(--md-sys-color-primary-container);
   color: var(--md-sys-color-on-primary-container);
   border-color: var(--primary);
+}
+
+.hex-copy-btn[data-copy-status="error"] {
+  color: var(--md-sys-color-error);
+}
+
+.hex-copy-btn:disabled {
+  opacity: 0.48;
 }
 
 html.is-eyedropper-fallback,

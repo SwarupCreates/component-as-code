@@ -1,6 +1,8 @@
 import { createDefaultTransition } from './motionMath';
 import type { ComponentProject, LayerProps, SvgGraphic } from './types';
 
+export const DEFAULT_BOARD_BACKGROUND = '#eeede7';
+
 export const BUILTIN_ICONS: Record<string, SvgGraphic> = {
   interests: {
     name: 'interests',

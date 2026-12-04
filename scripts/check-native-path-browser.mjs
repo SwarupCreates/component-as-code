@@ -1,3 +1,4 @@
+import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 
 export async function checkNativePaths(browser, origin, { layerTiming = false } = {}) {
@@ -66,7 +67,7 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     await overlay('points').waitFor();
     const anchor = await center(anchors('points').nth(1));
     await click(anchor);
-    assert.equal(await page.getByLabel('Handle mode').inputValue(), 'mirrored');
+    assert.equal(await fieldValue(page.getByLabel('Handle mode')), 'mirrored');
     const handle = await center(overlay('points').locator('[data-vector-handle="out"]'));
     await drag(handle, 15, -11);
     const editedD = await paths.first().getAttribute('d');
@@ -96,9 +97,9 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     await shapeCount(2);
     assert.match(await paths.last().getAttribute('d'), /C .*Z$/);
     await page.getByLabel('Fill hex value', { exact: true }).fill('#a84471');
-    await page.getByLabel('Fill rule').selectOption('evenodd');
-    await page.getByLabel('Stroke cap').selectOption('square');
-    await page.getByLabel('Stroke join').selectOption('bevel');
+    await chooseField(page.getByLabel('Fill rule'), 'evenodd');
+    await chooseField(page.getByLabel('Stroke cap'), 'square');
+    await chooseField(page.getByLabel('Stroke join'), 'bevel');
     assert.equal(await paths.last().evaluate(path => getComputedStyle(path).fill), 'rgb(168, 68, 113)');
     assert.equal(await paths.last().getAttribute('fill-rule'), 'evenodd');
     assert.equal(await paths.last().getAttribute('stroke-linecap'), 'square');
@@ -189,34 +190,34 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     await page.getByLabel('State name', { exact: true }).press('Enter');
     await page.getByRole('button', { name: /Edit Default interactions/ }).click();
     await button('Add interaction').click();
-    await page.getByLabel('Interaction trigger').last().selectOption('while-hovering');
-    await page.getByLabel('Destination state').last().selectOption({ label: 'Hover' });
+    await chooseField(page.getByLabel('Interaction trigger').last(), 'while-hovering');
+    await chooseField(page.getByLabel('Destination state').last(), { label: 'Hover' });
     if (layerTiming) {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       const groupRows = page.locator('.layer-panel [data-layer-kind="group"] .layer-row');
       await groupRows.first().click();
       await page.locator('.proto-layer-timing summary').click();
-      await page.getByLabel('Child stagger ms').fill('125');
-      await page.getByLabel('Child stagger order').selectOption('reverse');
+      await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).fill('125');
+      await chooseField(page.getByLabel('Child stagger order'), 'reverse');
       await button('Reset layer timing to inherited').click();
-      assert.equal(await page.getByLabel('Child stagger ms').inputValue(), '');
-      await page.getByLabel('Child stagger ms').fill('100');
+      assert.equal(await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).inputValue(), '');
+      await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).fill('100');
       await groupRows.nth(1).click();
       await page.locator('.proto-layer-timing summary').click();
-      await page.getByLabel('Child stagger ms').fill('45');
+      await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).fill('45');
       await page.locator('.layer-panel [data-layer-id="' + closedId + '"] .layer-row').click();
       await page.locator('.proto-layer-timing summary').click();
-      const layerDelay = page.getByLabel('Layer motion delay ms');
+      const layerDelay = page.getByRole('spinbutton', { name: 'Layer motion delay ms', exact: true });
       await layerDelay.fill('650');
       await button('Reset layer timing to inherited').click();
       assert.equal(await layerDelay.inputValue(), '');
       await layerDelay.fill('650');
-      await page.getByLabel('Layer motion easing').selectOption('linear');
-      await page.getByLabel('Layer motion duration ms').fill('120');
-      await page.getByLabel('Layer opacity easing').selectOption('linear');
-      await page.getByLabel('Layer opacity duration ms').fill('40');
-      await page.getByLabel('Layer opacity delay ms').fill('0');
-      await page.getByLabel('Layer opacity delay ms').press('Tab');
+      await chooseField(page.getByLabel('Layer motion easing'), 'linear');
+      await page.getByRole('spinbutton', { name: 'Layer motion duration ms', exact: true }).fill('120');
+      await chooseField(page.getByLabel('Layer opacity easing'), 'linear');
+      await page.getByRole('spinbutton', { name: 'Layer opacity duration ms', exact: true }).fill('40');
+      await page.getByRole('spinbutton', { name: 'Layer opacity delay ms', exact: true }).fill('0');
+      await page.getByRole('spinbutton', { name: 'Layer opacity delay ms', exact: true }).press('Tab');
       await page.waitForFunction(id => {
         const active = localStorage.getItem('cac.active-component-id.v1');
         const entries = JSON.parse(localStorage.getItem('cac.saved-components.v1') ?? '[]');

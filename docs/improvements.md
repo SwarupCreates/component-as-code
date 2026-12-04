@@ -151,7 +151,7 @@ Implementation and browser fixtures are tracked in the [handoff](../handoff.md) 
 | 6B.1 ready for manual review | The inspector converts supported paths into one editable hierarchy, with scoped SVG fallbacks and state-aware placement. Focused build, vectors, grouping, exports and both browser engines passed. [Workflow, limits and comparison](vector-architecture.md#batch-6b1-svg-conversion-in-playground) |
 | 6B.2 ready for manual review | Whole-artwork Fill and Stroke gradients use the shared picker, state timing and canvas handles. Focused build, export, vector and two-browser checks passed. [Coordinates, compatibility and screenshots](vector-architecture.md#batch-6b2-imported-svg-overrides) |
 | 6C ready for manual review | Expressive CAC Logo is the third Library template. The native group reproduces the original neutral artwork and adds editable Hover and Press poses. [Source, timing and focused verification](vector-architecture.md#batch-6c-expressive-cac-logo) |
-| 6D ready for manual acceptance | All 15 established gates and six SVG checks passed. [Closeout record and manual checklist](vector-architecture.md#batch-6d-final-verification) |
+| 6D manually accepted | All 15 established gates and six SVG checks passed. [Closeout record and manual checklist](vector-architecture.md#batch-6d-final-verification) |
 
 #### 6B imported SVG paint
 
@@ -171,23 +171,26 @@ Next major feature milestone. The proposed sequencing of UI refinements before 7
 
 ### Approved post-5.3 UI refinements
 
-**Approved order:** UI-01 → UI-02 → UI-03 → UI-04 → UI-05 → Batch 7A–7F. Native text and multilingual Google Fonts remain the next major feature milestone. Each UI assignment gets focused verification. UI-02A reuses the color control and HEX copy action from UI-01. UI-01 gates UI-02A workspace cleanup; UI-02B branding was authorized independently.
+**Approved order:** UI-01 → UI-02 → UI-03 → UI-04 → UI-05 → Batch 7A–7F. Native text and multilingual Google Fonts remain the next major feature milestone. Each UI assignment gets focused verification. UI-01 passed manual acceptance. UI-02A reuses its shared color and HEX copy controls. UI-02B branding was authorized independently and is complete.
 
 | Original observation | Status |
 | --- | --- |
-| Gradient stop styling, integrated opacity, and touch-only removal crosses | Pending in UI-01 |
+| Gradient stop styling, integrated opacity, and touch-only removal crosses | UI-01 manually accepted |
 | Imported SVG gradient support (correction 2) | Implemented in 6B.2 and verified in 6D |
-| Global HEX copy controls | Pending in UI-01 |
-| Empty-selection placeholder and board disclosure, with direct background controls | Pending in UI-02 |
-| Filename editing and save status pills | Pending in UI-02 |
-| Centered empty canvas overlay | Pending in UI-02 |
+| Global HEX copy controls | UI-01 manually accepted |
+| Empty-selection placeholder and board disclosure, with direct background controls | Implemented in UI-02A |
+| Filename editing and save status pills | Implemented in UI-02A |
+| Centered empty canvas overlay | Removed in UI-02A |
 | Public Library logo cleanup and animated navbar branding (UI-02B) | Implemented and focused checks passed |
 | Pull-Cord Lantern Library and editable Playground integration | Implemented; focused checks passed |
-| Graphical stroke controls, shared Material dropdowns and Prototype field consistency | Pending in UI-03 |
-| Global numeric scrubbing, steppers and keyboard adjustment | Pending in UI-04, including the inline reset and centering refinement |
+| Compact native and SVG Override gradient editing | UI-03A implemented |
+| Warm-paper canvas default and matching Design and Preview color | UI-03B implemented |
+| Graphical stroke controls, shared Material dropdowns and Prototype field consistency | UI-03C implemented |
+| Global numeric scrubbing, steppers and keyboard adjustment | Implemented in UI-04, including inline reset and icon-only Center |
 
 - **UI-01 · Paint picker.** Put selected-stop opacity inside the shared spectrum container. Shorten the gradient track and use contrasting handles, preferably pointed markers. Preserve overlapping-stop selection, drag and track click-to-add. Suppress removal crosses for mouse interaction and show touch removal controls on touch and hybrid devices. Preserve Delete and Backspace on focused stops and the minimum-stop guard. Add a reusable, accessible HEX copy icon button to every color-code input without layout shift. Apply Material Design slider contrast and interaction principles to the specialized multi-stop control. Verify overlapping stops, input-type switching and copy feedback.
-- **UI-02 · Workspace cleanup.** Remove the Nothing selected message and Board background disclosure. Expose the swatch, HEX field, copy, eyedropper and spectrum directly after clearing selection, with per-project persistence and theme reset. Retain click-to-edit on the title and remove the dedicated edit action and its reserved space. Place compact Unsaved, Saving, Saved and Save failed pills immediately beside the filename. Animate Saved away after brief confirmation and keep failures visible until resolved. Remove the centered Empty drawing board overlay. Verify editing, successful and failed saves, reset, project switching and reload.
+- **UI-02A · Workspace cleanup.** Remove the Nothing selected message and Board background disclosure. Expose the swatch, HEX field, copy, eyedropper and spectrum directly after clearing selection, with per-project persistence and theme reset. Retain click-to-edit on the title and remove the dedicated edit action and its reserved space. Place compact Unsaved, Saving, Saved and Save failed pills immediately beside the filename. Animate Saved away after brief confirmation and keep failures visible until resolved. Remove the centered Empty drawing board overlay. Verify editing, successful and failed saves, reset, project switching and reload.
+  - Manual acceptance passed. The fixed warm paper default and matching Playground Preview background are tracked in UI-03B. The UI-02A browser checks covered widths of 240, 260, 280, 320 and 375 CSS px. [Workspace screenshots](sandbox:C:/workspace/cac-ui02a/ui-02a-workspace-review.zip)
 
   - **UI-02B · Navbar branding and Library cleanup — implemented.** Removed Expressive CAC Logo from the public registry while retaining its internal project template and the supplied TSX as an unchanged regression fixture. Integrated the nine authored animation states into `AnimatedCACLogo`, with a shared guarded hover/autoplay controller, randomized 180–240 second idle playback, hidden-tab suspension, reduced-motion fallback, theme-aware visible strokes, and the original static SVG fallback.
   - The instant eye-blink states now preserve the authored `none` and transparent stroke values; only visible strokes are mapped to the active theme color. Both blink closures and reopenings are asserted against the exact reference frames.
@@ -198,12 +201,30 @@ Next major feature milestone. The proposed sequencing of UI refinements before 7
   - Focused verification passed: production build, `check:library`, `check:lantern`, `check:vectors`, and `check:exports`. `check:lantern` covered all three export engines, Chromium and WebKit interactions, reference/native raster parity, reduced motion, responsive Library layout, sound isolation, and fresh editable-project persistence. The full regression suite was not run.
   - Details and limitations: [Pull-Cord Lantern integration](pull-cord-lantern-integration.md). The separate Lantern checkout and its contribution documentation were left read-only.
 
-- **UI-03 · Material selection controls.** Replace stroke style, cap and join dropdowns with compact graphical single-selection controls using accurate SVG specimens and the existing animated selection architecture. Preserve stroke authoring and trim. Audit native browser-styled dropdowns across CAC and extend a suitable existing primitive into one Material select or listbox. Migrate Prototype Trigger, Action, Destination, Animation, Easing and other applicable dropdowns. Align field heights, widths, labels, padding and typography. Verify keyboard navigation, focus restoration, outside-click dismissal, Escape and reduced motion.
+- **UI-03A · Inspector paint layout.** Compact summaries, stop rows and contextual spectrum and geometry controls share the existing paint model. The three-stop Fill editor measured 394 → 316 px at 320 CSS px, or 625 → 604 px with spectrum and geometry both open.
+- **UI-03B · Drawing board.** Design and Playground Preview share a project-specific background with a fixed `#EEEDE7` default. Reset restores warm paper. Grid contrast remains adaptive in Design, and the color stays editor-only.
+- **UI-03C · Material selection controls.** Stroke Style, Cap and Join use SVG specimens. MaterialSelect serves Design, Prototype and the Icon dialog. Prototype timing fields align to the same dimensions. Personalize and engine selection retain their specialized controls. UI-03 passed manual acceptance.
 - **UI-04 · Global precision and scrubbing.** Extend the compact numeric input across Design, Prototype, paint, stroke, geometry, timing, spring and other editable numeric fields. Retain typing, step buttons and keyboard adjustment. Scrub horizontally from the leading icon or a dedicated handle with property-specific sensitivity, units, precision and validation. Shift is coarse, Alt is fine, Escape cancels and a continuous gesture records one undo entry. Verify text selection, shortcut isolation, project switching and autosave.
+  - Implemented and focused checks passed. The shared control covers Design and Prototype numeric properties. Compact paint percentages use their unit as the handle with keyboard adjustment. The curve graphs, Bézier tuple, Selection Colors slider and zoom controls keep their specialized interactions. See the [handoff](../handoff.md#ui-04-checkpoint) for measurements and browser coverage.
 
   - Apply the inline reset layout everywhere the shared precision input supports inherited values. Use one horizontal row with the property icon, conditional reset icon, numeric value, unit and increment/decrement steppers in that order. Keep field heights equal across default and overridden states. Reset stays beside the property icon and preserves reset, inheritance, mixed-value and undo/redo behavior. Keep the leading property icon available for horizontal scrubbing and isolate reset clicks from scrub gestures.
   - Replace the **Center (0, 0)** text action in **Cartesian Position & Size** with a compact icon-only control using an appropriate official Material Symbol. Preserve centering at `(0, 0)`, the tooltip, keyboard activation and an accessible label.
   - Verify default and overridden fields at actual inspector container widths of 240, 260, 280, 320 and 375 CSS px. Check control order, equal field heights, reset and scrub isolation, and keyboard access to Center. Schedule implementation and verification in UI-04 after Batch 6D.
+
+**UI-05** covers full UI regression and manual acceptance after UI-04.
+
+### Advanced Shape Geometry & Morphing
+
+Proposed placement is after Batch 7 and before Batch 8. Scope remains pending.
+
+- **GEO-01 — Rounded native shapes.** Add corner radius to stars, triangles and applicable polygons. Keep side counts, point counts and inner radius editable. Round convex and concave corners and animate radius per state. Plan independent inner and outer star radii. Prevent overlapping corner segments and invalid geometry.
+- **GEO-02 — Variable-topology morphing.** Smoothly animate a 3-point star through 4 and 5 points and back to 3. Calculate compatible intermediate geometry automatically, preserve exact endpoints and original editable shapes, and support interrupted and reversed Smart Animate transitions.
+- **GEO-03 — Arbitrary vector and icon morphing.** Verify airplane → heart → airplane. Evaluate Motion's Flubber integration and Anime.js `morphTo`. Prefer shared geometry correspondence across preview and export, preserve the authored geometry, and document unsupported topology and CSS fallback behavior.
+- **GEO-04 — Geometry verification.** Verify preview and export across engines, persistence, undo/redo, reduced motion and interruption. Measure performance and dependency impact.
+
+### Upcoming website-shell refinement
+
+Add a responsive footer with CAC navigation, component showcases and useful platform links. Include a compact creator profile with a circular avatar and verified GitHub and LinkedIn links, and plan an About page with expanded creator details. Reuse existing theme tokens, typography and spring animations. Use creator information, profile links and an avatar supplied or confirmed by the user.
 
 ### Batch 8 - Advanced vector operations
 

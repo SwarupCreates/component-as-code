@@ -1,3 +1,4 @@
+import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 
 export async function checkStrokeTrim(browser, origin) {
@@ -6,7 +7,7 @@ export async function checkStrokeTrim(browser, origin) {
   try {
     const page = await context.newPage();
     const button = name => page.getByRole('button', { name, exact: true });
-    const slider = name => page.getByRole('slider', { name, exact: true });
+    const numericField = name => page.getByRole('spinbutton', { name, exact: true });
     const board = page.locator('.artboard');
     const trim = 'path[pathLength="1"]';
     await page.goto(origin + '/#playground');
@@ -25,11 +26,11 @@ export async function checkStrokeTrim(browser, origin) {
     await page.mouse.up();
     await page.mouse.click(centerX - 36, centerY + 45);
     await page.keyboard.press('Enter');
-    await slider('Stroke end').fill('0');
+    await numericField('Stroke end').fill('0');
     await page.mouse.click(centerX + 20, centerY);
     await page.mouse.click(centerX + 16, centerY + 41);
     await page.keyboard.press('Enter');
-    await slider('Stroke end').fill('0');
+    await numericField('Stroke end').fill('0');
     await button('Select tool (V)').click();
     assert.equal(await board.locator(trim).count(), 2);
     assert.deepEqual(await board.locator(trim).evaluateAll(paths => paths.map(path => getComputedStyle(path).visibility)), ['hidden', 'hidden']);
@@ -40,11 +41,11 @@ export async function checkStrokeTrim(browser, origin) {
     await strokeRow(ids[1]).click({ modifiers: ['Shift'] });
     await page.keyboard.press('ControlOrMeta+g');
     await strokeRow(ids[1]).click();
-    await page.getByLabel('Stroke direction').selectOption('reverse');
+    await chooseField(page.getByLabel('Stroke direction'), 'reverse');
     await button('Add state').click();
     for (const id of ids) {
       await strokeRow(id).click();
-      await slider('Stroke end').fill('100');
+      await numericField('Stroke end').fill('100');
     }
     await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
     await page.locator('.state-inline-name-btn').click();
@@ -52,19 +53,19 @@ export async function checkStrokeTrim(browser, origin) {
     await page.getByLabel('State name', { exact: true }).press('Enter');
     await page.getByRole('button', { name: /Edit Default interactions/ }).click();
     await button('Add interaction').click();
-    await page.getByLabel('Interaction trigger').last().selectOption('while-hovering');
-    await page.getByLabel('Destination state').last().selectOption({ label: 'Written' });
+    await chooseField(page.getByLabel('Interaction trigger').last(), 'while-hovering');
+    await chooseField(page.getByLabel('Destination state').last(), { label: 'Written' });
     await page.locator('.layer-panel [data-layer-kind="group"] .layer-row').click();
     await page.locator('.proto-layer-timing summary').click();
-    await page.getByLabel('Child stagger ms').fill('500');
+    await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).fill('500');
     await strokeRow(ids[0]).click();
     await page.locator('.proto-layer-timing summary').click();
-    await page.getByLabel('Layer motion easing').selectOption('linear');
-    await page.getByLabel('Layer motion duration ms').fill('220');
+    await chooseField(page.getByLabel('Layer motion easing'), 'linear');
+    await page.getByRole('spinbutton', { name: 'Layer motion duration ms', exact: true }).fill('220');
     await strokeRow(ids[1]).click();
     await page.locator('.proto-layer-timing summary').click();
-    await page.getByLabel('Layer motion easing').selectOption('linear');
-    await page.getByLabel('Layer motion duration ms').fill('250');
+    await chooseField(page.getByLabel('Layer motion easing'), 'linear');
+    await page.getByRole('spinbutton', { name: 'Layer motion duration ms', exact: true }).fill('250');
     await button('Preview').click();
 
     const expectTrim = (target, stage) => target.waitForFunction(({ stage, trim }) => {

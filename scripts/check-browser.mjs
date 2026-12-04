@@ -1,3 +1,4 @@
+import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { transform } from 'esbuild';
@@ -90,25 +91,22 @@ try {
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto(origin + '/#playground');
-  await page.locator('.empty-board-hint').waitFor();
+  await page.locator('.artboard').waitFor();
+  assert.equal(await page.locator('.empty-board-hint').count(), 0);
   // Verify empty initial drawing board.
   assert.equal(await page.locator('.layer-item').count(), 0);
   assert.equal(await page.locator('.state-option').count(), 1);
   const emptyOriginDelta = await page.evaluate(() => {
     const dot = document.querySelector('.origin-dot').getBoundingClientRect();
     const comp = document.querySelector('.artboard .composition-root').getBoundingClientRect();
-    const hint = document.querySelector('.empty-board-hint').getBoundingClientRect();
     const dotX = dot.left + dot.width / 2;
     const dotY = dot.top + dot.height / 2;
     return {
       compDx: Math.abs(comp.left - dotX),
       compDy: Math.abs(comp.top - dotY),
-      hintDx: Math.abs((hint.left + hint.width / 2) - dotX),
-      hintDy: Math.abs((hint.top + hint.height / 2) - dotY),
     };
   });
   assert.ok(emptyOriginDelta.compDx <= 1 && emptyOriginDelta.compDy <= 1, `Expected centered empty origin, got ${JSON.stringify(emptyOriginDelta)}`);
-  assert.ok(emptyOriginDelta.hintDx <= 1 && emptyOriginDelta.hintDy <= 1, `Expected centered empty hint, got ${JSON.stringify(emptyOriginDelta)}`);
 
   // Verify Phase 1 Batch 1 layout, Layer header Group/Ungroup controls (disabled when empty), state card alignment, and save status behavior.
   assert.equal(await page.locator('.layer-panel .panel-head button', { hasText: 'Add' }).count(), 0);
@@ -195,16 +193,16 @@ try {
   assert.equal(await iconsDialog.locator('.icons-family-preview').count(), 3);
   const roundedBtn = iconsDialog.getByRole('button', { name: 'Rounded family' });
   const sharpBtn = iconsDialog.getByRole('button', { name: 'Sharp family' });
-  const fillSelect = iconsDialog.getByLabel('Fill style');
-  assert.equal(await fillSelect.inputValue(), 'outline');
+  const fillSelect = iconsDialog.getByRole('combobox', { name: 'Fill style', exact: true });
+  assert.equal(await fieldValue(fillSelect), 'outline');
   await roundedBtn.click();
   assert.equal(await roundedBtn.getAttribute('aria-pressed'), 'true');
-  await fillSelect.selectOption('filled');
-  assert.equal(await fillSelect.inputValue(), 'filled');
+  await chooseField(fillSelect, 'filled');
+  assert.equal(await fieldValue(fillSelect), 'filled');
   assert.equal(await roundedBtn.getAttribute('aria-pressed'), 'true');
   await sharpBtn.click();
   assert.equal(await sharpBtn.getAttribute('aria-pressed'), 'true');
-  assert.equal(await fillSelect.inputValue(), 'filled');
+  assert.equal(await fieldValue(fillSelect), 'filled');
   await page.keyboard.press('Escape');
 
   await button('Import SVG').click();
@@ -222,8 +220,8 @@ try {
   await page.getByLabel('State name', { exact: true }).press('Enter');
   await page.getByRole('button', { name: /Edit Default interactions/ }).click();
   await button('Add interaction').click();
-  await page.getByLabel('Interaction trigger').last().selectOption('while-hovering');
-  await page.getByLabel('Destination state').last().selectOption({ label: 'Hover' });
+  await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'while-hovering');
+  await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'Hover' });
 
   await button('Hover').click();
   await button('Add state').click();
@@ -239,18 +237,18 @@ try {
 
   await page.getByRole('button', { name: /Edit Default interactions/ }).click();
   await button('Add interaction').click();
-  await page.getByLabel('Interaction trigger').last().selectOption('on-click');
-  await page.getByLabel('Destination state').last().selectOption({ label: 'Selected' });
+  await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'on-click');
+  await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'Selected' });
 
   await page.getByRole('button', { name: /Edit Hover interactions/ }).click();
   await button('Add interaction').click();
-  await page.getByLabel('Interaction trigger').last().selectOption('on-click');
-  await page.getByLabel('Destination state').last().selectOption({ label: 'Selected' });
+  await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'on-click');
+  await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'Selected' });
 
   await page.getByRole('button', { name: /Edit Selected interactions/ }).click();
   await button('Add interaction').click();
-  await page.getByLabel('Interaction trigger').last().selectOption('on-click');
-  await page.getByLabel('Destination state').last().selectOption({ label: 'Default' });
+  await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'on-click');
+  await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'Default' });
 
   // Add a 4th state to preserve test coverage for State 4 too, then verify browser reload restores everything!
   await button('Default').click();
@@ -500,15 +498,15 @@ try {
   await page.getByLabel('Rotation', { exact: true }).fill('-15');
   await page.getByRole('button', { name: /Edit Default interactions/ }).click();
   await button('Add interaction').click();
-  await page.getByLabel('Interaction trigger').last().selectOption('key-gamepad');
+  await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'key-gamepad');
   await button('Capture key or gamepad button').last().click();
   await page.keyboard.press('k');
-  await page.getByLabel('Destination state').last().selectOption({ label: 'State 4' });
-  await page.getByLabel('Transition easing').last().selectOption('custom-bezier');
+  await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'State 4' });
+  await chooseField(page.getByRole('combobox', { name: 'Transition easing', exact: true }).last(), 'custom-bezier');
   await page.locator('.bezier-tuple-input').last().waitFor();
-  await page.getByLabel('Transition easing').last().selectOption('custom-spring');
-  await page.getByLabel('Spring stiffness').last().fill('240');
-  await page.getByLabel('Transition delay ms').last().fill('30');
+  await chooseField(page.getByRole('combobox', { name: 'Transition easing', exact: true }).last(), 'custom-spring');
+  await page.getByRole('spinbutton', { name: 'Spring stiffness', exact: true }).last().fill('240');
+  await page.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).last().fill('30');
   await button('Preview').click();
   await page.keyboard.press('k');
   await editorCard.locator(':scope > [style*="rotate(-15deg)"]').waitFor({ state: 'attached' });
@@ -821,7 +819,6 @@ try {
   await pPage.getByRole('button', { name: 'Select shape Rectangle' }).click();
   await pPage.locator('.shape-surface').first().waitFor();
   await pPage.locator('.artboard').click({ position: { x: 42, y: 60 } });
-  await pPage.locator('.board-background-control summary').click();
   const projectBoardColor = pPage.getByLabel('Board background hex value', { exact: true });
   await projectBoardColor.fill('#aab7c9');
   await projectBoardColor.press('Enter');
@@ -1048,7 +1045,7 @@ try {
   await sButton('Fill color').click();
 
   // Switch Five-point star to Hexagon via Shape type select and adjust Sides.
-  await sPage.getByLabel('Shape type').selectOption('hexagon');
+  await chooseField(sPage.getByLabel('Shape type'), 'hexagon');
   await sPage.getByLabel('Sides', { exact: true }).waitFor();
 
   // Insert Curved line: hides Fill group, exposes Y1/X1/Curve X/Curve Y.
@@ -1142,45 +1139,45 @@ try {
   await b2TabRole('Prototype').click();
   await b2Button('Add interaction').click();
   const hoverCard = b2Page.locator('.interaction-card.is-open');
-  await hoverCard.getByLabel('Interaction trigger').selectOption('while-hovering');
-  await hoverCard.getByLabel('Destination state').selectOption({ label: 'Hover' });
-  await hoverCard.getByLabel('Transition easing').selectOption('ease-out');
-  await hoverCard.getByLabel('Transition duration ms').fill('50');
-  await hoverCard.getByLabel('Transition delay ms').fill('140');
+  await chooseField(hoverCard.getByRole('combobox', { name: 'Interaction trigger', exact: true }), 'while-hovering');
+  await chooseField(hoverCard.getByRole('combobox', { name: 'Destination state', exact: true }), { label: 'Hover' });
+  await chooseField(hoverCard.getByRole('combobox', { name: 'Transition easing', exact: true }), 'ease-out');
+  await hoverCard.getByRole('spinbutton', { name: 'Transition duration ms', exact: true }).fill('50');
+  await hoverCard.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).fill('140');
 
   // Assert logical field order inside interaction card & single Delay field per interaction.
   const fieldLabels = await hoverCard
-    .locator('.proto-row-label')
+    .locator('.proto-row-label, .prop-num-label')
     .evaluateAll(nodes => nodes.map(n => n.textContent.trim()));
   assert.deepEqual(fieldLabels, ['Trigger', 'Action', 'Destination', 'Animation', 'Easing', 'Duration', 'Delay']);
 
   // Verify Instant animation retains Delay while hiding Easing & Duration, and After delay hides Transition delay.
   await b2Button('Add interaction').click();
   const tempCard = b2Page.locator('.interaction-card.is-open');
-  await tempCard.getByLabel('Transition animation').selectOption('instant');
-  assert.equal(await tempCard.getByLabel('Transition easing').count(), 0);
-  assert.equal(await tempCard.getByLabel('Transition duration ms').count(), 0);
-  assert.equal(await tempCard.getByLabel('Transition delay ms').count(), 1);
-  await tempCard.getByLabel('Interaction trigger').selectOption('after-delay');
-  assert.equal(await tempCard.getByLabel('Trigger delay ms').count(), 1);
-  assert.equal(await tempCard.getByLabel('Transition delay ms').count(), 0);
+  await chooseField(tempCard.getByRole('combobox', { name: 'Transition animation', exact: true }), 'instant');
+  assert.equal(await tempCard.getByRole('combobox', { name: 'Transition easing', exact: true }).count(), 0);
+  assert.equal(await tempCard.getByRole('spinbutton', { name: 'Transition duration ms', exact: true }).count(), 0);
+  assert.equal(await tempCard.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).count(), 1);
+  await chooseField(tempCard.getByRole('combobox', { name: 'Interaction trigger', exact: true }), 'after-delay');
+  assert.equal(await tempCard.getByRole('spinbutton', { name: 'Trigger delay ms', exact: true }).count(), 1);
+  assert.equal(await tempCard.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).count(), 0);
   // Turn that extra rule into On click -> Selected (0ms delay) for rapid trigger preemption check.
-  await tempCard.getByLabel('Interaction trigger').selectOption('on-click');
-  await tempCard.getByLabel('Destination state').selectOption({ label: 'Selected' });
-  await tempCard.getByLabel('Transition animation').selectOption('smart-animate');
-  await tempCard.getByLabel('Transition easing').selectOption('ease-out');
-  await tempCard.getByLabel('Transition duration ms').fill('50');
-  await tempCard.getByLabel('Transition delay ms').fill('0');
+  await chooseField(tempCard.getByRole('combobox', { name: 'Interaction trigger', exact: true }), 'on-click');
+  await chooseField(tempCard.getByRole('combobox', { name: 'Destination state', exact: true }), { label: 'Selected' });
+  await chooseField(tempCard.getByRole('combobox', { name: 'Transition animation', exact: true }), 'smart-animate');
+  await chooseField(tempCard.getByRole('combobox', { name: 'Transition easing', exact: true }), 'ease-out');
+  await tempCard.getByRole('spinbutton', { name: 'Transition duration ms', exact: true }).fill('50');
+  await tempCard.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).fill('0');
 
   // Configure Hover -> Default (Mouse leave, 240ms delay) independently.
   await b2Button('Hover').click();
   await b2Button('Add interaction').click();
   const leaveCard = b2Page.locator('.interaction-card.is-open');
-  await leaveCard.getByLabel('Interaction trigger').selectOption('mouse-leave');
-  await leaveCard.getByLabel('Destination state').selectOption({ label: 'Default' });
-  await leaveCard.getByLabel('Transition easing').selectOption('ease-out');
-  await leaveCard.getByLabel('Transition duration ms').fill('50');
-  await leaveCard.getByLabel('Transition delay ms').fill('240');
+  await chooseField(leaveCard.getByRole('combobox', { name: 'Interaction trigger', exact: true }), 'mouse-leave');
+  await chooseField(leaveCard.getByRole('combobox', { name: 'Destination state', exact: true }), { label: 'Default' });
+  await chooseField(leaveCard.getByRole('combobox', { name: 'Transition easing', exact: true }), 'ease-out');
+  await leaveCard.getByRole('spinbutton', { name: 'Transition duration ms', exact: true }).fill('50');
+  await leaveCard.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).fill('240');
 
   const getDeg = async target => {
     const tf = await target.evaluate(el => {
@@ -1318,11 +1315,11 @@ try {
   await b2Page.reload();
   await b2Page.locator('.artboard').waitFor();
   await b2TabRole('Prototype').click();
-  assert.equal(await b2Page.getByLabel('Transition delay ms').first().inputValue(), '110');
+  assert.equal(await b2Page.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).first().inputValue(), '110');
   await b2Button('Hover').click();
-  assert.equal(await b2Page.getByLabel('Transition delay ms').first().inputValue(), '170');
+  assert.equal(await b2Page.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).first().inputValue(), '170');
   // Persist migrated schema cleanly and verify reload retains clean migrated rules without legacy keys.
-  await b2Page.getByLabel('Transition delay ms').first().fill('175');
+  await b2Page.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).first().fill('175');
   await b2Page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   const migratedStorage = await b2Page.evaluate(() => window.localStorage.getItem('cac.saved-components.v1'));
   assert.ok(!migratedStorage.includes('entryDelayMs') && !migratedStorage.includes('exitDelayMs'), 'Migrated storage should strip legacy delay fields');
@@ -1341,7 +1338,7 @@ try {
   await libPage.goto(origin + '/#library');
   await libPage.locator('.lib-card').nth(1).waitFor();
   assert.equal(await libPage.locator('.study-card').count(), 0);
-  assert.equal(await libPage.locator('.lib-card').count(), 2);
+  assert.equal(await libPage.locator('.lib-card').count(), 3);
   assert.equal(await libPage.getByText('Daybreak switch').count(), 0);
   assert.equal(
     await libPage.locator('.lib-card button[aria-label*="Copy"], .lib-card button[aria-label*="Download"]').count(),
@@ -1350,6 +1347,9 @@ try {
 
   const cloudCard = libPage.locator('.lib-card').filter({ hasText: 'Cloud Stack' });
   const tiltCard = libPage.locator('.lib-card').filter({ hasText: 'Tilt Card' });
+  const lanternCard = libPage.locator('.lib-card').filter({ hasText: 'Pull-Cord Lantern' });
+  assert.equal(await lanternCard.count(), 1);
+  assert.equal(await lanternCard.getByText(/audio and host callbacks are reference-only/i).count(), 1);
   assert.equal(await libPage.getByText('Opens an editable Playground project', { exact: false }).count(), 0);
 
   // Interact with both cards directly inside Library previews.
@@ -1371,16 +1371,16 @@ try {
   // Origin, category & search filters + recovery.
   const originGroup = libPage.getByRole('group', { name: 'Component origin' });
   await originGroup.getByRole('button', { name: 'Handcrafted' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 1);
+  assert.equal(await libPage.locator('.lib-card').count(), 2);
   await originGroup.getByRole('button', { name: 'Playground' }).click();
   assert.equal(await libPage.locator('.lib-card').count(), 1);
   await originGroup.locator('button').first().click();
-  assert.equal(await libPage.locator('.lib-card').count(), 2);
+  assert.equal(await libPage.locator('.lib-card').count(), 3);
 
   await libPage.getByRole('group', { name: 'Component category' }).getByRole('button', { name: 'Toggles' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 0);
-  await libPage.getByRole('button', { name: 'Clear filters' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 2);
+  assert.equal(await libPage.locator('.lib-card').count(), 1);
+  await libPage.getByRole('group', { name: 'Component category' }).getByRole('button', { name: 'All components', exact: true }).click();
+  assert.equal(await libPage.locator('.lib-card').count(), 3);
 
   await libPage.getByLabel('Search components').fill('gradients');
   assert.equal(await libPage.locator('.lib-card').count(), 1);
@@ -1389,7 +1389,7 @@ try {
   await libPage.getByLabel('Search components').fill('nonexistent-xyz');
   assert.equal(await libPage.locator('.lib-card').count(), 0);
   await libPage.getByRole('button', { name: 'Clear filters' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 2);
+  assert.equal(await libPage.locator('.lib-card').count(), 3);
 
   // Verify CAC Personalize (all 6 built-in themes + Custom seed + Dark mode) keeps #131317 and #eeede7 stages isolated.
   await libButton('Personalize theme').click();
@@ -1531,7 +1531,7 @@ try {
   await guardCtx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
   const guardPage = await guardCtx.newPage();
   await guardPage.goto(origin + '/#playground');
-  await guardPage.locator('.empty-board-hint').waitFor();
+  await guardPage.locator('.artboard').waitFor();
   await guardPage.evaluate(() => {
     Storage.prototype.setItem = () => { throw new DOMException('Blocked storage', 'QuotaExceededError'); };
   });
@@ -1840,7 +1840,7 @@ try {
   vecPage.on('pageerror', err => vecErrors.push(err.message));
 
   await vecPage.goto(origin + '/#playground');
-  await vecPage.locator('.empty-board-hint').waitFor();
+  await vecPage.locator('.artboard').waitFor();
 
   const LOGO_FIXTURE = `<svg width="294" height="201" viewBox="0 0 294 201" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="logo"><path id="A" d="M122 115L135 153" stroke="black" stroke-width="16" stroke-linecap="round" stroke-linejoin="bevel"/><path id="C1" d="M225 103C219 94 156 140 229 173" stroke="black" stroke-width="16" stroke-linejoin="bevel"/><path id="C2" d="M126 17C100 8 44 64 73 144" stroke="black" stroke-width="16" stroke-linejoin="bevel"/><path id="eye1" d="M188 39L188 68" stroke="black" stroke-width="16" stroke-linecap="round"/><path id="eye2" d="M229 39L229 68" stroke="black" stroke-width="16" stroke-linecap="round"/></g></svg>`;
   await vecPage.getByRole('button', { name: 'Import SVG', exact: true }).click();
@@ -1891,8 +1891,8 @@ try {
   // Switch to override mode: seeded cleanly, zero stroke hides outline, Fill works independently, single-pass opacity, revert preserves original
   await preserveCheckbox.uncheck();
   assert.equal(await vecPage.getByLabel('Stroke hex value', { exact: true }).inputValue(), '#000000');
-  assert.notEqual(await vecPage.getByLabel('Fill hex value', { exact: true }).inputValue(), '#df5936');
-  assert.equal(await vecPage.getByLabel('Stroke join', { exact: true }).inputValue(), 'bevel');
+  assert.equal(await vecPage.getByLabel('Fill hex value', { exact: true }).count(), 0);
+  assert.equal(await fieldValue(vecPage.getByLabel('Stroke join', { exact: true })), 'bevel');
   const seededStrokeW = Number(await vecPage.getByLabel('Stroke thickness', { exact: true }).inputValue());
   assert.ok(seededStrokeW >= 4 && seededStrokeW <= 16, `Expected proportional seeded stroke thickness on logo.svg, got ${seededStrokeW}`);
   const overrideSvgStrokeW = Number(await vecPage.locator('.artboard .canvas-layer svg #A').getAttribute('stroke-width'));
@@ -1918,6 +1918,7 @@ try {
 
   // Enable Fill explicitly while keeping Stroke intact (Fill must not mutate Stroke or add fill-opacity attr)
   await vecPage.getByRole('button', { name: 'Set Fill to none', exact: true }).click();
+  assert.notEqual(await vecPage.getByLabel('Fill hex value', { exact: true }).inputValue(), '#df5936');
   await vecPage.getByLabel('Fill hex value', { exact: true }).fill('#00bfa5');
   await vecPage.waitForFunction(() => {
     const p = document.querySelector('.artboard .canvas-layer svg #A');
@@ -2149,9 +2150,9 @@ try {
   await gPage.getByLabel('Y', { exact: true }).fill('30');
   await gPage.getByLabel('Rotation', { exact: true }).fill('15');
 
-  // Empty canvas click clears selection ("Nothing selected").
+  // Empty canvas click clears selection and opens the board controls.
   await gPage.mouse.click(artBox.x + 18, artBox.y + 18);
-  await gPage.getByText(/Nothing selected\./).waitFor();
+  await gPage.getByLabel('Board background hex value', { exact: true }).waitFor();
 
   // 2. Multi-selection via Shift+Click in Layers, "Mixed" inspector values, Marquee drag, and Arrow nudges.
   const rows = gPage.locator('.layer-panel .layer-item .layer-row');

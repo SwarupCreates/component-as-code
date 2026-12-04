@@ -1,6 +1,8 @@
 import { calculateLayoutUpdates, type LayoutAction, type LayoutReference } from './playground/layoutActions';
 import type { PaintChannel } from './playground/nativePaint';
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { WorkspaceSaveStatus } from './playground/WorkspaceSaveStatus';
+import { PrecisionScrubContext } from './components/PrecisionInput';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
 import { CanvasStage } from './playground/CanvasStage';
 import { materializeSvg, type SvgConversionSummary } from './playground/materializeSvg';
@@ -10,7 +12,7 @@ import {
   matchEditorCommand,
   type EditorToolId,
 } from './playground/commands';
-import { createIconDefaults, createInitialProject } from './playground/defaults';
+import { createIconDefaults, createInitialProject, DEFAULT_BOARD_BACKGROUND } from './playground/defaults';
 import {
   buildClipboardPayload,
   DEFAULT_DUPLICATION_DISPLACEMENT,
@@ -118,12 +120,10 @@ export type PlaygroundHandoff = {
 };
 
 export default function Playground({
-  defaultBoardBackground = '#eeede7',
   initialHandoff,
   onConsumeHandoff,
   onFallbackDraftChange,
 }: {
-  defaultBoardBackground?: string;
   initialHandoff?: PlaygroundHandoff | null;
   onConsumeHandoff?: () => void;
   onFallbackDraftChange?: (draft: { id: string; project: ComponentProject; hasProgress: boolean } | null) => void;
@@ -150,7 +150,7 @@ export default function Playground({
   });
   const [activeId, setActiveId] = useState(initialWorkspace.activeId);
   const [savedEntries, setSavedEntries] = useState<SavedComponentEntry[]>(initialWorkspace.saved);
-  const [project, setProject] = useState<ComponentProject>(initialWorkspace.project);
+  const [authoredProject, setProject] = useState<ComponentProject>(initialWorkspace.project);
   const [stateIndex, setStateIndex] = useState(initialWorkspace.stateIndex);
   const [selection, setSelection] = useState<Selection>(() => {
     const firstRoot = getRootLayers(initialWorkspace.project.layers)[0];
@@ -168,11 +168,16 @@ export default function Playground({
 
   const [gradientTarget, setGradientTarget] = useState<{ projectId: string; stateId: string; layerId: string; channel: PaintChannel } | null>(null);
   const gradientChannel = gradientTarget &&
-    gradientTarget.projectId === activeId && gradientTarget.stateId === project.states[stateIndex]?.id &&
+    gradientTarget.projectId === activeId && gradientTarget.stateId === authoredProject.states[stateIndex]?.id &&
     selection.type === 'layers' && selection.ids.length === 1 && selection.ids[0] === gradientTarget.layerId
     ? gradientTarget.channel : null;
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('design');
   const [preview, setPreview] = useState(false);
+  const scrubScope = useMemo(() => ({}),
+    [activeId, authoredProject, stateIndex, selection, pointEdit, inspectorTab, preview]);
+  const [scrubPreview, setScrubPreview] = useState<{ scope: object; project: ComponentProject } | null>(null);
+  const project = scrubPreview?.scope === scrubScope ? scrubPreview.project : authoredProject;
+  const boardBackground = project.boardBackground ?? DEFAULT_BOARD_BACKGROUND;
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(initialWorkspace.project.fileName);
   const [iconsModal, setIconsModal] = useState<
@@ -184,18 +189,25 @@ export default function Playground({
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [myFilesOpen, setMyFilesOpen] = useState(false);
   const myFilesRef = useRef<HTMLElement>(null);
-  const saveTooltipId = useId();
+  const fileNameButton = useRef<HTMLButtonElement>(null);
+  const restoreFileNameFocus = useRef(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(initialWorkspace.saveStatus);
+  const [saveReceipt, setSaveReceipt] = useState(0);
   const [enteringLayerIds, setEnteringLayerIds] = useState<string[]>([]);
 
   const idCounter = useRef(1);
   const activeIdRef = useRef(activeId);
   const persistedRef = useRef<{ activeId: string; project: ComponentProject; stateIndex: number } | null>(
-    initialWorkspace.saveStatus === 'error' ? null : { activeId, project, stateIndex },
+    initialWorkspace.saveStatus === 'error' ? null : { activeId, project: authoredProject, stateIndex },
   );
+  const [savingSnapshot, setSavingSnapshot] = useState<typeof persistedRef.current>(null);
 
-  const projectRef = useRef(project);
-  projectRef.current = project;
+  const projectRef = useRef(authoredProject);
+  projectRef.current = authoredProject;
+  const scrubScopeRef = useRef(scrubScope);
+  scrubScopeRef.current = scrubScope;
+  const precisionSessionRef = useRef<{ scope: object; base: ComponentProject; draft: ComponentProject } | null>(null);
+  const precisionPreviewingRef = useRef(false);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const stateIndexRef = useRef(stateIndex);
@@ -222,6 +234,15 @@ export default function Playground({
         selection?: Selection;
       } | null,
     ) => {
+      const scrub = precisionSessionRef.current;
+      if (precisionPreviewingRef.current) {
+        if (!scrub || scrub.scope !== scrubScopeRef.current || scrub.base !== projectRef.current) return false;
+        const result = updater(scrub.draft, selectionRef.current);
+        if (!result) return false;
+        scrub.draft = result.project;
+        setScrubPreview({ scope: scrub.scope, project: result.project });
+        return true;
+      }
       const currProj = projectRef.current;
       const currSel = selectionRef.current;
       const res = updater(currProj, currSel);
@@ -242,6 +263,31 @@ export default function Playground({
     [],
   );
 
+  function beginPrecisionScrub(label: string) {
+    if (precisionSessionRef.current) return;
+    const base = projectRef.current;
+    const session = { scope: scrubScope, base, draft: base };
+    const current = () => precisionSessionRef.current === session && scrubScopeRef.current === session.scope &&
+      projectRef.current === base;
+    precisionSessionRef.current = session;
+    return {
+      preview(edit: () => void) {
+        if (!current()) return;
+        precisionPreviewingRef.current = true;
+        try { edit(); } finally { precisionPreviewingRef.current = false; }
+      },
+      finish(commit: boolean) {
+        if (precisionSessionRef.current !== session) return;
+        const valid = current();
+        precisionSessionRef.current = null;
+        setScrubPreview(null);
+        if (commit && valid && session.draft !== base) {
+          commitProjectChange(label, () => ({ project: session.draft }));
+        }
+      },
+    };
+  }
+
   const flushPendingSave = useCallback((exportedFormat?: 'tsx' | 'jsx', report = true) => {
     const snap = { activeId: activeIdRef.current, project: projectRef.current, stateIndex: stateIndexRef.current };
     const previous = persistedRef.current;
@@ -253,6 +299,7 @@ export default function Playground({
     if (report) {
       if (result.status !== 'error') setSavedEntries(result.entries);
       setSaveStatus(result.status);
+      if (result.status === 'saved') setSaveReceipt(receipt => receipt + 1);
     }
     return result.status !== 'error';
   }, []);
@@ -279,26 +326,40 @@ export default function Playground({
     if (saveStatus === 'error') {
       onFallbackDraftChange?.({
         id: activeId,
-        project,
-        hasProgress: hasProjectProgress(project),
+        project: authoredProject,
+        hasProgress: hasProjectProgress(authoredProject),
       });
     } else {
       onFallbackDraftChange?.(null);
     }
-  }, [activeId, project, saveStatus, onFallbackDraftChange]);
+  }, [activeId, authoredProject, saveStatus, onFallbackDraftChange]);
 
   useLayoutEffect(() => {
+    const project = authoredProject;
     const previous = persistedRef.current;
     if (previous?.activeId === activeId && previous.project === project && previous.stateIndex === stateIndex) return;
-    const rafId = window.requestAnimationFrame(() => {
-      if (activeIdRef.current === activeId && projectRef.current === project && stateIndexRef.current === stateIndex) {
-        flushPendingSave();
-      }
+    const isCurrent = () =>
+      activeIdRef.current === activeId && projectRef.current === project && stateIndexRef.current === stateIndex;
+    let writeFrame: number | undefined;
+    const feedbackFrame = window.requestAnimationFrame(() => {
+      if (!isCurrent()) return;
+      setSavingSnapshot({ activeId, project, stateIndex });
+      writeFrame = window.requestAnimationFrame(() => {
+        if (isCurrent()) flushPendingSave();
+      });
     });
     return () => {
-      window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(feedbackFrame);
+      if (writeFrame !== undefined) window.cancelAnimationFrame(writeFrame);
     };
-  }, [activeId, project, stateIndex, flushPendingSave]);
+  }, [activeId, authoredProject, stateIndex, flushPendingSave]);
+
+  useLayoutEffect(() => {
+    if (!editingTitle && restoreFileNameFocus.current) {
+      restoreFileNameFocus.current = false;
+      fileNameButton.current?.focus();
+    }
+  }, [editingTitle]);
 
   const motionEngine: MotionEngine = project.motionEngine ?? 'framer-motion';
   const anyModalOpen =
@@ -1253,7 +1314,7 @@ export default function Playground({
       ...prev,
       states: prev.states.map(s => (s.id === stateId ? { ...s, interactions } : s)),
     });
-    if (historyLabel) commitProjectChange(historyLabel, prev => ({ project: update(prev) }));
+    if (historyLabel || precisionPreviewingRef.current) commitProjectChange(historyLabel ?? 'Edit interaction', prev => ({ project: update(prev) }));
     else setProject(update);
   }
 
@@ -1270,6 +1331,8 @@ export default function Playground({
     persistedRef.current = { activeId: id, project: nextProject, stateIndex: safeIdx };
     setActiveId(id);
     setSaveStatus(initialStatus);
+    setSaveReceipt(0);
+    setSavingSnapshot(null);
     setProject(nextProject);
     setStateIndex(safeIdx);
     setTitleDraft(nextProject.fileName);
@@ -1627,16 +1690,13 @@ export default function Playground({
       : undefined;
 
   const hasDraftTitleEdit = editingTitle && (titleDraft.trim() || 'Untitled') !== project.fileName;
-  const pendingSave = persistedRef.current?.project !== project || persistedRef.current?.stateIndex !== stateIndex;
+  const matchesCurrentSnapshot = (snapshot: typeof persistedRef.current) =>
+    snapshot?.activeId === activeId && snapshot.project === authoredProject && snapshot.stateIndex === stateIndex;
+  const pendingSave = !matchesCurrentSnapshot(persistedRef.current);
   const effectiveSaveStatus: SaveStatus =
-    saveStatus === 'error' ? 'error' : hasDraftTitleEdit ? 'unsaved' : pendingSave ? 'saving' : saveStatus;
-
-  const saveLabel = {
-    saved: 'Saved locally',
-    saving: 'Saving changes locally',
-    unsaved: 'Unsaved project',
-    error: 'Save failed. Open My Files to retry.',
-  }[effectiveSaveStatus];
+    saveStatus === 'error' ? 'error'
+      : hasDraftTitleEdit ? 'unsaved'
+        : pendingSave ? (matchesCurrentSnapshot(savingSnapshot) ? 'saving' : 'unsaved') : saveStatus;
   const layerMap = useMemo(() => getLayerMap(project.layers), [project.layers]);
   const selectedIds = getSelectedLayerIds(selection);
 
@@ -1672,6 +1732,10 @@ export default function Playground({
                 onChange={e => setTitleDraft(e.target.value)}
                 onBlur={commitFileName}
                 onKeyDown={e => {
+                  if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  restoreFileNameFocus.current = true;
                   if (e.key === 'Enter') commitFileName();
                   if (e.key === 'Escape') {
                     setTitleDraft(project.fileName);
@@ -1681,6 +1745,7 @@ export default function Playground({
               />
             ) : (
               <button
+                ref={fileNameButton}
                 type="button"
                 className="file-name-btn"
                 title="Click to rename file"
@@ -1691,32 +1756,9 @@ export default function Playground({
                 }}
               >
                 <span>{project.fileName}</span>
-                <Icon name="edit" size={14} className="file-edit-hint" />
               </button>
             )}
-            <span
-              className="save-status"
-              data-save-status={effectiveSaveStatus}
-              tabIndex={0}
-              aria-describedby={saveTooltipId}
-            >
-              {effectiveSaveStatus === 'saving' ? (
-                <Icon name="progress" size={14} className="save-spinner" />
-              ) : (
-                <Icon
-                  name={
-                    effectiveSaveStatus === 'saved'
-                      ? 'check'
-                      : effectiveSaveStatus === 'error'
-                        ? 'error'
-                        : 'draft'
-                  }
-                  size={14}
-                />
-              )}
-              <span className="sr-only" role="status">{saveLabel}</span>
-              <span id={saveTooltipId} role="tooltip" className="save-status-tooltip">{saveLabel}</span>
-            </span>
+            <WorkspaceSaveStatus key={activeId} status={effectiveSaveStatus} receipt={saveReceipt} />
             <button
               type="button"
               className="tool-chip workbar-new-btn"
@@ -1803,7 +1845,7 @@ export default function Playground({
 
           <CanvasStage
             key={`canvas-${activeId}`}
-            boardBackground={project.boardBackground ?? defaultBoardBackground}
+            boardBackground={boardBackground}
             gradientChannel={inspectorTab === 'design' ? gradientChannel : null}
             onCommitGradient={batchPatchLayerHelper}
             layers={project.layers}
@@ -1882,9 +1924,10 @@ export default function Playground({
             onCreateDrawnShape={(shapeType, rect) => insertShapeLayer(shapeType, rect)}
           />
 
+          <PrecisionScrubContext.Provider value={{ scope: scrubScope, begin: beginPrecisionScrub }}>
           <PropertiesPanel
             key={`inspector-${activeId}`}
-            boardBackground={project.boardBackground ?? defaultBoardBackground}
+            boardBackground={boardBackground}
             boardBackgroundIsCustom={Boolean(project.boardBackground)}
             onBoardBackgroundChange={color => commitProjectChange('Change board background', prev =>
               prev.boardBackground === color ? null : { project: { ...prev, boardBackground: color } },
@@ -1943,6 +1986,7 @@ export default function Playground({
             onRenameState={handleRenameState}
             onUpdateStateInteractions={handleUpdateStateInteractions}
           />
+          </PrecisionScrubContext.Provider>
         </div>
 
         {handoffNotice && (
@@ -1995,7 +2039,7 @@ export default function Playground({
       {exportModalOpen && (
         <ExportModal
           open
-          project={project}
+          project={authoredProject}
           onChangeMotionEngine={handleChangeMotionEngine}
           onExport={format => { flushPendingSave(format); }}
           onClose={() => setExportModalOpen(false)}

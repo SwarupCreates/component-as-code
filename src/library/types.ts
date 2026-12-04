@@ -8,6 +8,7 @@ export type LibraryEditabilityLevel = 'full' | 'partial';
 export type LibraryEditability = {
   level: LibraryEditabilityLevel;
   summary: string;
+  showSummaryInLibrary?: boolean;
   limitations?: readonly string[];
 };
 

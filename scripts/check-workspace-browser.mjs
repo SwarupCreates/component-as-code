@@ -1,3 +1,4 @@
+import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { createServer, preview } from 'vite';
@@ -17,7 +18,7 @@ async function rename(page, name) {
 }
 
 async function waitSaved(page) {
-  await page.locator('.save-status[data-save-status="saved"]').waitFor();
+  await page.locator('.save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
 }
 
 async function checkWorkspace(page, origin) {
@@ -29,6 +30,8 @@ async function checkWorkspace(page, origin) {
   await board.waitFor();
   assert.equal(await myFiles.getAttribute('aria-expanded'), 'false');
   assert.equal(await status.getAttribute('data-save-status'), 'unsaved');
+  assert.equal(await status.evaluate(el => el.tabIndex), -1);
+  assert.equal(await page.locator('.empty-board-hint').count(), 0);
   await status.click();
   assert.equal(await myFiles.getAttribute('aria-expanded'), 'false');
   await page.keyboard.press('Tab');
@@ -39,7 +42,10 @@ async function checkWorkspace(page, origin) {
 
   await rename(page, 'Workspace A');
   await waitSaved(page);
+  const pill = status.locator('.save-status-pill');
+  assert.match(await pill.textContent(), /Saved$/);
   const a = (await activeProject(page)).id;
+  await pill.waitFor({ state: 'detached' });
   await button('New component').click();
   await rename(page, 'Workspace B');
   await waitSaved(page);
@@ -59,30 +65,47 @@ async function checkWorkspace(page, origin) {
   await myFiles.click();
   await board.click({ position: { x: 40, y: 60 } });
   assert.equal(await myFiles.getAttribute('aria-expanded'), 'false');
-  await page.getByText(/Nothing selected/).waitFor();
+  await page.getByLabel('Board background hex value', { exact: true }).waitFor();
+  assert.equal(await page.getByText(/Nothing selected/).count(), 0);
 
   // Hold animation frames across a title edit and switch, then replay stale callbacks.
   await myFiles.click();
   await page.evaluate(() => {
     const request = window.requestAnimationFrame;
     const queued = [];
-    window.requestAnimationFrame = callback => { queued.push(callback); return -queued.length; };
-    window.releaseFrames = () => {
+    let id = 0;
+    window.requestAnimationFrame = callback => { queued.push(callback); return --id; };
+    window.stepSaveFrame = () => {
+      for (const callback of queued.splice(0)) callback(performance.now());
+    };
+    window.releaseFrames = () => new Promise(resolve => {
       window.requestAnimationFrame = request;
       for (const callback of queued) request(callback);
-    };
+      request(() => request(resolve));
+    });
   });
   await rename(page, 'Workspace B latest');
-  assert.equal(await status.getAttribute('data-save-status'), 'saving');
+  assert.equal(await status.getAttribute('data-save-status'), 'unsaved');
+  await page.evaluate(() => window.stepSaveFrame());
+  await page.locator('.save-status[data-save-status="saving"]').waitFor();
+  assert.match(await pill.textContent(), /Saving$/);
+  assert.equal(await pill.locator('.save-spinner').evaluate(el => getComputedStyle(el).animationName), 'none');
+  assert.equal((await activeProject(page)).project.fileName, 'Workspace B');
+  await rename(page, 'Workspace B newest');
+  assert.equal(await status.getAttribute('data-save-status'), 'unsaved');
+  await page.evaluate(() => window.stepSaveFrame());
+  await page.locator('.save-status[data-save-status="saving"]').waitFor();
   await button('Open Workspace A').dispatchEvent('click');
   await button('File name: Workspace A. Click to rename').waitFor();
   await page.evaluate(() => window.releaseFrames());
+  await waitSaved(page);
+  assert.equal(await pill.count(), 0);
   await myFiles.click();
-  await button('Open Workspace B latest').click();
+  await button('Open Workspace B newest').click();
   await waitSaved(page);
   assert.equal((await activeProject(page)).id, b);
   await myFiles.click();
-  assert.equal(await button('Open Workspace B latest').getAttribute('aria-current'), 'true');
+  assert.equal(await button('Open Workspace B newest').getAttribute('aria-current'), 'true');
   await button('Open Workspace A').click();
 
   await page.keyboard.press('p');
@@ -91,7 +114,7 @@ async function checkWorkspace(page, origin) {
   await page.mouse.click(box.x + box.width / 2 + 38, box.y + box.height / 2 + 32);
   await myFiles.click();
   await page.locator('[data-vector-overlay="draft"]').waitFor();
-  await button('Open Workspace B latest').click();
+  await button('Open Workspace B newest').click();
   assert.equal(await page.locator(panel).count(), 0);
   assert.equal(await button('Undo (Ctrl+Z)').isDisabled(), true);
   await myFiles.click();
@@ -102,13 +125,13 @@ async function checkWorkspace(page, origin) {
   await page.keyboard.press('p');
   await page.mouse.click(box.x + box.width / 2 - 80, box.y + box.height / 2 - 55);
   await myFiles.click();
-  await button('Open Workspace B latest').click();
+  await button('Open Workspace B newest').click();
   await myFiles.click();
   await button('Open Workspace A').click();
   assert.equal(await path.count(), 1);
   await path.locator('.layer-row').click();
   await button('Add state').click();
-  await page.getByLabel('Path geometry scope').selectOption('state');
+  await chooseField(page.getByLabel('Path geometry scope'), 'state');
   await button('Edit points').click();
   const anchor = await page.locator('[data-vector-overlay="points"] [data-vector-anchor]').first().boundingBox();
   assert.ok(anchor);
@@ -117,7 +140,7 @@ async function checkWorkspace(page, origin) {
   await page.mouse.move(anchor.x + anchor.width / 2 + 23, anchor.y + anchor.height / 2 + 14, { steps: 6 });
   await page.mouse.up();
   await myFiles.click();
-  await button('Open Workspace B latest').click();
+  await button('Open Workspace B newest').click();
   await myFiles.click();
   await button('Open Workspace A').click();
   const reopened = await activeProject(page);
@@ -136,23 +159,25 @@ async function checkWorkspace(page, origin) {
   }, savedKey);
   await rename(page, 'Workspace A unsaved');
   await page.locator('.save-status[data-save-status="error"]').waitFor();
-  await status.focus();
-  assert.equal(await status.getByRole('tooltip').textContent(), 'Save failed. Open My Files to retry.');
+  assert.match(await pill.textContent(), /Save failed$/);
+  assert.equal(await status.getByRole('status').textContent(), 'Save failed. Open My Files to retry.');
   await myFiles.click();
-  await button('Open Workspace B latest').click();
+  await button('Open Workspace B newest').click();
   assert.equal(await myFiles.getAttribute('aria-expanded'), 'true');
   await button('File name: Workspace A unsaved. Click to rename').waitFor();
+  assert.match(await pill.textContent(), /Save failed$/);
   assert.equal((await activeProject(page)).project.fileName, 'Workspace A');
   await page.evaluate(() => { Storage.prototype.setItem = window.originalSetItem; });
   await button('Retry local save').click();
   await waitSaved(page);
+  assert.match(await pill.textContent(), /Saved$/);
   assert.equal((await activeProject(page)).project.fileName, 'Workspace A unsaved');
   await page.evaluate(({ savedKey, b }) => {
     const entries = JSON.parse(localStorage.getItem(savedKey));
     entries.find(entry => entry.id === b).project = null;
     localStorage.setItem(savedKey, JSON.stringify(entries));
   }, { savedKey, b });
-  await button('Open Workspace B latest').click();
+  await button('Open Workspace B newest').click();
   await page.getByText(/This project is unavailable/).waitFor();
   assert.equal((await activeProject(page)).id, a);
 
@@ -182,6 +207,28 @@ async function checkWorkspace(page, origin) {
   assert.equal(scroll.overflow, 0);
   await myFiles.click();
   assert.equal(await page.locator('.my-files-body').evaluate(el => el.getBoundingClientRect().height), 0);
+  const fileName = page.getByRole('button', { name: /^File name:/ });
+  const title = page.getByLabel('Component file name', { exact: true });
+  await fileName.press('Enter');
+  await title.fill('Cancelled title');
+  await title.press('Escape');
+  assert.match(await fileName.getAttribute('aria-label'), /Untitled/);
+  assert.equal(await fileName.evaluate(el => document.activeElement === el), true);
+  await fileName.tap();
+  const longTitle = 'Workspace filename '.repeat(8).trim();
+  await title.fill(longTitle);
+  await title.press('Tab');
+  await waitSaved(page);
+  assert.equal((await activeProject(page)).project.fileName, longTitle);
+  assert.equal(await fileName.locator('span').evaluate(el => el.scrollWidth > el.clientWidth), true);
+  const bounds = await page.locator('.workbar-left').evaluate(bar => {
+    const { left, right } = bar.getBoundingClientRect();
+    return [...bar.children].every(el => {
+      const box = el.getBoundingClientRect();
+      return box.left >= left - 1 && box.right <= right + 1;
+    });
+  });
+  assert.ok(bounds, 'Narrow workbar children should stay in their row');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.reload();
   await myFiles.waitFor();
@@ -316,7 +363,9 @@ try {
     const browser = await engine.launch();
     try {
       for (const check of [checkWorkspace, checkStacking]) {
-        const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+        const context = await browser.newContext({
+          viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', hasTouch: check === checkWorkspace,
+        });
         await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
         try {
           await check(await context.newPage(), origin, resolveLayerTimings);

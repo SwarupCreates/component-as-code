@@ -1385,19 +1385,15 @@ export function CanvasStage({
       <div className="canvas-stage-shell">
         <div
           ref={artboardRef}
-          className={'artboard' + (dragging && !preview ? ' is-dragging' : '')}
+          className={'artboard' + (preview ? ' is-preview' : dragging ? ' is-dragging' : '')}
           data-canvas-cursor={canvasCursor}
-          style={
-            !preview
-              ? ({
-                  '--board-background': boardBackground,
-                  '--board-ink': boardInk,
-                  '--board-label': boardInk,
-                  backgroundPosition: `calc(50% + ${viewport.panX}px) calc(50% + ${viewport.panY}px)`,
-                  backgroundSize: `${Math.max(8, 16 * viewport.zoom)}px ${Math.max(8, 16 * viewport.zoom)}px`,
-                } as React.CSSProperties)
-              : undefined
-          }
+          style={{
+            '--board-background': boardBackground,
+            '--board-ink': boardInk,
+            '--board-label': boardInk,
+            backgroundPosition: `calc(50% + ${viewport.panX}px) calc(50% + ${viewport.panY}px)`,
+            backgroundSize: `${Math.max(8, 16 * viewport.zoom)}px ${Math.max(8, 16 * viewport.zoom)}px`,
+          } as React.CSSProperties}
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
@@ -1543,17 +1539,6 @@ export function CanvasStage({
             </div>
           )}
         </div>
-
-        {!preview && layers.length === 0 && !drawBox && !pen.worldDraft && (
-          <div className="empty-board-hint" data-canvas-bg="true">
-            <p data-canvas-bg="true">Empty drawing board</p>
-            <span data-canvas-bg="true">
-                  {penEnabled ? 'Click for corners or drag for curves. Enter finishes. Escape or Backspace cancels.' : activeTool === 'shape' && pendingShapeType
-                ? 'Click or drag anywhere on the canvas to draw your shape.'
-                : 'Use the toolbar below to add a Shape, Material Icon, or SVG.'}
-            </span>
-          </div>
-        )}
 
         {preview ? (
           <button

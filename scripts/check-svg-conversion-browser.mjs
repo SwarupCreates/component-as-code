@@ -41,7 +41,7 @@ function controls(page) {
     const key = localStorage.getItem('cac.active-component-id.v1');
     return JSON.parse(localStorage.getItem('cac.saved-components.v1')).find(item => item.id === key).project;
   });
-  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor();
+  const saved = () => page.locator('.save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
   const crop = async () => {
     const area = await board.boundingBox();
     return page.screenshot({ animations: 'disabled', style: '.empty-board-hint { visibility:hidden !important }', clip: {

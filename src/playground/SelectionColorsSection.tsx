@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { ColorSpectrumPicker } from '../components/ColorSpectrumPicker';
+import { HexCopyButton } from '../components/HexCopyButton';
 import { EyedropperButton } from '../components/EyedropperButton';
 import { Icon } from '../components/Icon';
+import { NumberInput } from '../components/PrecisionInput';
 import {
   clamp,
   normalizeHex,
@@ -159,6 +161,7 @@ function SelectionColorRow({
               }}
               onBlur={() => setHexDraft(isNone ? 'none' : resolvedHex)}
             />
+            <HexCopyButton label={rowLabel} value={isNone ? undefined : resolvedHex} compact />
             <EyedropperButton
               label={rowLabel}
               compact
@@ -170,28 +173,21 @@ function SelectionColorRow({
                 })
               }
             />
-            <label className="selection-opacity-pill">
-              <input
-                type="number"
-                className="selection-opacity-input"
-                aria-label={`${rowLabel} opacity`}
+            <div className="selection-opacity-pill">
+              <NumberInput density="compact" label={`${rowLabel} opacity`} unit="%"
+                precision={{ icon: 'contrast', description: rowLabel + ' opacity', decimals: 0 }} liveTyping
                 min={0}
                 max={100}
                 step={1}
                 disabled={isNone}
                 value={pct}
-                onChange={e => {
-                  const val = Number(e.target.value);
-                  if (Number.isNaN(val)) return;
-                  onUpdateSlot(slot.id, {
+                onChange={value => onUpdateSlot(slot.id, {
                     kind: 'solid',
                     color: resolvedHex,
-                    opacity: clamp(val / 100, 0, 1),
-                  });
-                }}
+                    opacity: value / 100,
+                  })}
               />
-              <span>%</span>
-            </label>
+            </div>
           </div>
 
           {spectrumOpen && (

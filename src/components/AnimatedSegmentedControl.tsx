@@ -21,6 +21,7 @@ export type AnimatedSegmentedControlProps<T extends string> = {
   tone?: 'inverse' | 'primary-container';
   className?: string;
   wrapSafe?: boolean;
+  arrowNavigation?: boolean;
 };
 
 export function AnimatedSegmentedControl<T extends string>({
@@ -32,6 +33,7 @@ export function AnimatedSegmentedControl<T extends string>({
   tone = 'inverse',
   className = '',
   wrapSafe = false,
+  arrowNavigation = false,
 }: AnimatedSegmentedControlProps<T>) {
   const groupId = useId();
   const pillLayoutId = `segmented-pill-${groupId}`;
@@ -69,6 +71,26 @@ export function AnimatedSegmentedControl<T extends string>({
         ref={containerRef}
         role={role}
         aria-label={ariaLabel}
+        onKeyDown={arrowNavigation ? event => {
+          const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+          if (!buttons.length) return;
+          const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+          const last = buttons.length - 1;
+          let next: number;
+          switch (event.key) {
+            case 'ArrowLeft':
+            case 'ArrowUp': next = (index - 1 + buttons.length) % buttons.length; break;
+            case 'ArrowRight':
+            case 'ArrowDown': next = (index + 1) % buttons.length; break;
+            case 'Home': next = 0; break;
+            case 'End': next = last; break;
+            default: return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          buttons[next].focus();
+          buttons[next].click();
+        } : undefined}
         className={
           'animated-segmented tone-' +
           tone +
@@ -89,6 +111,7 @@ export function AnimatedSegmentedControl<T extends string>({
               aria-selected={isTablist ? selected : undefined}
               aria-pressed={selected}
               aria-label={option.ariaLabel}
+              data-option-value={arrowNavigation ? option.value : undefined}
               title={option.title}
               disabled={option.disabled}
               className={

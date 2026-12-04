@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
+import { NumberInput } from '../components/PrecisionInput';
 import {
   estimateSpringDurationMs,
   evaluateSpringAt,
@@ -10,6 +11,13 @@ import {
   transitionToCssTiming,
 } from './motionMath';
 import { clamp, type BezierTuple, type SpringConfig, type TransitionConfig } from './types';
+
+const springFields = [
+  ['stiffness', 'Stiffness', 'Spring tension', 1, 2000, 5, 'distributeX'],
+  ['damping', 'Damping', 'Oscillation decay', 0.1, 200, 0.5, 'contrast'],
+  ['mass', 'Mass', 'Inertia weight', 0.1, 20, 0.1, 'square'],
+] as const;
+const bezierFields = ['X1', 'Y1', 'X2', 'Y2'] as const;
 
 function BezierGraph({
   bezier,
@@ -184,6 +192,7 @@ export function CurveEditor({
   const bezier = resolveBezierTuple(transition);
   const spring = resolveSpringConfig(transition);
   const [tupleText, setTupleText] = useState(bezier.join(', '));
+  const [showCoordinates, setShowCoordinates] = useState(false);
   const [pulsePhase, setPulsePhase] = useState(false);
 
   useEffect(() => {
@@ -236,68 +245,13 @@ export function CurveEditor({
           </div>
 
           <div className="spring-fields-grid">
-            <label className="proto-inline-field" title="Stiffness (spring tension)">
-              <span className="proto-inline-label">Stiffness</span>
-              <input
-                type="number"
-                aria-label="Spring stiffness"
-                min={1}
-                max={2000}
-                step={5}
-                value={spring.stiffness}
-                onChange={e => {
-                  const val = Math.max(1, Number(e.target.value) || 1);
-                  const next = { ...spring, stiffness: val };
-                  onChange({
-                    easing: 'custom-spring',
-                    spring: next,
-                    durationMs: estimateSpringDurationMs(next),
-                  });
-                }}
-              />
-            </label>
-
-            <label className="proto-inline-field" title="Damping (oscillation decay)">
-              <span className="proto-inline-label">Damping</span>
-              <input
-                type="number"
-                aria-label="Spring damping"
-                min={0.1}
-                max={200}
-                step={0.5}
-                value={spring.damping}
-                onChange={e => {
-                  const val = Math.max(0.1, Number(e.target.value) || 0.1);
-                  const next = { ...spring, damping: val };
-                  onChange({
-                    easing: 'custom-spring',
-                    spring: next,
-                    durationMs: estimateSpringDurationMs(next),
-                  });
-                }}
-              />
-            </label>
-
-            <label className="proto-inline-field" title="Mass (inertia weight)">
-              <span className="proto-inline-label">Mass</span>
-              <input
-                type="number"
-                aria-label="Spring mass"
-                min={0.1}
-                max={20}
-                step={0.1}
-                value={spring.mass}
-                onChange={e => {
-                  const val = Math.max(0.1, Number(e.target.value) || 0.1);
-                  const next = { ...spring, mass: val };
-                  onChange({
-                    easing: 'custom-spring',
-                    spring: next,
-                    durationMs: estimateSpringDurationMs(next),
-                  });
-                }}
-              />
-            </label>
+            {springFields.map(([key, title, description, min, max, step, icon]) =>
+              <NumberInput key={key} label={'Spring ' + key} displayLabel={title} min={min} max={max} step={step}
+                value={spring[key]} precision={{ icon, description, decimals: 2 }} showLabel liveTyping
+                onChange={value => {
+                  const next = { ...spring, [key]: value };
+                  onChange({ easing: 'custom-spring', spring: next, durationMs: estimateSpringDurationMs(next) });
+                }} />)}
           </div>
 
           <button
@@ -350,7 +304,28 @@ export function CurveEditor({
             >
               <Icon name="reset" size={14} />
             </button>
+            <button type="button" className="layer-mini-btn" aria-label="Edit Bézier coordinates"
+              title="Edit Bézier coordinates" aria-expanded={showCoordinates}
+              onClick={() => setShowCoordinates(value => !value)}>
+              <Icon name="edit" size={14} />
+            </button>
           </div>
+          {showCoordinates && (
+            <div className="precision-grid">
+              {bezierFields.map((name, index) => {
+                const horizontal = index % 2 === 0;
+                const label = 'Bézier ' + name;
+                return <NumberInput key={name} label={label} displayLabel={name} value={bezier[index]}
+                  min={horizontal ? 0 : -0.8} max={horizontal ? 1 : 1.8} step={0.01} showLabel liveTyping
+                  precision={{ icon: horizontal ? 'alignCenterX' : 'alignCenterY', description: label, decimals: 2 }}
+                  onChange={value => {
+                    const next: BezierTuple = [...bezier];
+                    next[index] = value;
+                    onChange({ easing: 'custom-bezier', bezier: next });
+                  }} />;
+              })}
+            </div>
+          )}
 
           <button
             type="button"

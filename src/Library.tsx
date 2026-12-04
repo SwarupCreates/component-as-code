@@ -198,7 +198,7 @@ export default function Library({
 
                   <h3>{item.name}</h3>
                   <p className="lib-card-desc">{item.description}</p>
-                  {item.editability.level === 'partial' && (
+                  {item.editability.level === 'partial' && item.editability.showSummaryInLibrary !== false && (
                     <p className="lib-card-cap">{item.editability.summary}</p>
                   )}
 
