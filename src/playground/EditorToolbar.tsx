@@ -175,8 +175,8 @@ export function EditorToolbar({
                     />
                   )}
                   <span className="editor-tool-content">
-                    {tool.id === 'text' ? <span className="native-text-tool-symbol" aria-hidden="true">T</span>
-                      : <Icon name={tool.id === 'select' ? 'pointer' : tool.id === 'pan' ? 'hand' : 'pen'} size={PRIMARY_TOOL_ICON_SIZE} />}
+                    <Icon name={tool.id === 'text' ? 'text' : tool.id === 'select' ? 'pointer' : tool.id === 'pan' ? 'hand' : 'pen'}
+                      size={PRIMARY_TOOL_ICON_SIZE} />
                   </span>
                 </button>
               );

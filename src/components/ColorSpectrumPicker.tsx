@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { clamp, normalizeHex } from '../playground/types';
 import { hexToHsv, hsvToHex, parseHexInput, type HsvColor } from '../personalization/colorMath';
 import { EyedropperButton } from './EyedropperButton';
-import { HexCopyButton } from './HexCopyButton';
+import { HexField } from './HexCopyButton';
 
 export type ColorSpectrumPickerProps = {
   label: string;
@@ -11,7 +11,6 @@ export type ColorSpectrumPickerProps = {
   showHexInput?: boolean;
   showEyedropper?: boolean;
   beforeSpectrum?: React.ReactNode;
-  afterHue?: React.ReactNode;
   onResetToAuto?: () => void;
   onChange: (nextHex: string, meta: { isDragging: boolean }) => void;
 };
@@ -23,7 +22,6 @@ export function ColorSpectrumPicker({
   showHexInput = true,
   showEyedropper = true,
   beforeSpectrum,
-  afterHue,
   onResetToAuto,
   onChange,
 }: ColorSpectrumPickerProps) {
@@ -244,7 +242,6 @@ export function ColorSpectrumPicker({
         />
       </div>
 
-      {afterHue}
       {showHexInput && (
         <div className="spectrum-hex-row">
           <span
@@ -252,8 +249,7 @@ export function ColorSpectrumPicker({
             aria-hidden="true"
             style={{ backgroundColor: safeValue }}
           />
-          <label className="spectrum-hex-field">
-            <span className="sr-only">{label} hex color</span>
+          <HexField label={label} value={parseHexInput(hexDraft) ?? undefined}>
             <input
               type="text"
               className={'spectrum-hex-input' + (hexInvalid ? ' is-invalid' : '')}
@@ -277,8 +273,7 @@ export function ColorSpectrumPicker({
                 }
               }}
             />
-          </label>
-          <HexCopyButton label={label} value={parseHexInput(hexDraft) ?? undefined} />
+          </HexField>
           {showEyedropper && (
             <EyedropperButton label={label} onPick={applySampledHex} />
           )}

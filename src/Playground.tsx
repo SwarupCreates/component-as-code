@@ -165,7 +165,9 @@ export default function Playground({
   const [enteredGroupId, setEnteredGroupId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryStack>(() => createEmptyHistory());
   const [activeTool, setActiveTool] = useState<EditorToolId>('select');
-  const [textEditLayerId, setTextEditLayerId] = useState<string | null>(null);
+  const [textEdit, setTextEdit] = useState<{ layerId: string; projectId: string; stateId: string } | null>(null);
+  const textEditLayerId = textEdit?.projectId === activeId && textEdit.stateId === authoredProject.states[stateIndex]?.id
+    ? textEdit.layerId : null;
   const penDraftRef = useRef<PenDraftActions | null>(null);
   const [penContinuation, setPenContinuation] = useState<PenContinuation | null>(null);
   const [pointEdit, setPointEdit] = useState<PointEditSelection | null>(null);
@@ -557,6 +559,7 @@ export default function Playground({
   }
 
   function finishTextPlacement(point: { x: number; y: number }, content: string | null) {
+    if (activeIdRef.current !== activeId || stateIndexRef.current !== stateIndex) return;
     setActiveTool('select');
     if (content === null || !content.trim()) return;
     const id = nextId('text');
@@ -576,7 +579,7 @@ export default function Playground({
   function editNativeText(id: string) {
     setInspectorTab('design');
     setSelection(singleLayerSelection(id));
-    setTextEditLayerId(id);
+    setTextEdit({ layerId: id, projectId: activeId, stateId: authoredProject.states[stateIndex].id });
   }
 
   function setNativeTextFont(id: string, font?: NativeTextFont) {
@@ -607,7 +610,9 @@ export default function Playground({
   }
 
   function finishTextEdit(id: string, content: string | null) {
-    setTextEditLayerId(current => current === id ? null : current);
+    if (activeIdRef.current !== activeId || stateIndexRef.current !== stateIndex) return;
+    setActiveTool('select');
+    setTextEdit(current => current?.layerId === id ? null : current);
     if (content === null) return;
     const value = normalizeNativeText(content);
     commitProjectChange('Edit text', prev => {
@@ -794,11 +799,12 @@ export default function Playground({
 
   useEffect(() => {
     setPointEdit(null);
-    setTextEditLayerId(null);
   }, [activeId]);
 
+  useEffect(() => { setTextEdit(null); }, [activeId, stateIndex]);
+
   useEffect(() => {
-    if (preview || activeTool !== 'select') setTextEditLayerId(null);
+    if (preview || activeTool !== 'select') setTextEdit(null);
   }, [preview, activeTool]);
 
   useEffect(() => {

@@ -1,11 +1,11 @@
 import { reflectArtwork } from './reflectArtwork';
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { shapeEnterSpring, useLayoutMotion } from '../motion';
 import type { EditorToolId } from './commands';
 import { componentTransitions, computeStageBounds, transformStyle, hasArtworkReflection } from './composition';
 import { Icon } from '../components/Icon';
-import { contrastRatioHex } from '../personalization/colorMath';
+import { boardCursor, resolveBoardContrast } from './boardContrast';
 import { usePenDraft, type PenContinuation, type PenDraftActions } from './usePenDraft';
 import { useVectorPointEditor, type PointEditSelection } from './useVectorPointEditor';
 import { VectorOverlay } from './VectorOverlay';
@@ -24,6 +24,7 @@ import { findLayersIntersectingMarquee, resolveCanvasHitTarget, toggleLayerInSel
 import {
   buildLayerVectorGeometry,
   isBoxShape,
+  needsVectorStrokeJoin,
   resolveEffectiveCornerRadius,
   resolveShapeLayerProps,
   resolveShapeType,
@@ -360,7 +361,7 @@ export function ComponentComposition({
         ) : (layer.kind === 'shape' || layer.kind === 'path') ? (() => {
           const frames = nativePaintFrames(states, layer);
           const patterned = hasStrokePattern(states, layer.id);
-          const shapeSurface = (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
+          const shapeSurface = (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !needsVectorStrokeJoin(states, layer) && !hasArtworkReflection(states, layer.id)) ? (
             <div
               className="shape-surface"
               style={{
@@ -627,10 +628,13 @@ export function CanvasStage({
   onCreateDrawnShape,
 }: CanvasStageProps) {
   const artboardRef = useRef<HTMLDivElement>(null);
-  const [textPlacement, setTextPlacement] = useState<{ x: number; y: number } | null>(null);
+  const textExitPointer = useRef(false);
+  const [textDraftPoint, setTextPlacement] = useState<{ x: number; y: number; stateIndex: number } | null>(null);
+  const textPlacement = textDraftPoint?.stateIndex === stateIndex ? textDraftPoint : null;
   useEffect(() => {
     if (preview || activeTool !== 'text') setTextPlacement(null);
   }, [preview, activeTool]);
+  useEffect(() => { setTextPlacement(null); }, [stateIndex]);
   const dragRef = useRef<DragSession | null>(null);
   const layerClicks = useRef<{ id: string; x: number; y: number; time: number } | null>(null);
   const isLayerDrag = useRef(false);
@@ -1007,7 +1011,7 @@ export function CanvasStage({
       e.preventDefault();
       if (!textPlacement) {
         const rel = relativeSrt({ ...rootProps, scale: rootProps.scale || 1 }, { ...canvasPt, rotation: 0, scale: 1 }).srt;
-        setTextPlacement({ x: Math.round(rel.x + NATIVE_TEXT_WIDTH / 2), y: Math.round(rel.y - NATIVE_TEXT_HEIGHT / 2) });
+        setTextPlacement({ x: Math.round(rel.x + NATIVE_TEXT_WIDTH / 2), y: Math.round(rel.y - NATIVE_TEXT_HEIGHT / 2), stateIndex });
       }
       return;
     }
@@ -1410,9 +1414,8 @@ export function CanvasStage({
     : pointEditor.cursor ? pointEditor.cursor
     : activeTool;
   const zoomPct = Math.round(viewport.zoom * 100);
-  const boardInk = contrastRatioHex(boardBackground, '#000000') >= contrastRatioHex(boardBackground, '#ffffff')
-    ? '#000000'
-    : '#ffffff';
+  const contrast = useMemo(() => resolveBoardContrast(boardBackground), [boardBackground]);
+  const cursor = useMemo(() => boardCursor(canvasCursor, contrast.ink, contrast.edge), [canvasCursor, contrast]);
 
   return (
     <div
@@ -1431,11 +1434,29 @@ export function CanvasStage({
           data-canvas-cursor={canvasCursor}
           style={{
             '--board-background': boardBackground,
-            '--board-ink': boardInk,
-            '--board-label': boardInk,
+            '--board-ink': contrast.ink,
+            '--board-edge': contrast.edge,
+            '--board-label': contrast.ink,
+            cursor,
             backgroundPosition: `calc(50% + ${viewport.panX}px) calc(50% + ${viewport.panY}px)`,
             backgroundSize: `${Math.max(8, 16 * viewport.zoom)}px ${Math.max(8, 16 * viewport.zoom)}px`,
           } as React.CSSProperties}
+          onPointerDownCapture={event => {
+            textExitPointer.current = false;
+            const editor = event.currentTarget.querySelector<HTMLTextAreaElement>('.native-text-input');
+            if (editor && event.target instanceof Node && !editor.contains(event.target)) {
+              textExitPointer.current = true;
+              event.preventDefault();
+              event.stopPropagation();
+              editor.blur();
+            }
+          }}
+          onClickCapture={event => {
+            if (!textExitPointer.current) return;
+            textExitPointer.current = false;
+            event.stopPropagation();
+            event.preventDefault();
+          }}
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
@@ -1626,7 +1647,7 @@ export function CanvasStage({
               onFinishTextPlacement={content => {
                 if (!textPlacement) return;
                 setTextPlacement(null);
-                onFinishTextPlacement(textPlacement, content);
+                onFinishTextPlacement({ x: textPlacement.x, y: textPlacement.y }, content);
               }}
               onPointerDownHandle={handlePointerDownHandle}
             />

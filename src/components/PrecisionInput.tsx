@@ -161,8 +161,12 @@ export function NumberInput({
     onLostPointerCapture={event => {
       if (active.current?.pointer === event.pointerId) active.current.finish(false);
     }}>
-    {density === 'compact' ? unit : <Icon name={precision?.icon ?? 'edit'} size={16} />}
+    {density === 'compact' ? (unit === 'x' ? '×' : unit) : <Icon name={precision?.icon ?? 'edit'} size={16} />}
   </button>;
+
+  const displayed = draft ?? (unresolved && !scrubbing ? '' : format(value));
+  const hint = mixed ? placeholder ?? 'Mixed' : placeholder;
+  const displayedUnit = unit === 'x' ? '×' : unit;
 
   return <div className={'prop-num-field is-precision' + (overridden ? ' is-overridden' : '')
     + (onReset ? ' can-reset' : '')
@@ -175,14 +179,15 @@ export function NumberInput({
       {overridden && onReset && <button type="button" className="prop-mini-reset"
         title={`Reset ${label} to Default`} aria-label={`Reset ${label} to Default`}
         disabled={!editable} onPointerDown={event => event.preventDefault()}
-        onClick={() => { setDraft(null); onReset(); }}><Icon name="reset" size={12} /></button>}
+        onClick={() => { setDraft(null); onReset(); }}><Icon name="reset" size={16} /></button>}
+      <span className="precision-value" data-display={displayed || hint || '0'}>
       <input ref={input} type="text" role="spinbutton" inputMode={decimals ? 'decimal' : 'numeric'}
-        autoComplete="off" spellCheck={false} aria-label={label} aria-description={description}
+        autoComplete="off" spellCheck={false} aria-label={label} aria-description={unit ? description + ' (' + unit + ')' : description}
         aria-valuemin={min} aria-valuemax={max}
         aria-valuenow={unresolved && !scrubbing ? undefined : entered === undefined ? value : bound(entered)}
-        aria-valuetext={draft ?? (mixed && !scrubbing ? 'Mixed' : `${inherited ? 'Inherited ' : ''}${format(value)}${unit ? ' ' + unit : ''}`)}
-        title={description} placeholder={mixed ? placeholder ?? 'Mixed' : placeholder}
-        value={draft ?? (unresolved && !scrubbing ? '' : format(value))} disabled={disabled} readOnly={readOnly}
+        aria-valuetext={mixed && !scrubbing && draft === null ? 'Mixed' : `${inherited ? 'Inherited ' : ''}${draft ?? format(value)}${displayedUnit ? ' ' + displayedUnit : ''}`}
+        title={description} placeholder={hint}
+        value={displayed} disabled={disabled} readOnly={readOnly}
         onFocus={event => event.currentTarget.select()}
         onChange={event => {
           const text = event.currentTarget.value;
@@ -210,7 +215,8 @@ export function NumberInput({
         onKeyUp={event => {
           if (stepping.current && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) commit(entered);
         }} />
-      {density === 'compact' ? handle : unit && <span className="prop-unit" aria-hidden="true">{unit}</span>}
+      </span>
+      {density === 'compact' ? handle : displayedUnit && <span className="prop-unit" aria-hidden="true">{displayedUnit}</span>}
       {density === 'regular' && <span className="precision-steppers">
         {([1, -1] as const).map(direction => {
           const action = (direction === 1 ? 'Increase ' : 'Decrease ') + label;

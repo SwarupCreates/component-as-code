@@ -61,10 +61,10 @@ export async function checkNativePaint(browser, origin) {
     await openPaint('Fill');
     await field('Fill stop 1 hex value').fill('#0000ff');
     await field('Fill stop 1 opacity').fill('45');
-    await page.getByText('Fill gradient settings', { exact: true }).click();
+    await page.getByRole('button', { name: 'Fill gradient settings', exact: true }).click();
     await field('Fill gradient x2').fill('65');
     await openPaint('Stroke');
-    await page.getByText('Stroke gradient settings', { exact: true }).click();
+    await page.getByRole('button', { name: 'Stroke gradient settings', exact: true }).click();
     await field('Stroke gradient cx').fill('20');
     await field('Stroke start').fill('10');
     await field('Stroke end').fill('80');

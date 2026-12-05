@@ -178,8 +178,11 @@ type LayerFields = {
 };
 
 export type VectorPathLayer = LayerFields & { kind: 'path'; geometry: VectorGeometry };
-export type NativeTextAxes = Partial<Record<'opsz' | 'wdth', number>>;
-export type NativeTextFont = { family: string; weight: number; style: 'normal' | 'italic'; axes?: NativeTextAxes };
+export type NativeTextAxes = Partial<Record<string, number>>;
+export type NativeFontAxis = { tag: string; min: number; max: number; initial: number };
+export type NativeFontVariant = { style: 'normal' | 'italic'; weight: number };
+export type NativeFontMetadata = { variants: NativeFontVariant[]; scripts: string[]; axes: NativeFontAxis[] };
+export type NativeTextFont = NativeFontVariant & { family: string; axes?: NativeTextAxes; metadata?: NativeFontMetadata };
 export type NativeTextTypography = { size: number; lineHeight: number; letterSpacing: number; align: 'start' | 'center' | 'end'; wrap: boolean };
 export type NativeTextAnimation = { effect: 'none' | 'stagger' | 'typewriter' | 'scramble'; unit: 'character' | 'word' | 'line'; delay: number };
 export type NativeTextLayer = LayerFields & { kind: 'text'; text: string; font?: NativeTextFont; typography?: NativeTextTypography; animation?: NativeTextAnimation };

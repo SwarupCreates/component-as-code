@@ -10,14 +10,32 @@ for(const engine of [chromium,webkit]){
  const btn=name=>page.getByRole('button',{name,exact:true});
  const field=name=>page.getByRole('spinbutton',{name,exact:true});
  const set=async(name,value)=>{const f=field(name);await f.fill(value);await f.press('Enter');};
- const pick=async(name,choice)=>{const c=page.getByRole('combobox',{name,exact:true});const id=await c.getAttribute('aria-controls');await c.click();await page.locator('[id="'+id+'"]').getByRole('option',{name:choice,exact:true}).click();};
- await page.goto('http://127.0.0.1:4317/#playground');await btn('Text Tool (T)').click();
+ await page.goto((process.env.CAC_TYPOGRAPHY_ORIGIN ?? 'http://127.0.0.1:4317')+'/#playground');await btn('Text Tool (T)').click();
  const b=await page.locator('.artboard').boundingBox();await page.mouse.click(b.x+b.width*.3,b.y+b.height*.35);
  const editor=page.getByRole('textbox',{name:'Canvas text'});await editor.fill('Typography\nTest');await editor.press('Control+Enter');
  const layer=page.locator('.artboard [data-native-text]');
  await set('Font size','36');await set('Line height','1.6');await set('Letter spacing','-0.4');
- await pick('Text alignment','Center');await pick('Text wrapping','No wrap');
- await page.getByRole('searchbox',{name:'Search Google Fonts'}).fill('Inter');await btn('Inter').click();await set('Optical size','29');
+ const typography=page.locator('.typography-controls');
+ for (const width of [240,260,280,320,375]) {
+   await page.locator('.workbody').evaluate((el,width)=>el.style.gridTemplateColumns='16.75rem minmax(0,1fr) '+width+'px',width);
+   const geometry=await typography.evaluate(el=>{
+     const bounds=el.getBoundingClientRect();
+     const fields=Array.from(el.querySelectorAll('input,button'));
+     const track=el.querySelector('[aria-label="Letter spacing"]').getBoundingClientRect();
+     const line=el.querySelector('[aria-label="Line height"]').getBoundingClientRect();
+     return {
+       width:el.closest('.inspector').getBoundingClientRect().width,
+       overflow:fields.some(field=>{const r=field.getBoundingClientRect();return r.right>bounds.right+0.5||r.left<bounds.left-0.5}),
+       paired:Math.abs(track.top-line.top)<1,
+     };
+   });
+   assert.deepEqual(geometry,{width,overflow:false,paired:true});
+ }
+ await page.locator('.workbody').evaluate(el=>el.style.removeProperty('grid-template-columns'));
+ await btn('Align center').click();await btn('No wrap').click();
+ await btn('Font family').click();
+ await page.getByRole('searchbox',{name:'Search Google Fonts'}).fill('Inter');await btn('Inter').click();await btn('Type settings').click();await set('Optical size','29');
+ await page.keyboard.press('Escape');
  const layout=el=>[el.style.fontSize,el.style.lineHeight,el.style.letterSpacing,el.style.textAlign,el.style.whiteSpace,el.style.fontVariationSettings];
  const check=async el=>assert.deepEqual(await el.evaluate(layout),['36px','1.6','-0.4px','center','pre','"opsz" 29']);
  await check(layer);assert.ok(urls.some(u=>u.includes('Inter:opsz,wght@14..32,400')));

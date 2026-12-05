@@ -1,6 +1,7 @@
+import { MaterialSlider } from '../components/MaterialSlider';
 import React, { useEffect, useState } from 'react';
 import { ColorSpectrumPicker } from '../components/ColorSpectrumPicker';
-import { HexCopyButton } from '../components/HexCopyButton';
+import { HexField } from '../components/HexCopyButton';
 import { EyedropperButton } from '../components/EyedropperButton';
 import { Icon } from '../components/Icon';
 import { NumberInput } from '../components/PrecisionInput';
@@ -137,31 +138,32 @@ function SelectionColorRow({
               style={isNone ? undefined : { backgroundColor: resolvedHex }}
               onClick={() => setSpectrumOpen(prev => !prev)}
             />
-            <input
-              type="text"
-              className={'hex-input' + (isNone ? ' is-none-text' : '')}
-              aria-label={`${rowLabel} hex value`}
-              value={hexDraft}
-              maxLength={7}
-              onChange={e => {
-                const v = e.target.value;
-                setHexDraft(v);
-                if (v.trim().toLowerCase() === 'none' && slot.channel !== 'stop') {
-                  onUpdateSlot(slot.id, { kind: 'none' });
-                  return;
-                }
-                if (/^#?[0-9a-fA-F]{6}$/.test(v.trim())) {
-                  const formatted = v.trim().startsWith('#') ? v.trim() : '#' + v.trim();
-                  onUpdateSlot(slot.id, {
-                    kind: 'solid',
-                    color: formatted.toLowerCase(),
-                    opacity: resolvedOpacity,
-                  });
-                }
-              }}
-              onBlur={() => setHexDraft(isNone ? 'none' : resolvedHex)}
-            />
-            <HexCopyButton label={rowLabel} value={isNone ? undefined : resolvedHex} compact />
+            <HexField label={rowLabel} value={isNone ? undefined : resolvedHex}>
+              <input
+                type="text"
+                className={'hex-input' + (isNone ? ' is-none-text' : '')}
+                aria-label={`${rowLabel} hex value`}
+                value={hexDraft}
+                maxLength={7}
+                onChange={e => {
+                  const v = e.target.value;
+                  setHexDraft(v);
+                  if (v.trim().toLowerCase() === 'none' && slot.channel !== 'stop') {
+                    onUpdateSlot(slot.id, { kind: 'none' });
+                    return;
+                  }
+                  if (/^#?[0-9a-fA-F]{6}$/.test(v.trim())) {
+                    const formatted = v.trim().startsWith('#') ? v.trim() : '#' + v.trim();
+                    onUpdateSlot(slot.id, {
+                      kind: 'solid',
+                      color: formatted.toLowerCase(),
+                      opacity: resolvedOpacity,
+                    });
+                  }
+                }}
+                onBlur={() => setHexDraft(isNone ? 'none' : resolvedHex)}
+              />
+            </HexField>
             <EyedropperButton
               label={rowLabel}
               compact
@@ -210,19 +212,18 @@ function SelectionColorRow({
                   <span>Opacity</span>
                   <output>{pct}%</output>
                 </div>
-                <input
-                  type="range"
-                  aria-label={`${rowLabel} opacity slider`}
+                <MaterialSlider
+                  label={`${rowLabel} opacity slider`}
                   min={0}
                   max={100}
                   step={1}
                   disabled={isNone}
                   value={pct}
-                  onChange={e =>
+                  onChange={value =>
                     onUpdateSlot(slot.id, {
                       kind: 'solid',
                       color: resolvedHex,
-                      opacity: clamp(Number(e.target.value) / 100, 0, 1),
+                      opacity: value / 100,
                     })
                   }
                 />

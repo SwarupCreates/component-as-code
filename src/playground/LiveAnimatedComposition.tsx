@@ -24,6 +24,7 @@ import { resolveSvgAppearance, type ResolvedSvgAppearance } from './svgPaint';
 import {
   buildLayerVectorGeometry,
   isBoxShape,
+  needsVectorStrokeJoin,
   resolveEffectiveCornerRadius,
   resolveShapeLayerProps,
   resolveShapeType,
@@ -445,7 +446,7 @@ function FramerAnimatedComposition({
       >
         {reflectArtwork(states, layer.id, props, <>
         {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
-          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
+          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !needsVectorStrokeJoin(states, layer) && !hasArtworkReflection(states, layer.id)) ? (
             <m.div
               className="shape-surface"
               initial={false}
@@ -945,7 +946,7 @@ function AnimeAnimatedComposition({
       >
         {reflectArtwork(states, layer.id, props, <>
         {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
-          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
+          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !needsVectorStrokeJoin(states, layer) && !hasArtworkReflection(states, layer.id)) ? (
             <div
               ref={el => {
                 shapeRefs.current[layer.id] = el;
@@ -1125,7 +1126,7 @@ function CssAnimatedComposition({
       >
         {reflectArtwork(states, layer.id, props, <>
         {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
-          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !hasArtworkReflection(states, layer.id)) ? (
+          (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !needsVectorStrokeJoin(states, layer) && !hasArtworkReflection(states, layer.id)) ? (
             <div
               className="shape-surface"
               style={{

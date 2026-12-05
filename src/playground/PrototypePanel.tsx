@@ -1,3 +1,4 @@
+import { NativeTextAnimationControls } from './NativeTextAnimationControls';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { NumberInput } from '../components/PrecisionInput';
 import React, { useEffect, useRef, useState } from 'react';
@@ -29,6 +30,7 @@ import {
   type LayerBase,
   type LayerTimingOverride,
   type MotionEngine,
+  type NativeTextAnimation,
   type StateInteraction,
   type StateNameValidation,
   type TransitionAnimation,
@@ -251,6 +253,7 @@ export function PrototypePanel({
   selectedLayer,
   motionEngine,
   onChangeMotionEngine,
+  onNativeTextAnimationChange,
   onRenameState,
   onUpdateStateInteractions,
 }: {
@@ -258,6 +261,7 @@ export function PrototypePanel({
   stateIndex: number;
   selectedLayer?: LayerBase;
   motionEngine: MotionEngine;
+  onNativeTextAnimationChange: (id: string, animation: NativeTextAnimation) => void;
   onChangeMotionEngine: (engine: MotionEngine) => void;
   onRenameState: (stateId: string, name: string) => StateNameValidation;
   onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[], historyLabel?: string) => void;
@@ -359,6 +363,11 @@ export function PrototypePanel({
 
   return (
     <div className="inspector-body proto-inspector">
+      {selectedLayer?.kind === 'text' && <details className="typography-effects" key={selectedLayer.id}>
+        <summary>Text animation</summary>
+        <NativeTextAnimationControls text={selectedLayer.text} value={selectedLayer.animation}
+          onChange={value => onNativeTextAnimationChange(selectedLayer.id, value)} />
+      </details>}
       <div className="prop-group">
         <h5>Animation Engine</h5>
         <AnimationEngineSelector

@@ -2,6 +2,7 @@
 // Google Fonts subset documented in THIRD_PARTY_NOTICES.md and check:browser.
 export const iconRegistry = {
   file: 'description',
+  text: 'title',
   edit: 'edit',
   layers: 'layers',
   square: 'rectangle',

@@ -1,5 +1,5 @@
 import { MaterialSelect } from '../components/MaterialSelect';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/iconRegistry';
 import { getLayoutReferences, getLayoutTargets, type LayoutAction, type LayoutReference } from './layoutActions';
@@ -25,7 +25,10 @@ const orientation = [
 ] as const;
 const referenceLabels: Record<LayoutReference, string> = { selection: 'Selection bounds', parent: 'Parent group', root: 'Root artwork' };
 
-export function LayoutControls({ layers, selection, onAction }: {
+export function LayoutControls({ layers, selection, onAction, position, rotation, center }: {
+  position: ReactNode;
+  rotation: ReactNode;
+  center?: ReactNode;
   layers: LayerBase[];
   selection: string[];
   onAction: (action: LayoutAction, reference: LayoutReference, label: string) => boolean;
@@ -35,25 +38,35 @@ export function LayoutControls({ layers, selection, onAction }: {
   const [unavailable, setUnavailable] = useState(false);
   const reference = chosen && references.includes(chosen) ? chosen : references[0];
   const count = getLayoutTargets(layers, selection).length;
-  if (!reference) return null;
+  if (!reference) return <>{position}{rotation}</>;
   const buttons = (actions: ReadonlyArray<readonly [LayoutAction, IconName, string]>) =>
     actions.map(([action, icon, label]) => <button type="button" key={action} className="layer-mini-btn"
       aria-label={label} title={label} onClick={() => setUnavailable(!onAction(action, reference, label))}>
       <Icon name={icon} size={18} className={action === 'flipY' ? 'layout-flip-vertical' : undefined} />
     </button>);
-  return <section className="prop-group" aria-label="Alignment and distribution">
-    <label className="proto-row">
-      <span className="proto-row-label">Align to</span>
+  return <section className="prop-group position-controls" aria-label="Position and alignment">
+    <div className="prop-group-head">
+      <h5>Position</h5>
+      {center}
+    </div>
+    <div className="position-alignment">
       <MaterialSelect
         label="Alignment reference"
         value={reference}
         onChange={next => { setChosen(next as LayoutReference); setUnavailable(false); }}
         options={references.map(value => ({ value: value, label: (referenceLabels[value]) }))}
       />
-    </label>
-    <div className="layout-actions" role="group" aria-label="Align artwork">{buttons(alignment)}</div>
-    {count >= 3 && <div className="layout-actions" role="group" aria-label="Distribute artwork">{buttons(distribution)}</div>}
-    <div className="layout-actions" role="group" aria-label="Flip and rotate artwork">{buttons(orientation)}</div>
+      <div className="alignment-actions">
+        <div className="layout-actions" role="group" aria-label="Horizontal alignment">{buttons(alignment.slice(0, 3))}</div>
+        <div className="layout-actions" role="group" aria-label="Vertical alignment">{buttons(alignment.slice(3))}</div>
+        {count >= 3 && <div className="layout-actions" role="group" aria-label="Distribute artwork">{buttons(distribution)}</div>}
+      </div>
+    </div>
+    {position}
+    <div className="position-orientation">
+      {rotation}
+      <div className="layout-actions" role="group" aria-label="Flip and rotate artwork">{buttons(orientation)}</div>
+    </div>
     {unavailable && <p className="coord-hint" role="status">This selection has no eligible bounds for that action.</p>}
   </section>;
 }

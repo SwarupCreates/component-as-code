@@ -1,16 +1,15 @@
-import { NativeTextFontPicker } from './NativeTextFontPicker';
 import type { NativeTextAnimation, NativeTextFont, NativeTextTypography } from './types';
-import { NativeTextAnimationControls } from './NativeTextAnimationControls';
 import { NativeTypographyControls } from './NativeTypographyControls';
 import { NumberInput, type PrecisionOptions } from '../components/PrecisionInput';
 import { MaterialSelect } from '../components/MaterialSelect';
+import { TypographyPopover } from './TypographyPopover';
 import { StrokeSelector } from './StrokeSelector';
 import { LayoutControls } from './LayoutControls';
 import type { LayoutAction, LayoutReference } from './layoutActions';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { ColorSpectrumPicker } from '../components/ColorSpectrumPicker';
-import { HexCopyButton } from '../components/HexCopyButton';
+import { HexField } from '../components/HexCopyButton';
 import { EyedropperButton } from '../components/EyedropperButton';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/iconRegistry';
@@ -35,6 +34,7 @@ import {
   isBoxShape,
   resolveShapeLayerProps,
   resolveShapeType,
+  shapeSupportsStrokeJoin,
 } from './shapes';
 import { resolveStateInteractions } from './useStateMachine';
 import { isValidSubpath, moveBezierHandle, pathTopology, setHandleMode } from './vectorPath';
@@ -175,7 +175,14 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState<number | null>(null);
   const [draftColor, setDraftColor] = useState<string | null>(null);
-  const [spectrumId, setSpectrumId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsId = useId();
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
+  const paintGroup = useRef<HTMLDivElement>(null);
+  const dismissSettings = useCallback((restoreFocus: boolean) => {
+    setSettingsOpen(false);
+    if (restoreFocus) settingsTrigger.current?.focus();
+  }, []);
   const swatch = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ id: string; x: number; pointer: number } | null>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -209,7 +216,6 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
     setSelectedId(id);
     if (id !== selected?.id) {
       setDraftColor(null);
-      setSpectrumId(null);
     }
   };
   const remove = (id: string) => {
@@ -246,6 +252,7 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
   }, []);
   const changeMode = (mode: 'solid' | NativeGradient['kind']) => {
     if (mode === 'solid') {
+      setSettingsOpen(false);
       if (paint.kind !== 'solid') onChange({ kind: 'solid', color: normalizeHex(color), opacity });
       if (active) onDeactivate();
     } else {
@@ -268,6 +275,15 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
         <span aria-hidden="true" className={'paint-mode-sample is-' + mode} />
       </button>;
     })}
+    {definition && selected && <div className="paint-mode-actions">
+      <EyedropperButton label={stopLabel(selected)} onPick={setColor} compact />
+      <button ref={settingsTrigger} type="button" className="layer-mini-btn paint-mode"
+        aria-label={title + ' gradient settings'} title={title + ' gradient settings'}
+        aria-haspopup="dialog" aria-expanded={settingsOpen} aria-controls={settingsOpen ? settingsId : undefined}
+        onClick={() => setSettingsOpen(open => !open)}>
+        <Icon name="design" size={16} />
+      </button>
+    </div>}
   </div>;
   const gradientControls = definition && selected && <>
     <div className="gradient-stops" role="group" aria-label={title + ' gradient stops'}
@@ -332,19 +348,15 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
           add((start + end) / 2);
         }}><Icon name="add" size={16} /></button>
     </div>
-    {stops.map(stop => <React.Fragment key={stop.id}>
-      <div className={'gradient-stop-row' + (stop.id === selected.id ? ' is-selected' : '')}
+    {stops.map(stop => <div key={stop.id} className={'gradient-stop-row' + (stop.id === selected.id ? ' is-selected' : '')}
         onFocus={() => select(stop.id)} onClick={event => {
           if (event.target === event.currentTarget) select(stop.id);
         }}>
         <PaintPercent label={stopLabel(stop) + ' position'} value={stop.offset}
           onChange={offset => editStop(stop.id, { offset })} />
         <button type="button" className="swatch-picker swatch-picker-btn" aria-label={stopLabel(stop) + ' color'}
-          title={stopLabel(stop) + ' color spectrum'} aria-expanded={spectrumId === stop.id}
-          style={{ backgroundColor: stop.color }} onClick={() => {
-            select(stop.id);
-            setSpectrumId(spectrumId === stop.id ? null : stop.id);
-          }} />
+          title={'Select ' + stopLabel(stop)} aria-pressed={stop.id === selected.id}
+          style={{ backgroundColor: stop.color }} onClick={() => select(stop.id)} />
         <PaintHex label={stopLabel(stop)} color={stop.color} onChange={color => editStop(stop.id, { color })} />
         <PaintPercent label={stopLabel(stop) + ' opacity'} value={stop.opacity}
           onChange={opacity => editStop(stop.id, { opacity })} />
@@ -353,42 +365,31 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
           onClick={event => { event.stopPropagation(); remove(stop.id); }}>
           <Icon name="close" size={16} />
         </button>
-      </div>
-      {spectrumId === stop.id && <ColorSpectrumPicker label={stopLabel(stop)}
-        value={draftColor ?? stop.color} showHexInput={false} showEyedropper={false}
-        afterHue={<div className="spectrum-tools-row">
-          <HexCopyButton label={stopLabel(stop)} value={stop.color} compact />
-          <EyedropperButton label={stopLabel(stop)} compact onPick={color => editStop(stop.id, { color })} />
-        </div>}
-        onChange={(value, { isDragging }) => {
-          setDraftColor(isDragging ? value : null);
-          if (!isDragging && value !== stop.color) editStop(stop.id, { color: value });
-        }} />}
-    </React.Fragment>)}
-    <details className="paint-advanced">
-      <summary>{title} gradient settings</summary>
-      {onActivate && <button type="button" className="tool-chip" aria-pressed={active}
-        onClick={active ? onDeactivate : onActivate}>Edit {channel} gradient on canvas</button>}
-      <div className="precision-grid">
-        {(definition.kind === 'linear' ? ['x1', 'y1', 'x2', 'y2'] as const : ['cx', 'cy', 'r'] as const).map(key =>
-          <NumberInput key={key} min={0} max={100} unit="%" label={title + ' gradient ' + key}
-            displayLabel={key === 'r' ? 'Radius' : key.toUpperCase()} showLabel liveTyping
-            precision={{ icon: key === 'r' ? 'contrast' : key.startsWith('y') || key === 'cy' ? 'alignCenterY' : 'alignCenterX',
-              description: key === 'r' ? 'Gradient radius' : 'Gradient ' + key.toUpperCase(), decimals: 0 }}
-            value={definition[key] * 100} onChange={next => patch({ ...definition, [key]: next / 100 })} />)}
-      </div>
-    </details>
+      </div>)}
+  </>;
+  const geometryControls = definition && <>
+    <h5 className="gradient-settings-title">{title} gradient settings</h5>
+    {onActivate && <button type="button" className="tool-chip" aria-pressed={active}
+      onClick={active ? onDeactivate : onActivate}>Edit {channel} gradient on canvas</button>}
+    <div className="precision-grid">
+      {(definition.kind === 'linear' ? ['x1', 'y1', 'x2', 'y2'] as const : ['cx', 'cy', 'r'] as const).map(key =>
+        <NumberInput key={key} min={0} max={100} unit="%" label={title + ' gradient ' + key}
+          displayLabel={key === 'r' ? 'Radius' : key.toUpperCase()} showLabel liveTyping
+          precision={{ icon: key === 'r' ? 'contrast' : key.startsWith('y') || key === 'cy' ? 'alignCenterY' : 'alignCenterX',
+            description: key === 'r' ? 'Gradient radius' : 'Gradient ' + key.toUpperCase(), decimals: 0 }}
+          value={definition[key] * 100} onChange={next => patch({ ...definition, [key]: next / 100 })} />)}
+    </div>
   </>;
   const isNone = paint.kind === 'none';
   const togglePicker = (open: boolean) => {
     setDraftColor(null);
-    setSpectrumId(null);
+    setSettingsOpen(false);
     onPickerOpenChange(open);
   };
   const gradientSwatch = definition?.kind === 'radial'
     ? trackPaint.replace('linear-gradient(90deg,', 'radial-gradient(circle,')
     : definition ? trackPaint : undefined;
-  return <div className="prop-group unified-paint" onKeyDown={event => {
+  return <div ref={paintGroup} className="prop-group unified-paint" onKeyDown={event => {
     if (pickerOpen && event.key === 'Escape' && !event.defaultPrevented) {
       event.stopPropagation();
       togglePicker(false);
@@ -413,7 +414,6 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
         ? <span className="paint-summary-type">{isNone ? 'None' : definition?.kind === 'linear' ? 'Linear' : 'Radial'}</span>
         : <>
           <PaintHex label={title} color={color} onChange={setColor} />
-          <HexCopyButton label={title} value={color} compact />
           <EyedropperButton label={title} onPick={setColor} compact />
         </>}
       {!isNone && <PaintPercent label={title + (definition ? ' gradient opacity' : ' opacity')} value={opacity}
@@ -421,9 +421,15 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
     </div>
     {pickerOpen && <div className="prop-spectrum-popover">
       {modeControls}
-      {definition ? gradientControls : <ColorSpectrumPicker label={title} value={draftColor ?? color}
+      <ColorSpectrumPicker label={selected ? stopLabel(selected) : title} value={draftColor ?? color}
         showHexInput={false} showEyedropper={false}
-        onChange={(value, { isDragging }) => isDragging ? setDraftColor(value) : setColor(value)} />}
+        onChange={(value, { isDragging }) => isDragging ? setDraftColor(value) : setColor(value)} />
+      {gradientControls}
+      <TypographyPopover id={settingsId} onDismiss={dismissSettings}
+        content={settingsOpen && definition && settingsTrigger.current ? {
+          label: title + ' gradient settings', anchor: settingsTrigger.current,
+          sideBoundary: paintGroup.current ?? undefined, children: geometryControls,
+        } : null} />
     </div>}
   </div>;
 }
@@ -436,7 +442,7 @@ function PaintPercent({ label, value, onChange }: { label: string; value: number
 
 function PaintHex({ label, color, onChange }: { label: string; color: string; onChange: (color: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
-  return <input type="text" className="hex-input" aria-label={label + ' hex value'} spellCheck={false}
+  return <HexField label={label} value={color}><input type="text" className="hex-input" aria-label={label + ' hex value'} spellCheck={false}
     value={draft ?? normalizeHex(color)} maxLength={7}
     onFocus={event => event.currentTarget.select()} onBlur={() => setDraft(null)}
     onChange={event => {
@@ -444,7 +450,7 @@ function PaintHex({ label, color, onChange }: { label: string; color: string; on
       setDraft(value);
       const trimmed = value.trim();
       if (/^#?[0-9a-f]{6}$/i.test(trimmed)) onChange(normalizeHex(trimmed.startsWith('#') ? trimmed : '#' + trimmed));
-    }} />;
+    }} /></HexField>;
 }
 
 function ColorOpacityField({
@@ -540,35 +546,36 @@ function ColorOpacityField({
           style={isNone ? undefined : { backgroundColor: safeHex }}
           onClick={() => setSpectrumOpen(!spectrumOpen)}
         />
-        <input
-          type="text"
-          className={'hex-input' + (isNone ? ' is-none-text' : '')}
-          aria-label={`${title} hex value`}
-          value={displayedHex}
-          maxLength={7}
-          onFocus={e => {
-            setHexFocused(true);
-            setHexDraft(isNone ? 'none' : safeHex);
-            e.currentTarget.select();
-          }}
-          onChange={e => {
-            const v = e.target.value;
-            setHexDraft(v);
-            if (allowNone && onToggleNone && v.trim().toLowerCase() === 'none') {
-              onToggleNone(true);
-              return;
-            }
-            if (/^#?[0-9a-fA-F]{6}$/.test(v.trim())) {
-              const formatted = v.trim().startsWith('#') ? v.trim() : '#' + v.trim();
-              onColorChange(formatted.toLowerCase());
-            }
-          }}
-          onBlur={() => {
-            setHexFocused(false);
-            setHexDraft(isNone ? 'none' : safeHex);
-          }}
-        />
-        <HexCopyButton label={title} value={isNone ? undefined : safeHex} compact />
+        <HexField label={title} value={isNone ? undefined : safeHex}>
+          <input
+            type="text"
+            className={'hex-input' + (isNone ? ' is-none-text' : '')}
+            aria-label={`${title} hex value`}
+            value={displayedHex}
+            maxLength={7}
+            onFocus={e => {
+              setHexFocused(true);
+              setHexDraft(isNone ? 'none' : safeHex);
+              e.currentTarget.select();
+            }}
+            onChange={e => {
+              const v = e.target.value;
+              setHexDraft(v);
+              if (allowNone && onToggleNone && v.trim().toLowerCase() === 'none') {
+                onToggleNone(true);
+                return;
+              }
+              if (/^#?[0-9a-fA-F]{6}$/.test(v.trim())) {
+                const formatted = v.trim().startsWith('#') ? v.trim() : '#' + v.trim();
+                onColorChange(formatted.toLowerCase());
+              }
+            }}
+            onBlur={() => {
+              setHexFocused(false);
+              setHexDraft(isNone ? 'none' : safeHex);
+            }}
+          />
+        </HexField>
         <EyedropperButton
           label={title}
           compact
@@ -844,6 +851,7 @@ export function PropertiesPanel({
           stateIndex={stateIndex}
           motionEngine={motionEngine}
           onChangeMotionEngine={onChangeMotionEngine}
+          onNativeTextAnimationChange={onNativeTextAnimationChange}
           onRenameState={onRenameState}
           onUpdateStateInteractions={onUpdateStateInteractions}
         />
@@ -957,9 +965,6 @@ export function PropertiesPanel({
     );
   }
 
-  const layoutControls = <LayoutControls key={JSON.stringify(selectedIds)} layers={layers}
-    selection={selectedIds} onAction={onLayoutAction} />;
-
   // Multi-selection shared/mixed property inspector
   if (selectedIds.length > 1) {
     const topmostIds = getTopmostSelectedIds(layers, selectedIds);
@@ -1038,10 +1043,8 @@ export function PropertiesPanel({
             </div>
           </div>
 
-          {layoutControls}
-          <div className="prop-group">
-            <h5>Shared Position</h5>
-            <div className="precision-grid" key={sharedScope}>
+          <LayoutControls key={sharedScope} layers={layers} selection={selectedIds} onAction={onLayoutAction}
+            position={<div className="precision-grid">
               <NumberInput
                 {...precisionFields.x}
                 value={sharedX.value}
@@ -1054,23 +1057,21 @@ export function PropertiesPanel({
                 mixed={sharedY.mixed}
                 onChange={v => onBatchPatchLayers(activeIds, { y: v })}
               />
-            </div>
-          </div>
-
-          <div className="prop-group">
-            <div className="prop-group-head">
-              <h5>Shared Transform</h5>
-              {(sharedRot.mixed || sharedScale.mixed || sharedOp.mixed) && (
-                <span className="mixed-badge">Mixed values</span>
-              )}
-            </div>
-            <div className="precision-grid" key={sharedScope}>
+            </div>}
+            rotation={
               <NumberInput
                 {...precisionFields.rotation}
                 value={sharedRot.value}
                 mixed={sharedRot.mixed}
                 onChange={v => onBatchPatchLayers(activeIds, { rotation: v })}
               />
+            } />
+          <div className="prop-group dimensions-controls">
+            <div className="prop-group-head">
+              <h5>Appearance</h5>
+              {(sharedRot.mixed || sharedScale.mixed || sharedOp.mixed) && <span className="mixed-badge">Mixed values</span>}
+            </div>
+            <div className="precision-grid">
               <NumberInput
                 {...precisionFields.scale}
                 value={sharedScale.value}
@@ -1265,7 +1266,6 @@ export function PropertiesPanel({
           </div>
         )}
 
-        {layoutControls}
 
         {layer.kind === 'icon' && !isImportedSvg && (
           <div className="prop-group">
@@ -1311,10 +1311,8 @@ export function PropertiesPanel({
           </div>
         )}
 
-        <div className="prop-group">
-          <div className="prop-group-head">
-            <h5>Cartesian Position &amp; Size</h5>
-            {(props.x !== 0 || props.y !== 0) && (
+        <LayoutControls key={layerScope} layers={layers} selection={selectedIds} onAction={onLayoutAction}
+          center={(props.x !== 0 || props.y !== 0) && (
               <button
                 type="button"
                 className="layer-mini-btn"
@@ -1328,8 +1326,8 @@ export function PropertiesPanel({
                 <Icon name="center" size={18} />
               </button>
             )}
-          </div>
-          <div className="precision-grid" key={layerScope}>
+          position={<>
+            <div className="precision-grid">
             <NumberInput
               {...precisionFields.x}
               value={props.x}
@@ -1344,21 +1342,7 @@ export function PropertiesPanel({
               onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'y')}
               onChange={v => onUpdateLayer(layer.id, 'y', v)}
             />
-            <NumberInput
-              {...precisionFields.width}
-              value={props.width}
-              overridden={isLayerOverridden(currentState, layer.id, 'width')}
-              onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'width')}
-              onChange={v => onUpdateLayer(layer.id, 'width', v)}
-            />
-            <NumberInput
-              {...precisionFields.height}
-              value={props.height}
-              overridden={isLayerOverridden(currentState, layer.id, 'height')}
-              onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'height')}
-              onChange={v => onUpdateLayer(layer.id, 'height', v)}
-            />
-          </div>
+            </div>
           {(rootProps.x !== 0 || rootProps.y !== 0) && (
             <div className="prop-group-head">
               <p className="coord-hint">
@@ -1376,17 +1360,33 @@ export function PropertiesPanel({
               </button>
             </div>
           )}
-        </div>
-
-        <div className="prop-group">
-          <h5>Transform</h5>
-          <div className="precision-grid" key={layerScope}>
+          </>}
+          rotation={
             <NumberInput
               {...precisionFields.rotation}
               value={props.rotation}
               overridden={isLayerOverridden(currentState, layer.id, 'rotation')}
               onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'rotation')}
               onChange={v => onUpdateLayer(layer.id, 'rotation', v)}
+            />
+          } />
+
+        <div className="prop-group dimensions-controls">
+          <h5>Dimensions &amp; appearance</h5>
+          <div className="precision-grid" key={layerScope}>
+            <NumberInput
+              {...precisionFields.width}
+              value={props.width}
+              overridden={isLayerOverridden(currentState, layer.id, 'width')}
+              onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'width')}
+              onChange={v => onUpdateLayer(layer.id, 'width', v)}
+            />
+            <NumberInput
+              {...precisionFields.height}
+              value={props.height}
+              overridden={isLayerOverridden(currentState, layer.id, 'height')}
+              onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'height')}
+              onChange={v => onUpdateLayer(layer.id, 'height', v)}
             />
             <NumberInput
               {...precisionFields.scale}
@@ -1605,11 +1605,11 @@ export function PropertiesPanel({
           />
         )}
 
-        {layer.kind === 'text' && <div className="prop-group">
-          <button type="button" className="tool-chip" onClick={() => onEditNativeText(layer.id)}>Edit text</button>
-          <NativeTextFontPicker key={layer.id} current={layer.font} onChange={font => onNativeTextFontChange(layer.id, font)} />
-          <NativeTypographyControls value={layer.typography} onChange={value => onNativeTextTypographyChange(layer.id, value)} />
-          <NativeTextAnimationControls text={layer.text} value={layer.animation} onChange={value => onNativeTextAnimationChange(layer.id, value)} />
+        {layer.kind === 'text' && <div className="prop-group typography-group" key={layer.id}>
+          <NativeTypographyControls value={layer.typography} font={layer.font} onEdit={() => onEditNativeText(layer.id)}
+            onChange={value => onNativeTextTypographyChange(layer.id, value)}
+            onFontChange={font => onNativeTextFontChange(layer.id, font)} />
+
         </div>}
 
         {layer.kind === 'path' && <div className="prop-group">
@@ -1824,15 +1824,23 @@ export function PropertiesPanel({
                     onReset={() => onResetLayer(layer.id, key)} onChange={value => onUpdateLayer(layer.id, key, value)} />)}
                 </div>}
               </>}
-              {(isImportedSvg || layer.kind === 'icon' || layer.kind === 'path' || !isBoxShape(shapeDef.type) || props.strokePattern && props.strokePattern !== 'solid') && props.strokeWidth > 0 && (
-                <>
+              {props.strokeWidth > 0 && <>
+                {(isImportedSvg || layer.kind === 'icon' ||
+                  layer.kind === 'path' && (props.pathGeometry ?? layer.geometry)?.subpaths.some(contour => !contour.closed) ||
+                  layer.kind === 'shape' && shapeDef.isOpenPath) &&
                   <StrokeSelector kind="cap" disabled={props.strokePattern === 'dotted'}
                     value={props.strokePattern === 'dotted' ? 'round' : props.strokeLinecap ?? (isImportedSvg ? 'butt' : 'round')}
-                    onChange={value => onUpdateLayer(layer.id, 'strokeLinecap', value)} />
-                  <StrokeSelector kind="join" value={props.strokeLinejoin ?? (isImportedSvg ? 'miter' : 'round')}
-                    onChange={value => onUpdateLayer(layer.id, 'strokeLinejoin', value)} />
-                </>
-              )}
+                    onChange={value => onUpdateLayer(layer.id, 'strokeLinecap', value)} />}
+                {(isImportedSvg || layer.kind === 'icon' ||
+                  layer.kind === 'path' && (props.pathGeometry ?? layer.geometry)?.subpaths.some(contour => contour.anchors.length > 2) ||
+                  layer.kind === 'shape' && shapeSupportsStrokeJoin(shapeDef.type, props)) &&
+                  <>
+                    <StrokeSelector kind="join" value={props.strokeLinejoin ?? (isImportedSvg || layer.kind === 'shape' && isBoxShape(shapeDef.type) ? 'miter' : 'round')}
+                      onChange={value => onUpdateLayer(layer.id, 'strokeLinejoin', value)} />
+                    {isLayerOverridden(currentState, layer.id, 'strokeLinejoin') &&
+                      <OverrideTag overridden label="Stroke join" onReset={() => onResetLayer(layer.id, 'strokeLinejoin')} />}
+                  </>}
+              </>}
             </div>
           </>
         )}

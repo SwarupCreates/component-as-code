@@ -31,9 +31,40 @@ Use the shared [Icon component](../src/components/Icon.tsx) and [typed registry]
 
 Use the shared numeric, color, dropdown and selection-control primitives with consistent dimensions and semantic tokens. Review actual inspector widths of 240, 260, 280, 320 and 375 px in light, dark and custom themes. Verify mouse, keyboard, touch and hybrid input, plus spring and reduced-motion behavior. Use official Material Symbols where they fit the action and accurate SVG specimens when the control represents stroke geometry.
 
-The [approved UI refinements](improvements.md#approved-post-53-ui-refinements) define the upcoming control migrations. The gradient editor remains a specialized multi-stop control. Its markers, track and touch removal affordances should apply the established Material Design contrast and interaction principles.
+The [approved UI refinements](improvements.md#approved-post-53-ui-refinements) document the shared controls. The compact gradient editor follows Material Design contrast and interaction principles for the track, markers and row actions.
 
-For the shared precision input migration in UI-04, keep inherited-value controls on a single row. Place the property icon first, followed by the conditional reset icon, numeric value, unit and increment/decrement steppers. Keep field height consistent across default and overridden states, with Reset beside the property icon. Give the leading property icon the horizontal scrub target and keep Reset as an independent action. Preserve reset, inheritance, mixed values and undo/redo. Verify the default and overridden layouts at each required inspector container width. In Cartesian Position & Size, use a compact official Material Symbol button for Center (0, 0), with the same centering behavior, tooltip, keyboard access and accessible label.
+Check browser viewports separately at those same five widths. Let navigation text, Library filters and workspace
+actions reflow when space runs out. Keep dialog and popover controls within the viewport.
+
+Playground fits the dynamic viewport. Its workbar and state dock reserve their actual space, while the inspector and
+Layers/My Files scroll internally. The Library and other website pages retain normal document scrolling.
+Use two precision columns when both fields fit their numbers, units, steppers and inline Reset. Base fallback
+decisions on available inspector width. Show stroke caps and joins where the geometry can render their effect.
+
+Use shared Material sliders for standard scalar ranges. Keep active and inactive tracks distinct, separated by a
+vertical handle. The hue and saturation controls and multi-stop track retain their color information and interaction.
+
+Drawing board appearance is project-specific and independent of theme and authored artwork. The default is
+`#EEEDE7`. Derive editor overlays, cursor tones and transparent text-editing boundaries from the board. Preserve
+actual text paint, and omit editor-only controls from Preview, thumbnails and exports. Use the official Material
+Symbols Outlined `title` for the Text tool and native text layer. Native text animation is edited in Prototype.
+
+Position groups the alignment reference, horizontal and vertical alignment, contextual distribution, Cartesian
+coordinates, orientation and Center. Dimensions and appearance contain size, scale, opacity and applicable geometry.
+Numeric units follow the intrinsic value, leaving any extra space before the steppers. Reserve enough room for both
+gradient stop percentages and a six-digit HEX value with Copy. At very narrow widths, wrap the row's controls.
+
+Shared precision fields keep inherited-value controls on a single row. The property icon acts as a horizontal scrub target, followed by the conditional reset icon, numeric value, unit and steppers. Reset is independent of the scrub handle. Default and overridden fields share the same height. Cartesian Center (0, 0) uses a Material Symbol button with a tooltip and keyboard access.
+
+Use a neutral inline Material Reset glyph with the optical size of the property icon and visible hover and focus
+treatment. Give editable HEX fields a shared outline and integrated Copy before the eyedropper. Keep clipboard
+feedback in the same action and announce it without changing authored color or history.
+
+Keep one saturation and brightness spectrum and hue slider across paint modes and stop selections. Place them
+above the gradient track and compact stop rows. The marker and row swatch select the stop. Each row keeps position,
+HEX, opacity and removal directly accessible. Keep whole-paint opacity in the paint summary. Open gradient
+coordinates and canvas editing options from the contextual settings icon. Measure 8–12 CSS px of clearance between
+the hue handle and gradient track where practical.
 
 ## Applying Material 3 to the editor
 
@@ -73,8 +104,20 @@ Palette, panel proportions, and final theme variants are open for Swarup's revie
 - **Precision inspector.** [NumberInput](../src/components/PrecisionInput.tsx) serves Design geometry, stroke and paint, Selection Colors, Prototype timing, spring values and individual Bézier coordinates. Drag the leading property icon horizontally to preview a change. Shift adjusts coarsely and Alt finely. Release commits one undo step. Escape, pointer cancellation, lost capture and window blur discard the preview. Reset sits between the property icon and value. Mixed and inherited values retain their blank field treatment. At narrow widths, whole fields wrap as a unit.
 - **Compact precision.** Gradient stop and paint percentages use the percent unit as the drag handle and retain typing and arrow keys in the compact row. The Selection Colors opacity slider, curve graphs, Bézier tuple paste and canvas zoom buttons remain available. Cartesian Center uses the existing Material center glyph and accessible name.
 - **Drawing board background.** Clear artwork selection in Design to expose the shared color controls. Design and Playground Preview use the project's saved color or warm paper `#EEEDE7`, independent of application appearance or palette. Reset to default background clears the override. Design grid, axes and coordinates adapt to the resolved color. Artwork, thumbnails, Library cards and standalone exports keep their own rendering.
+- **Native typography.** The selected text layer exposes a full-width family trigger, available variant beside font size, compact line height and tracking, graphical logical alignment and the existing wrap toggle. The family picker and supported font axes open in anchored panels. Text animation stays in a compact Prototype disclosure. Font and typography are layer properties shared across states, while layer opacity and other state overrides retain their existing behavior. New text paint, vertical alignment and automatic text sizing require renderer and export support.
 - **Path geometry scope.** Native paths default to shared geometry. The Design inspector offers This state only and identifies states whose geometry will switch immediately. CSS export displays its geometry limitation at engine selection.
 - **Paint and HEX controls.** The Fill or Stroke summary leads with a swatch, the solid HEX value or gradient type, and whole-paint opacity. The swatch opens Solid, Linear and Radial modes. The gradient editor pairs a 10 px track and pointed markers with linked rows for position, color and opacity. Track clicks or Add stop insert a sampled stop. Separate marker lanes preserve overlapping-stop access. A row swatch opens the shared spectrum, HEX copy and eyedropper. Remove stops from the rows on mouse or touch, or press Delete or Backspace on a focused marker. Geometry settings and the canvas-handle toggle live in the contextual editor. Imported SVG Override uses the shared controls and Preserve keeps Selection Colors.
 - **Inspector selection controls.** [MaterialSelect](../src/components/MaterialSelect.tsx) anchors an animated listbox to its trigger outside scrolling inspector content. It keeps focus on the trigger while arrow navigation, Home and End, and typeahead move the active option. SVG specimens show the actual stroke style, cap and join. Prototype timing and Design select fields share control dimensions. Engine selection keeps the specialized logo and description layout.
 - **HEX copy.** Every editable HEX field has a Material `content_copy` button immediately after its value and before the eyedropper where present. Success and failure use a fixed-size icon and a live announcement. Copy uses the supported clipboard API and does not write to project history or save state.
 - **Hierarchy & Multi-Selection:** Expandable indented `Layers` tree with inline rename and cycle-safe drag/drop reparenting; canvas supports click, `Shift+Click`, marquee box, double-click enter group / `Ctrl+Click` deep select, `'none'` empty-canvas selection, and honest `Mixed` placeholders/badges in the Inspector. Cross-project paste maps Base and trimmed case-insensitive state names and cleanly omits unmatched source states.
+
+
+### Font browsing and Text Motion
+
+Keep the Fonts panel compact. Use family names as specimens, label fallback rendering, and load the directory
+and visible specimens on demand. Preserve the curated starter collection and the legacy fallback used by saved
+projects. The versioned catalog index stores variants, scripts and extensible axes. Save selected metadata with
+the text layer so reopening and exporting can work offline. Refresh the snapshot with
+`node scripts/refresh-font-catalog.mjs` or pass a locally downloaded Google directory JSON as the first argument.
+Without a snapshot, search tries the Google directory and then the Fontsource metadata mirror. Local font import
+belongs to 7R.3B. See [the Text Motion architecture](text-motion.md) for state timing, shaping and engine parity.

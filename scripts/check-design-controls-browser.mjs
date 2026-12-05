@@ -45,7 +45,6 @@ async function checkGradients(context, origin) {
   const strip = field('Fill stop track');
   const stripBox = await strip.boundingBox();
   await strip.click({ position: { x: stripBox.width / 2, y: stripBox.height / 2 } });
-  await page.getByText('Fill gradient settings', { exact: true }).click();
   await field('Fill stop 3 position').waitFor();
   assert.equal(await field('Fill stop 3 hex value').inputValue(), '#ffffff');
   assert.equal(Number(await field('Fill stop 3 opacity').inputValue()), 50);
@@ -102,7 +101,7 @@ async function checkGradients(context, origin) {
   await rectangle.click();
   await button('Zoom in').click();
   await openPaint('Fill');
-  await page.getByText('Fill gradient settings', { exact: true }).click();
+  await page.getByRole('button', { name: 'Fill gradient settings', exact: true }).click();
   const editFill = button('Edit fill gradient on canvas');
   if (await editFill.getAttribute('aria-pressed') !== 'true') await editFill.click();
   const xBefore = await fill.getAttribute('x2');
@@ -599,7 +598,7 @@ async function checkPrecisionInspector(context, origin) {
   await row('shape').click();
   assert.equal(await read('Rotation'), -27.25);
   assert.equal(await button('Reset Rotation to Default').count(), 0);
-  const normalHeight = (await field('Rotation').locator('..').boundingBox()).height;
+  const normalHeight = (await field('Rotation').locator('xpath=../..').boundingBox()).height;
   await field('Rotation').clear();
   await enter('Rotation', '-27.25');
   await button('Reset Rotation to Default').waitFor();
@@ -607,12 +606,12 @@ async function checkPrecisionInspector(context, origin) {
   assert.equal(await button('Reset Rotation to Default').count(), 0);
   await enter('Rotation', '-45.5');
   await button('Reset Rotation to Default').waitFor();
-  const overrideLayout = await field('Rotation').locator('..').evaluate(wrap => ({
+  const overrideLayout = await field('Rotation').locator('xpath=../..').evaluate(wrap => ({
     height: wrap.getBoundingClientRect().height,
     order: Array.from(wrap.children, child => child.className || child.nodeName),
   }));
   assert.equal(overrideLayout.height, normalHeight);
-  assert.deepEqual(overrideLayout.order, ['precision-scrub', 'prop-mini-reset', 'INPUT', 'prop-unit', 'precision-steppers']);
+  assert.deepEqual(overrideLayout.order, ['precision-scrub', 'prop-mini-reset', 'precision-value', 'prop-unit', 'precision-steppers']);
   await checkWidths('shape');
   await button('Reset Rotation to Default').click();
   assert.equal(await read('Rotation'), -27.25);
@@ -900,7 +899,12 @@ async function checkBoardBackground(context, origin) {
   assert.equal(await page.evaluate(() => window.copiedHex), '#142539');
   assert.equal(await background(), 'rgb(20, 37, 57)');
   await checkModes('rgb(20, 37, 57)');
-  assert.equal(await ink(), 'rgb(255, 255, 255)');
+  const darkInk = await ink();
+  assert.notEqual(darkInk, initial);
+  assert.ok(await board.evaluate(node => {
+    const c = getComputedStyle(node).getPropertyValue('--board-ink').trim();
+    return [1, 3, 5].every(i => parseInt(c.slice(i, i + 2), 16) >= 160);
+  }));
   const darkGrid = await board.evaluate(node => getComputedStyle(node).backgroundImage);
   const darkAxis = await board.locator('.axis-x').evaluate(node => getComputedStyle(node).backgroundColor);
   for (const width of [240, 260, 280, 320, 375]) {
@@ -934,7 +938,11 @@ async function checkBoardBackground(context, origin) {
   await clearSelection();
   await edit('#efd9a7');
   await waitSavedColor('#efd9a7');
-  assert.equal(await ink(), 'rgb(0, 0, 0)');
+  assert.ok(await board.evaluate(node => {
+    const c = getComputedStyle(node).getPropertyValue('--board-ink').trim();
+    return [1, 3, 5].every(i => parseInt(c.slice(i, i + 2), 16) < 100);
+  }));
+  assert.notEqual(await ink(), darkInk);
   assert.notEqual(await board.evaluate(node => getComputedStyle(node).backgroundImage), darkGrid);
   assert.notEqual(await board.locator('.axis-x').evaluate(node => getComputedStyle(node).backgroundColor), darkAxis);
   await button('My Files').click();
@@ -1037,8 +1045,13 @@ async function checkCompactInspector(context, origin) {
   await thirdStop.click();
   await page.getByLabel('Fill stop 3 hex value', { exact: true }).fill('#ad57ae');
   assert.equal(await paint.locator('.gradient-stop-row.is-selected').getByLabel('Fill stop 3 opacity', { exact: true }).count(), 1);
-  assert.equal(await paint.locator('.spectrum-picker').count(), 0);
+  assert.equal(await paint.locator('.spectrum-picker').count(), 1);
+  const spectrum = paint.locator('.spectrum-picker');
+  await spectrum.evaluate(node => { node.dataset.fixtureIdentity = 'shared'; });
+  await button('Fill stop 4 color').click();
+  await paint.getByLabel('Fill stop 4 saturation and brightness', { exact: true }).waitFor();
   await button('Fill stop 3 color').click();
+  assert.equal(await spectrum.getAttribute('data-fixture-identity'), 'shared');
   await paint.getByLabel('Fill stop 3 saturation and brightness', { exact: true }).waitFor();
   await page.locator('.save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
   const project = () => page.evaluate(() => localStorage.getItem('cac.saved-components.v1'));
@@ -1055,7 +1068,7 @@ async function checkCompactInspector(context, origin) {
   await page.evaluate(() => { window.refuseHexCopy = true; });
   await copy.press('Enter');
   await copy.locator('[data-symbol="error"]').waitFor();
-  assert.match(await paint.locator('.spectrum-tools-row > [role="status"]').textContent(), /Clipboard access is unavailable/);
+  assert.match(await copy.locator('..').getByRole('status').textContent(), /Clipboard access is unavailable/);
   await fourthStop.press('Delete');
   await capture('02-linear-picker');
   await button('Fill radial gradient').click();
@@ -1065,7 +1078,14 @@ async function checkCompactInspector(context, origin) {
   await button('Add Fill stop').click();
   assert.equal(await paint.locator('.gradient-stop-row').count(), 4);
   await button('Remove Fill stop 4').click();
-  await page.getByText('Fill gradient settings', { exact: true }).click();
+  await page.getByRole('button', { name: 'Fill gradient settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Fill gradient settings' });
+  await settings.getByLabel('Fill gradient cx', { exact: true }).waitFor();
+  assert.equal(await settings.evaluate(node => node.scrollWidth - node.clientWidth), 0);
+  await page.keyboard.press('Escape');
+  await settings.waitFor({ state: 'hidden' });
+  assert.equal(await button('Fill gradient settings').getAttribute('aria-expanded'), 'false');
+  assert.equal(await button('Fill color').getAttribute('aria-expanded'), 'true');
   const inspector = page.locator('.inspector');
   for (const width of [240, 260, 280, 320, 375]) {
     await inspector.evaluate((node, width) => { node.style.width = width + 'px'; }, width);
@@ -1075,24 +1095,27 @@ async function checkCompactInspector(context, origin) {
         const box = child.getBoundingClientRect();
         return box.width && (box.left < left - 0.5 || box.right > right + 0.5);
       }).map(child => child.getAttribute('aria-label') ?? child.textContent);
-      const hexWidths = [...node.querySelectorAll('.gradient-stop-row .hex-input')]
-        .map(field => field.getBoundingClientRect().width);
       const measure = document.createElement('canvas').getContext('2d');
+      const hexClips = [...node.querySelectorAll('.gradient-stop-row .hex-input')].filter(field => {
+        const style = getComputedStyle(field);
+        measure.font = style.font;
+        const content = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return measure.measureText(field.value).width > content + 0.5;
+      }).length;
       const percentClips = [...node.querySelectorAll('.gradient-stop-row input[role="spinbutton"]')]
         .filter(field => {
           measure.font = getComputedStyle(field).font;
           return measure.measureText('100').width > field.getBoundingClientRect().width + 0.25;
         }).length;
-      return { overflow: node.scrollWidth - node.clientWidth, escaped, minHex: Math.min(...hexWidths), percentClips };
+      return { overflow: node.scrollWidth - node.clientWidth, escaped, hexClips, percentClips };
     });
     assert.ok(layout.overflow <= 1, width + ' px ' + JSON.stringify(layout));
     assert.deepEqual(layout.escaped, [], width + ' px');
-    assert.ok(layout.minHex >= 56, width + ' px gradient HEX input is too narrow: ' + layout.minHex);
+    assert.equal(layout.hexClips, 0, width + ' px gradient HEX input must fit the full value');
     assert.equal(layout.percentClips, 0, width + ' px gradient percentage should fit 100');
     if (width === 240) await capture('04-narrow-picker');
   }
   await inspector.evaluate(node => { node.style.removeProperty('width'); });
-  await page.getByText('Fill gradient settings', { exact: true }).click();
   await page.getByLabel('Stroke thickness', { exact: true }).fill('5');
   await chooseField(page.getByLabel('Stroke style', { exact: true }), 'dotted');
   assert.equal(await page.locator('.artboard mask').count(), 0);
@@ -1248,7 +1271,7 @@ async function checkMaterialControls(context, origin) {
   await page.locator('.artboard.is-preview').waitFor();
 }
 
-const site = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const site = await preview({ build: { outDir: process.env.CAC_QA_BUILD_DIR || 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
 try {
   const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
   for (const engine of [chromium, webkit]) {

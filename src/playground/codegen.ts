@@ -19,6 +19,7 @@ import {
   buildLayerVectorGeometry,
   getShapeDefinition,
   isBoxShape,
+  needsVectorStrokeJoin,
   resolveEffectiveCornerRadius,
   resolveShapeLayerProps,
   resolveShapeType,
@@ -217,7 +218,7 @@ function buildLayerCode(
     const shapeDef = getShapeDefinition(shapeType);
 
     const nativePaint = nativePaintFrames(project.states, layer);
-    if (layer.kind === 'shape' && isBoxShape(shapeType) && !nativePaint && !reflected) {
+    if (layer.kind === 'shape' && isBoxShape(shapeType) && !nativePaint && !needsVectorStrokeJoin(project.states, layer) && !reflected) {
       const entries = project.states.map((st, sIdx) => {
         const p = resolveShapeLayerProps(project.states, sIdx, layer);
         const fillPaint = resolveLayerFillPaint(p);
@@ -1059,10 +1060,10 @@ export function generateComponentCode(
   const indexById = new Map(visibleLayers.map((l, idx) => [l.id, idx]));
   const hasGroupLayer = visibleLayers.some(l => l.kind === 'group' || l.kind === 'text');
   const hasBoxShapeLayer = visibleLayers.some(
-    l => l.kind === 'shape' && isBoxShape(resolveShapeType(l)) && !nativePaintFrames(project.states, l) && !hasArtworkReflection(project.states, l.id),
+    l => l.kind === 'shape' && isBoxShape(resolveShapeType(l)) && !nativePaintFrames(project.states, l) && !needsVectorStrokeJoin(project.states, l) && !hasArtworkReflection(project.states, l.id),
   );
   const hasVectorShapeLayer = visibleLayers.some(
-    l => l.kind === 'path' || (l.kind === 'shape' && (!isBoxShape(resolveShapeType(l)) || nativePaintFrames(project.states, l) || hasArtworkReflection(project.states, l.id))),
+    l => l.kind === 'path' || (l.kind === 'shape' && (!isBoxShape(resolveShapeType(l)) || nativePaintFrames(project.states, l) || needsVectorStrokeJoin(project.states, l) || hasArtworkReflection(project.states, l.id))),
   );
   const hasSvgLayer = visibleLayers.some(l => l.kind === 'icon');
   const partsById = new Map<string, LayerCodeParts>();

@@ -21,8 +21,10 @@ For a planned handoff, resume from the documented checkpoint. After an interrupt
 
 ## UI acceptance
 
-- Verify component containers as well as viewports. Test inspector content at 240, 260, 280, 320 and 375 CSS px. Keep inputs, fieldsets, sliders, swatches and actions inside their panels. Fix the layout rather than hiding overflow.
+- Test the actual browser viewport and the independently sized inspector at 240, 260, 280, 300, 320 and 375 CSS px. Keep controls inside their panels and navigation, dialogs and popovers inside the viewport. Fix the layout at the source.
 - Reuse shared numeric, color, dropdown and selection-control primitives and extend them when needed. Use consistent dimensions and semantic tokens. Browser-default visual controls require explicit approval.
 - Remove duplicate controls, unnecessary placeholder messages and redundant wrappers. Use official Material Symbols where suitable and natural Google Sans Flex typography.
 - Verify mouse, keyboard, touch and hybrid-input behavior. Review actual browser screenshots in light, dark and custom themes. Preserve existing spring motion and reduced-motion behavior.
 - Work in small, independently verifiable batches. Run focused checks per batch, update the handoff immediately, and reserve the full regression suite for closeout.
+- Keep Playground viewport-bound with internal panels. Preserve independent application chrome, board contrast and authored artwork.
+- Use the shared Material scalar slider and keep specialized color controls faithful. Keep precision grids at two columns when the container fits them. Expose stroke controls according to geometry and use the official Material Symbols title glyph for Text.

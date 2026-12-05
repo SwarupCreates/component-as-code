@@ -33,14 +33,29 @@ export function NativeTextEditor({ initial, font, typography, onFinish }: {
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const finished = useRef(false);
+  const composing = useRef(false);
+  const finishAfterComposition = useRef(false);
+  const finishCallback = useRef(onFinish);
+  finishCallback.current = onFinish;
   const [draft, setDraft] = useState(initial);
-  useLayoutEffect(() => { input.current?.focus({ preventScroll: true }); }, []);
-  useEffect(() => { nativeTextFontStack(font, draft).forEach(loadNativeGoogleFont); }, [font, draft]);
-  const finish = (content: string | null) => {
+  const finish = (content: string) => {
     if (finished.current) return;
     finished.current = true;
-    onFinish(content === null ? null : normalizeNativeText(content));
+    finishCallback.current(normalizeNativeText(content));
   };
+  useLayoutEffect(() => {
+    const editor = input.current;
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+    const clickAway = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || editor.contains(event.target) ||
+        editor.closest('.artboard')?.contains(event.target)) return;
+      editor.blur();
+    };
+    document.addEventListener('pointerdown', clickAway, true);
+    return () => document.removeEventListener('pointerdown', clickAway, true);
+  }, []);
+  useEffect(() => { nativeTextFontStack(font, draft).forEach(loadNativeGoogleFont); }, [font, draft]);
   return <textarea
     ref={input}
     className="native-text-input"
@@ -53,13 +68,21 @@ export function NativeTextEditor({ initial, font, typography, onFinish }: {
     onPointerDown={e => e.stopPropagation()}
     onClick={e => e.stopPropagation()}
     onChange={e => setDraft(e.currentTarget.value)}
-    onBlur={e => finish(e.currentTarget.value)}
-    onKeyDown={e => {
-      if (e.nativeEvent.isComposing) return;
-      if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
-        e.preventDefault();
-        e.stopPropagation();
-        finish(e.key === 'Escape' ? null : e.currentTarget.value);
+    onCompositionStart={() => { composing.current = true; }}
+    onCompositionEnd={event => {
+      composing.current = false;
+      if (finishAfterComposition.current) finish(event.currentTarget.value);
+    }}
+    onBlur={event => {
+      if (composing.current) finishAfterComposition.current = true;
+      else finish(event.currentTarget.value);
+    }}
+    onKeyDown={event => {
+      event.stopPropagation();
+      if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+      if (event.key === 'Escape' || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
+        event.preventDefault();
+        finish(event.currentTarget.value);
       }
     }}
   />;

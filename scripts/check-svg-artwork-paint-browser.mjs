@@ -107,7 +107,7 @@ async function checkLogo(context, origin) {
   assert.equal(new Set(refs).size, 1);
   assert.match(refs[0], /-stroke$/);
   await c.field('Stroke stop track').click();
-  await page.getByText('Stroke gradient settings', { exact: true }).click();
+  await page.getByRole('button', { name: 'Stroke gradient settings', exact: true }).click();
   const gradient = mainGradient(svg, 'stroke');
   assert.equal(await gradient.locator('stop').count(), 3);
   const end = c.board.locator('[data-gradient-handle="end"]');
@@ -182,7 +182,7 @@ async function checkTiles(context, origin, capture) {
   await c.field('Fill stop 1 hex value').fill('#ed1b24');
   await c.button('Fill stop 2').click();
   await c.field('Fill stop 2 hex value').fill('#1737ed');
-  await page.getByText('Fill gradient settings', { exact: true }).click();
+  await page.getByRole('button', { name: 'Fill gradient settings', exact: true }).click();
   await c.field('Fill gradient y2').fill('0');
   const linear = await sample(page, svg, points);
   const linearError = await compareUntransformedReference(page, svg, points, linear);
@@ -208,7 +208,7 @@ async function checkTiles(context, origin, capture) {
   await c.button('Set Stroke to none').click();
   assert.equal(await mainGradient(svg, 'stroke').count(), 0);
   await c.paint('Fill');
-  if (!await c.field('Fill gradient cx').isVisible()) await page.getByText('Fill gradient settings', { exact: true }).click();
+  if (!await c.field('Fill gradient cx').isVisible()) await page.getByRole('button', { name: 'Fill gradient settings', exact: true }).click();
   for (const width of [240, 260, 280, 320, 375]) {
     await inspect.evaluate((node, width) => { node.style.width = width + 'px'; }, width);
     assert.ok(await inspect.evaluate((node, width) => {
@@ -275,7 +275,7 @@ async function checkTransitions(context, origin) {
   await c.field('Fill stop 1 hex value').fill('#ef142b');
   await c.button('Fill stop 2').click();
   await c.field('Fill stop 2 hex value').fill('#1737ed');
-  await page.getByText('Fill gradient settings', { exact: true }).click();
+  await page.getByRole('button', { name: 'Fill gradient settings', exact: true }).click();
   await c.field('Fill gradient x1').fill('25');
   await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
   await page.locator('.state-inline-name-btn').click();
@@ -405,7 +405,7 @@ async function checkPickerInputs(context, origin, capture) {
   await page.close();
 }
 
-const app = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const app = await preview({ build: { outDir: process.env.CAC_QA_BUILD_DIR || 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
 try {
   const origin = 'http://127.0.0.1:' + app.httpServer.address().port;
   for (const engine of [chromium, webkit]) {

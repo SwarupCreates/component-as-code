@@ -165,6 +165,7 @@ export default function Library({
             {hasBothOrigins && (
               <AnimatedSegmentedControl<LibraryOrigin | 'all'>
                 ariaLabel="Component origin"
+                wrapSafe
                 value={originFilter}
                 onChange={setOriginFilter}
                 options={[

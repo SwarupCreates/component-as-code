@@ -8,6 +8,10 @@ The Symbols browser ships the original 24 px [check_box SVGs](https://github.com
 
 The contextual Pen cursors retain the nib asset and add a scaled official [add](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/add/fill1/24px.svg), [remove](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/remove/fill1/24px.svg), or [radio_button_unchecked](https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/radio_button_unchecked/fill1/24px.svg) badge. The badge transforms and contrast treatments are CAC additions. The source path geometry and nib hotspot are preserved.
 
+The Text tool bundles Google's Material Symbols Outlined `title` as its original 24 px SVG geometry, mirrored by
+[Material Symbols title-outline](https://plainicons.com/icons/material-symbols/title-outline), under Apache 2.0.
+Its filled variant uses the same geometry.
+
 ## tech-stack-icons
 
 Component as Code extracts selected SVG brand marks (`react`, `typescript`, `motion`, `css3`) at build time from `tech-stack-icons` (`https://tech-stack-icons.com`).

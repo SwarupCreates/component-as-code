@@ -95,7 +95,7 @@ async function check(page, origin) {
   assert.equal(new Set(refs).size, refs.length, 'the sibling paint references must be independent');
 }
 
-const app = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const app = await preview({ build: { outDir: process.env.CAC_QA_BUILD_DIR || 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
 try {
   const origin = 'http://127.0.0.1:' + app.httpServer.address().port;
   for (const engine of [chromium, webkit]) {

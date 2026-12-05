@@ -160,7 +160,7 @@ Implementation and browser fixtures are tracked in the [handoff](../handoff.md) 
 
 ### Batch 7 — Native typography and text animation
 
-Batch 7 followed UI-05 technical closeout. Native text, the starter font catalog, mixed-script fallback, typography controls, text animation and linked-font exports are implemented. The comprehensive live Google Fonts Developer API catalog remains a follow-up requiring a key held server-side. See [handoff](../handoff.md) for verification and manual review.
+Batch 7 followed UI-05 technical closeout. Native text, the starter font catalog, mixed-script fallback, typography controls, text animation and linked-font exports are implemented. UI-04, UI-05 and Batch 7 await user manual acceptance. Full Google Fonts discovery is proposed in Batch 7R.3. See [handoff](../handoff.md) for verification and manual review.
 
 - **7A.** Native Text Tool with a T shortcut and editable text layers.
 - **7B.** Google Fonts catalog and API integration, searchable font selection, style and weight filters, lazy loading and font previews. Keep restricted API credentials out of frontend code.
@@ -168,6 +168,31 @@ Batch 7 followed UI-05 technical closeout. Native text, the starter font catalog
 - **7D.** Professional typography controls for size, weight, line height, letter spacing, alignment, wrapping and supported variable-font axes.
 - **7E.** Character, word and line animation, typewriter and scrambling. Segment at Unicode grapheme boundaries and preserve complex-script shaping. Evaluate existing Anime.js text utilities and other open-source options.
 - **7F.** Font licensing, persistence, export parity and verification closeout.
+
+### Batch 7R - Professional Typography Experience
+
+### UI acceptance corrections and typography sequence
+
+1. **UI-QA-R1** implements narrow viewport reflow, an official Text icon, neutral inline Reset, the persistent gradient spectrum, contextual gradient geometry and shared inline HEX copy. Accepted for progression.
+2. **UI-QA-R2** corrects viewport sizing, picker clearance, scalar sliders, desktop precision grids, stroke joins and the title glyph. The board controls editor contrast. Transparent text commits on click-away or Escape with IME safety. Prototype hosts native text animation. Accepted for progression.
+3. **7R.3A-P** compacts the Position, Alignment and Appearance sections, moves shared numeric units beside their values, and reserves room for complete stop percentages and HEX values.
+4. **7R.3A** adds the simplified full Google Fonts browser with the 13 curated initial families, actual on-demand family specimens, accurate variants, compact script filters, recents, offline states and static-first versioned metadata. Keep authored text out of requests. Preserve the legacy system fallback for existing projects.
+5. **7R.3B** adds explicit local TTF, OTF, WOFF and WOFF2 imports, stable IndexedDB references, variant and duplicate handling, storage and missing-font recovery, and safe removal. Keep binaries client-side. Preserve authored font references in TSX/JSX and generate relative declarations and setup instructions for Starter ZIPs without redistributing the binaries. Review isolated in-memory preview support.
+6. **7R.4** adds supported Auto line height, tracking units, fixed-box vertical alignment, Auto width, Auto height and Fixed size, actual font metrics, transform-safe caret and bounds, and solid text Fill with history, state overrides, persistence and export. Preserve legacy appearance and editable Unicode.
+7. **7R.4M** adds state typography/variable axes, state enter and exit presets, flex ripple, Text Pressure and compatible content transitions, then verifies them across engines. See [Text Motion](text-motion.md).
+8. **7R.5** closes with comprehensive UI, multilingual typography and three-engine export regression.
+
+7R.3A stops for manual review before 7R.3B. Geometry and website work stay queued.
+
+| Stage | Proposed outcome |
+| --- | --- |
+| 7R.1 | Compact typography design approved. |
+| 7R.2 | Compact inspector and contextual 13-family picker implemented. Available variants, precision fields, graphical alignment, wrapping and supported axes are exposed. Existing layer opacity stays in Transform. Text paint reaches the inspector once the renderer and exporters support it. |
+| 7R.3 | Keep the 13 popular fonts and add full Google Fonts search, real lazy specimens, filters, recents, exact variants and offline status. Publish versioned metadata for static hosting and keep API credentials in CI or on the server. |
+| 7R.4 | Add click-created Auto width, drag-created Fixed size, explicit Auto height and transform-safe canvas editing. Retain Unicode, IME behavior, font size independence and legacy project appearance. |
+| 7R.5 | Verify cross-browser typography, multilingual editing, animation, persistence and generated Framer Motion, Anime.js and CSS fidelity in TSX, JSX and Starter ZIPs. |
+
+UI-QA-R2 manual review approved progression to the full-catalog milestone. Existing iconography, GEO-01–04, footer and creator About, Pathfinder, export optimization and professional editor polish remain separately tracked.
 
 ### Approved post-5.3 UI refinements
 

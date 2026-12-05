@@ -1,0 +1,26 @@
+# Text Motion and variable typography
+
+Batch 7R.4M follows local font imports and the 7R.4 typography, text Fill and text-box work. Native text stays editable and retains authored Unicode. Existing effects and document versions remain readable. The following is a design checkpoint.
+
+## State typography and Smart Animate
+
+- The current family, variant, typography and text effect belong to the shared text layer. Ordinary position, rotation, scale and opacity already use state-based composition. Add sparse typography and Fill overrides through the same base-to-active inheritance. Leave shared values and the current animation behavior in place when no override exists.
+- Resolve font size, line height, tracking, compatible weight, Fill and compatible axes through existing layer timing, easing, spring, delay and stagger. Match the asset and variation tags before interpolating. Resolve missing values against the selected font's defaults. Crossfade or replace incompatible families, discrete variants and changed content. Keep exact authored endpoints on completion, reversal and reduced motion.
+- Use verified family/style axis ranges and named variants. Load compatible ranges once. If variants have different supported axes, validate per asset. Define width and line-break behavior once per transition for fixed and auto-sized boxes, including fonts with width and weight dependent metrics. Confirm live browser metrics with the loaded face.
+- 7R.3A stores selected catalog metadata alongside the font reference so variant and axis validation can run synchronously after reload and in exports. The Google Sans Flex and Roboto Flex multi-axis fixtures must verify actual ranges and loaded assets before authoring.
+
+## Text effects and the state lifecycle
+
+- Give eligible native text layers separate **On state enter** and **On state exit** slots in Prototype. Keep the compact main panel and place preset previews and parameters in a contextual browser.
+- Start exit when a transition is requested. Start destination entrance at its actual activation boundary. Default proposal is concurrent exit and transition on separate visual channels. Evaluate an explicit sequential wait option against interruption, reversal and reduced motion. Keep ordinary timing independent of effect timing and document the precedence. Sample the visible phase when interrupted, dispose of outgoing layers and timers, and handle immediate re-entry without duplicate effects.
+- Plan None, Typewriter, Untype, Split reveal, Fold, Blur reveal, Bounce, Wave, Scramble and Variable font ripple. Expose only parameters relevant to each effect, including segment unit, direction, duration/typing speed, delay, stagger, easing/spring, intensity and optional caret.
+- Plan proximity-driven Text Pressure separately, with configurable radius, falloff, rest and return. Offer keyboard/touch or reduced-motion fallback. Matched text-to-text transitions preserve layer identity and can animate matched characters or words when shaping allows. Use crossfade/replacement for other content. True glyph-outline morphing belongs with GEO-03 research.
+
+## Shaping, engines and fixtures
+
+- Reuse a common effect definition and timing model in Playground, standalone preview, Framer Motion, Anime.js and CSS, in TSX, JSX and Starter ZIP. Define capability diagnostics for unsupported effects. Preserve the standalone CSP and component instance isolation. Avoid duplicating visual DOM or allocating per frame where possible. Preserve full text for assistive technology.
+- Segment by Unicode grapheme and use shaping-safe words or runs for combining marks, emoji, Bengali conjuncts, Devanagari, Arabic and RTL, ligatures and mixed-script fallback. Test real fonts with character-level effects before enabling an unsafe split.
+- A verifies reversible Default → Hover weight morph. B verifies verified width/weight/other axes and exact endpoints without font switching. C verifies staggered axis ripple and return. D verifies pointer proximity and keyboard/touch fallback. E verifies enter/exit timing and interruption, reverse and rapid re-entry. F verifies explicitly matched text-to-text layers with deterministic crossfade or replacement when text or font is incompatible.
+- 7R.4M-A covers state typography and Smart Animate. 7R.4M-B covers lifecycle presets. 7R.4M-C covers ripple, pressure and compatible text transitions. 7R.4M-D covers cross-engine verification. Full UI and typography regression remains 7R.5.
+
+React Bits demonstrates [typing](https://reactbits.dev/text-animations/text-type), [folding](https://reactbits.dev/text-animations/fold-text), [split reveals](https://reactbits.dev/text-animations/split-text), [blur](https://reactbits.dev/text-animations/blur-text) and [pointer proximity](https://reactbits.dev/text-animations/text-pressure). Its source is [MIT with Commons Clause](https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md). Use these as behavior references and implement effects through CAC's engines. For axis behavior and technical constraints, see [Google Sans Flex](https://design.google/library/google-sans-flex-font), [Google Fonts CSS2](https://developers.google.com/fonts/docs/css2) and [CSS font variation settings](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/font-variation-settings).

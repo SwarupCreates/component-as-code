@@ -428,6 +428,21 @@ export function isBoxShape(shapeType: ShapeType | undefined): boolean {
   return getShapeDefinition(shapeType).renderAs === 'box';
 }
 
+export function shapeSupportsStrokeJoin(type: ShapeType, props: LayerProps): boolean {
+  const shape = getShapeDefinition(type);
+  if (shape.renderAs === 'box') return resolveEffectiveCornerRadius(type, props) <= 0.1;
+  return type === 'arrow' || !shape.isOpenPath && type !== 'circle' && type !== 'ellipse' && type !== 'ring';
+}
+
+export function needsVectorStrokeJoin(states: ComponentState[], layer: Pick<LayerBase, 'id' | 'shapeType' | 'kind'>): boolean {
+  if (layer.kind !== 'shape' || !isBoxShape(resolveShapeType(layer))) return false;
+  return states.some(state => {
+    const join = state.layers[layer.id]?.strokeLinejoin;
+    // Legacy boxes without a named shape used CSS borders even when their stored defaults included round.
+    return join === 'bevel' || join === 'round' && (Boolean(layer.shapeType) || !state.isBase);
+  });
+}
+
 export function buildLayerVectorGeometry(layer: LayerBase, props: LayerProps, normalizeCubics = false) {
   if (layer.kind === 'path') {
     return { ...compileVectorPath(props.pathGeometry ?? layer.geometry, normalizeCubics), preserveAspectRatio: 'none', minimumStroke: 0 };
@@ -446,6 +461,7 @@ export function resolveShapeLayerProps(
   const def = getShapeDefinition(resolveShapeType(layer));
   return {
     ...def.defaultProps,
+    ...(needsVectorStrokeJoin(states, layer) ? { strokeLinejoin: 'miter' as const } : {}),
     ...baseResolved,
   };
 }
