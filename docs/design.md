@@ -4,6 +4,12 @@ Use [the Material 3 web guidance](../skills/material-3/SKILL.md) when designing 
 
 ## Typography
 
+Compound controls own a single keyboard focus indicator. Pointer focus uses a semantic border or tonal change without shifting content. Keep the visible focus indicator clear in light, dark and custom themes, and leave canvas text editing and selection ink board-derived.
+
+Keep variable axes contextual to Type settings and the variant menu. Use validated axis ranges, names and defaults, one precision input and shared Material slider, and show named instances only when the supplied coordinates are complete. Static families retain their actual named variants. Use Custom when edited coordinates leave a verified variant or instance.
+
+Expose axis controls only after the authored face is loaded and the axis is confirmed. A fallback may show a smaller set and must identify its limits. Keep popover focus outlines on the actual controls, with no outer ring on the programmatically focused surface.
+
 Use Google Sans Flex for the application UI, including editor labels, menus, buttons, tooltips, and numeric inputs. Map Material 3 type roles to this family. In the editor, use a title role for the component name, label roles for actions, and body roles for property values.
 
 ```css
@@ -114,8 +120,8 @@ Palette, panel proportions, and final theme variants are open for Swarup's revie
 
 ### Font browsing and Text Motion
 
-Keep the Fonts panel compact. Use family names as specimens, label fallback rendering, and load the directory
-and visible specimens on demand. Preserve the curated starter collection and the legacy fallback used by saved
+Keep the Fonts panel compact with Close and Search controls, a source selector and a scrollable list. Use family names as specimens, label fallback rendering, and load the directory
+and visible specimens on demand. The [font catalog guide](font-catalog.md) records shared asset browser patterns and the production acceptance gate. Preserve the curated starter collection and the legacy fallback used by saved
 projects. The versioned catalog index stores variants, scripts and extensible axes. Save selected metadata with
 the text layer so reopening and exporting can work offline. Refresh the snapshot with
 `node scripts/refresh-font-catalog.mjs` or pass a locally downloaded Google directory JSON as the first argument.

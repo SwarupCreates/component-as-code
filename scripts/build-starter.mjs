@@ -23,4 +23,5 @@ export async function buildStarter(archive, engine, format) {
   }
   assert.ok(entries >= 6);
   await build({ root, logLevel: 'error' });
+  return root;
 }

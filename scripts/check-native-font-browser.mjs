@@ -17,15 +17,16 @@ for (const engine of [chromium,webkit]) {
   const search=page.getByRole('searchbox',{name:'Search Google Fonts'});
   await search.fill('Inter');await button('Inter').click();await page.waitForFunction(()=>document.querySelector('[data-native-text]').style.fontFamily.includes('Inter'));
   const pick=async(name,choice)=>{const control=page.getByRole('combobox',{name,exact:true});const id=await control.getAttribute('aria-controls');await control.click();await page.locator('[id="'+id+'"]').getByRole('option',{name:choice,exact:true}).click();};
+  const italicStylesheet=page.waitForRequest(r=>r.url().includes('Inter:ital,opsz,wght@1,14..32,100..900'));
   await pick('Font variant','Bold Italic');
   await page.waitForFunction(()=>document.querySelector('[data-native-text]').style.fontStyle==='italic');
   assert.equal(await layer.evaluate(x=>x.style.fontWeight),'700');
-  assert.ok(google.some(u=>u.includes('Inter:ital,wght@1,700')));
+  await italicStylesheet;
   assert.ok(!google.some(u=>u.includes('text=')||u.includes('Local design sample')));
   await page.waitForFunction(()=>localStorage.getItem('cac.saved-components.v1')?.includes('"weight":700'));
   await page.reload();await layer.waitFor();assert.equal(await layer.evaluate(x=>x.style.fontStyle),'italic');assert.match(await layer.evaluate(x=>x.style.fontFamily),/Inter/);
   await button('Export code').click();const src=await page.getByRole('dialog').locator('.export-code-box code').textContent();
-  assert.ok(src.includes('https://fonts.googleapis.com/css2?family=Inter:ital,wght@1,700'));assert.ok(src.includes('Local design sample'));
+  assert.ok(src.includes('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@1,14..32,100..900'));assert.ok(src.includes('Local design sample'));
   const nav=context.waitForEvent('page');await button('Preview in New Tab').click();const tab=await nav;
   const generated=tab.locator('main span[dir="auto"]');await generated.waitFor();assert.match(await generated.evaluate(el=>el.style.fontFamily),/Inter/);await tab.close();
   await page.keyboard.press('Escape');

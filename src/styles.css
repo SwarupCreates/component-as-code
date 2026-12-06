@@ -1,5 +1,5 @@
 @font-face {
-  font-family: "Google Sans Flex";
+  font-family: "CAC Interface Sans";
   src: url("/fonts/google-sans-flex-latin.woff2") format("woff2");
   font-weight: 1 1000;
   font-style: normal;
@@ -12,7 +12,7 @@
   font-display: block;
 }
 :root {
-  font-family: "Google Sans Flex", sans-serif;
+  font-family: "CAC Interface Sans", sans-serif;
   font-optical-sizing: auto;
 
   /* Material Design 3 Color System Roles (Light — Warm Terracotta Seed) */
@@ -132,7 +132,35 @@ button:disabled { cursor: default; opacity: .58; }
 a { color: inherit; text-decoration: none; }
 h1, h2, h3, h4, p { margin: 0; }
 button { border: 0; background: none; }
-:is(a, button, input):focus-visible { outline: 3px solid var(--primary); outline-offset: 4px; }
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+/* Compound fields draw the keyboard indicator around the field once. */
+:is(.search-box, .icons-modal-search, .hex-field, .prop-num-wrap, .typography-search-field):focus-within {
+  border-color: var(--md-sys-color-primary);
+}
+
+html:not([data-pointer-focus]) :is(.search-box, .icons-modal-search, .hex-field, .prop-num-wrap, .typography-search-field):has(> input:focus-visible) {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+:is(.search-box, .icons-modal-search, .hex-field, .prop-num-wrap, .typography-search-field) > input:focus,
+.material-slider input:focus {
+  outline: none;
+}
+
+html:not([data-pointer-focus]) :is(.file-name-input, .layer-rename-input, .state-inline-name-input,
+.proto-inline-field input, .svg-import-pane textarea):focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+html[data-pointer-focus] :where(input:not([type="range"]), textarea):not(.native-text-input):focus-visible {
+  outline: none;
+}
 main:focus { outline: none; }
 .symbol {
   --symbol-fill: 0;
@@ -244,7 +272,6 @@ nav { display: flex; align-items: center; gap: .35rem; }
 .gallery h2,.guide h2 { font-size: clamp(1.85rem,3vw,2.8rem); font-weight: 565; line-height: 1.1; }
 .search-box { gap: .6rem; border: 1px solid var(--line); background: var(--paper); border-radius: 2rem; padding: 0 .95rem; min-height: 2.6rem; color: var(--muted); }
 .search-box input { min-width: 0; width: 11rem; background: transparent; border: 0; font-size: .86rem; color: var(--ink); outline: 0; }
-.search-box:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
 .filter-row { margin: 1.25rem 0 1.15rem; }
 .chips,
 .chips-segmented { display: flex; flex-wrap: wrap; gap: .45rem; background: transparent; padding: 0; border-radius: 0; }

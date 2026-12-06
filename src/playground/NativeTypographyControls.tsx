@@ -2,8 +2,10 @@ import { useCallback, useId, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { Icon } from '../components/Icon';
 import { MaterialSelect } from '../components/MaterialSelect';
+import { MaterialSlider } from '../components/MaterialSlider';
 import { NumberInput } from '../components/PrecisionInput';
-import { nativeFontFamily, nativeFontAxes } from './googleFonts';
+import { authoredFontCss, useAuthoredFontFace } from './authoredFontFace';
+import { nativeFontFamily, nativeFontAxes, nativeFontInstanceIndex } from './googleFonts';
 import { NativeTextFontPicker } from './NativeTextFontPicker';
 import { DEFAULT_NATIVE_TYPOGRAPHY, normalizeNativeTypography } from './nativeTextModel';
 import { TypographyPopover } from './TypographyPopover';
@@ -22,6 +24,63 @@ const alignOptions = [
   { value: 'end', ariaLabel: 'Align end', title: 'Align end', label: <Icon name="alignRight" size={17} /> },
 ] as const;
 
+function VariableFontSettings({ font, onChange }: {
+  font: NativeTextFont;
+  onChange: (font: NativeTextFont) => void;
+}) {
+  const { face, pending, retryFace, canRetry } = useAuthoredFontFace(font);
+  const sample = face?.source === 'variable' ? 'Hxbd 8 gypQ' : font.family;
+  const status = pending ? 'Checking variable font' : face?.source === 'bundled'
+    ? 'Verified Latin fallback · 2 axes' : face ? 'Verified variable font' : 'Variable font unavailable · saved values kept';
+  const family = nativeFontFamily(font);
+  const instances = face?.instances ?? [];
+  const editAxis = (tag: string, value: number) => {
+    const byTag = new Map([...(family?.axes ?? []), ...(face?.axes ?? [])].map(axis => [axis.tag, axis]));
+    const metadata = family && { ...family, axes: [...byTag.values()] };
+    onChange({ ...font, metadata, axes: { ...font.axes, [tag]: value } });
+  };
+  return <>
+    <div className="typography-axis-specimen" style={authoredFontCss(font, sample, face)}>{sample}</div>
+    <p className="coord-hint" role="status">{status}</p>
+    {canRetry && !pending && face?.source !== 'variable' &&
+      <button type="button" className="tool-chip" onClick={retryFace}>Retry variable font</button>}
+    {([false, true] as const).map(hidden => {
+      const controls = nativeFontAxes(font, face?.axes ?? [], true).filter(axis => Boolean(axis.hidden) === hidden).map(axis => {
+        const fixed = (value: number) => Number(value.toFixed(axis.decimals));
+        const step = Math.min(axis.max - axis.min, 10 ** -axis.decimals);
+        const scrubStep = Math.max(step, fixed((axis.max - axis.min) / 250));
+        const update = (value: number) => editAxis(axis.tag, value);
+        const reset = () => onChange({ ...font, axes: Object.fromEntries(Object.entries(font.axes ?? {}).filter(([tag]) => tag !== axis.tag)) });
+        const markers = new Map<number, string[]>();
+        for (const instance of instances) {
+          if (instance.style !== font.style) continue;
+          const coordinate = instance.axes[axis.tag];
+          if (coordinate === undefined) continue;
+          markers.set(coordinate, [...(markers.get(coordinate) ?? []), instance.name]);
+        }
+        return <div className="typography-axis" data-axis={axis.tag} key={axis.tag}>
+          <NumberInput label={axis.name} value={axis.displayed} min={axis.min} max={axis.max} step={step}
+            unit={axis.tag === 'wdth' ? '%' : undefined} showLabel labelPosition="inline"
+            precision={{ icon: 'progress', description: axis.name, decimals: axis.decimals, scrubStep }}
+            overridden={font.axes?.[axis.tag] !== undefined} onChange={update} onReset={reset} />
+          <div className="typography-axis-track">
+            <MaterialSlider label={axis.name + ' slider'} value={axis.displayed} min={axis.min} max={axis.max} step={step} onChange={update} />
+            {markers.size > 0 && <div className="typography-axis-markers" aria-hidden="true">
+              {[...markers].map(([coordinate, names]) => <span key={coordinate} title={names.join(', ')}
+                style={{ insetInlineStart: 100 * (coordinate - axis.min) / (axis.max - axis.min) + '%' }} />)}
+            </div>}
+          </div>
+        </div>;
+      });
+      if (!hidden) return controls;
+      return controls.length ? <details key="parametric">
+        <summary>Parametric axes</summary>
+        {controls}
+      </details> : null;
+    })}
+  </>;
+}
+
 export function NativeTypographyControls({ value, font, onChange, onFontChange, onEdit }: {
   value?: NativeTextTypography;
   font?: NativeTextFont;
@@ -34,18 +93,32 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
   const familyPopup = popupId + '-family';
   const settingsPopup = popupId + '-settings';
   const activeAnchor = useRef<HTMLButtonElement | null>(null);
+  const settingsAnchor = useRef<HTMLButtonElement>(null);
   const [panel, setPanel] = useState<'family' | 'settings' | null>(null);
+  const [settingsTab, setSettingsTab] = useState<'basics' | 'variable'>('basics');
   const close = useCallback((restoreFocus: boolean) => {
     setPanel(null);
     if (restoreFocus) activeAnchor.current?.focus({ preventScroll: true });
   }, []);
-  const family = nativeFontFamily(font);
-  const axes = nativeFontAxes(font);
-  const variantOptions = family ? family.variants.map(({ style, weight }) => {
+  const { face } = useAuthoredFontFace(font);
+  const catalog = nativeFontFamily(font);
+  const family = catalog && face ? { ...catalog, axes: face.axes, instances: face.instances } : catalog;
+  const axes = nativeFontAxes(font, family?.axes, true);
+  const instances = family?.instances ?? [];
+  const variantOptions = family ? family.variants.filter(variant => !instances.some(instance =>
+    instance.weight === variant.weight && instance.style === variant.style &&
+    family.axes.every(axis => axis.tag === 'wght' || axis.tag === 'ital' || axis.initial === instance.axes[axis.tag])
+  )).map(({ style, weight }) => {
     const name = weightNames[weight] ?? String(weight);
     return { value: style + ':' + weight, label: style === 'normal' ? name : weight === 400 ? 'Italic' : name + ' Italic' };
   }) : [{ value: 'normal:400', label: 'Regular' }];
-  const variant = font ? font.style + ':' + font.weight : 'normal:400';
+  const matched = font ? nativeFontInstanceIndex(font, family) : -1;
+  const custom = axes.some(axis => font?.axes?.[axis.tag] !== undefined &&
+    axis.displayed !== (axis.tag === 'wght' ? font?.weight : axis.initial));
+  const variant = matched >= 0 ? 'instance:' + matched : custom ? 'custom' : font ? font.style + ':' + font.weight : 'normal:400';
+  variantOptions.push(...instances.map(({ name }, index) => ({ value: 'instance:' + index, label: name })));
+  if (custom && matched < 0) variantOptions.unshift({ value: 'custom', label: 'Custom' });
+  if (axes.length) variantOptions.push({ value: 'axes', label: 'Variable font axes' });
 
   function toggle(next: 'family' | 'settings', anchor: HTMLButtonElement) {
     activeAnchor.current = anchor;
@@ -68,9 +141,12 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
           <button type="button" className="layer-mini-btn" aria-label="Edit text" title="Edit text" onClick={onEdit}>
             <Icon name="edit" size={16} />
           </button>
-          <button type="button" className="layer-mini-btn" aria-label="Type settings" title="Type settings"
+          <button ref={settingsAnchor} type="button" className="layer-mini-btn" aria-label="Type settings" title="Type settings"
             aria-haspopup="dialog" aria-expanded={panel === 'settings'} aria-controls={panel === 'settings' ? settingsPopup : undefined}
-            onClick={event => toggle('settings', event.currentTarget)}>
+            onClick={event => {
+              setSettingsTab(axes.length ? 'variable' : 'basics');
+              toggle('settings', event.currentTarget);
+            }}>
             <Icon name="design" size={17} />
           </button>
         </div>
@@ -86,8 +162,24 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
         <MaterialSelect label="Font variant" value={variant} options={variantOptions} disabled={!family}
           onChange={next => {
             if (!font) return;
+            if (next === 'axes') {
+              activeAnchor.current = (document.activeElement instanceof HTMLButtonElement ? document.activeElement : settingsAnchor.current);
+              setSettingsTab('variable');
+              setPanel('settings');
+              return;
+            }
+            if (next === 'custom') return;
             const [style, weight] = next.split(':');
-            onFontChange({ ...font, style: style === 'italic' ? 'italic' : 'normal', weight: Number(weight) });
+            if (style === 'instance') {
+              const instance = instances[Number(weight)];
+              if (instance && family) {
+                const byTag = new Map([...(catalog?.axes ?? []), ...family.axes].map(axis => [axis.tag, axis]));
+                onFontChange({ ...font, metadata: { ...family, axes: [...byTag.values()] },
+                  style: instance.style, weight: instance.weight, axes: instance.axes });
+              }
+              return;
+            }
+            onFontChange({ ...font, style: style === 'italic' ? 'italic' : 'normal', weight: Number(weight), axes: undefined });
           }} />
         {metric(size)}
       </div>
@@ -106,15 +198,19 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
     <TypographyPopover id={panel === 'family' ? familyPopup : settingsPopup} onDismiss={close} content={panel && anchor ? {
       anchor, label: panel === 'family' ? 'Choose a font' : 'Type settings',
       children: panel === 'family'
-        ? <NativeTextFontPicker current={font} onChange={next => { onFontChange(next); close(true); }} />
+        ? <NativeTextFontPicker current={font} onClose={() => close(true)} onChange={next => { onFontChange(next); close(true); }} />
         : <>
-          <h3 className="typography-popup-title">Type settings</h3>
-          {font && axes.length ? axes.map(axis => <NumberInput key={axis.tag} label={axis.name} value={font.axes?.[axis.tag] ?? axis.initial}
-            min={axis.min} max={axis.max} step={1} unit={axis.tag === 'wdth' ? '%' : undefined}
-            precision={{ icon: 'progress', description: axis.name, decimals: 0 }} showLabel labelPosition="inline"
-            overridden={font.axes?.[axis.tag] !== undefined} onReset={() => onFontChange({ ...font, axes: Object.fromEntries(Object.entries(font.axes ?? {}).filter(([tag]) => tag !== axis.tag)) })}
-            onChange={value => onFontChange({ ...font, axes: { ...font.axes, [axis.tag]: value } })} />)
-            : <p className="coord-hint">No adjustable font axes for this family.</p>}
+          <div className="prop-group-head">
+            <h3 className="typography-popup-title">Type settings</h3>
+            <button type="button" className="layer-mini-btn" aria-label="Close type settings" title="Close type settings"
+              onClick={() => close(true)}><Icon name="close" size={16} /></button>
+          </div>
+          {axes.length > 0 && <AnimatedSegmentedControl ariaLabel="Type settings section" tone="primary-container" arrowNavigation
+            value={settingsTab} options={[{ value: 'basics', label: 'Basics' }, { value: 'variable', label: 'Variable' }]}
+            onChange={setSettingsTab} />}
+          {settingsTab === 'variable' && font && axes.length > 0
+            ? <VariableFontSettings key={font.family} font={font} onChange={onFontChange} />
+            : <div className="typography-pair">{metric(lineHeight)}{metric(tracking)}</div>}
         </>,
     } : null} />
   </>;

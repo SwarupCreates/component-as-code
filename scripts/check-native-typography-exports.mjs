@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { chromium, webkit } from 'playwright-core';
 import ts from 'typescript';
-import { createServer } from 'vite';
+import { createServer, preview } from 'vite';
 import { buildStarter } from './build-starter.mjs';
 
 function strictTsx(source) {
@@ -17,10 +18,59 @@ function strictTsx(source) {
   return ts.getPreEmitDiagnostics(program,program.getSourceFile(filename)).map(d=>ts.flattenDiagnosticMessageText(d.messageText,'\n'));
 }
 const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+const fonts = [
+  { name: 'Google Sans Flex', file: process.env.CAC_QA_GOOGLE_FLEX_TTF, axis: 'ROND', values: [0,100], range: [1,1000] },
+  { name: 'Roboto Flex', file: process.env.CAC_QA_ROBOTO_FLEX_TTF, axis: 'wdth', values: [25,151], range: [100,1000] },
+].filter(font => font.file);
+const browsers = [];
+
+async function checkRasters(root, engine, format) {
+  const app = await preview({ root, configFile: false, preview: { host: '127.0.0.1', port: 0 } });
+  try {
+    for (const [browserName, browser] of browsers) {
+      const page = await browser.newPage({ reducedMotion: 'reduce' });
+      try {
+        await page.route('https://fonts.googleapis.com/css2?*', route => {
+          const family = new URL(route.request().url()).searchParams.get('family')?.split(':')[0];
+          const index = fonts.findIndex(font => font.name === family);
+          if (index < 0) return route.abort();
+          const font = fonts[index];
+          return route.fulfill({ contentType: 'text/css', body: '@font-face{font-family:"' + font.name +
+            '";font-weight:' + font.range.join(' ') + ';src:url(https://fonts.gstatic.com/cac-test-' + index + '.ttf) format("truetype");}' });
+        });
+        await page.route('https://fonts.gstatic.com/cac-test-*.ttf', route => {
+          const index = Number(/cac-test-(\d+)\.ttf$/.exec(route.request().url())?.[1]);
+          return route.fulfill({ path: fonts[index].file, contentType: 'font/ttf', headers: { 'access-control-allow-origin': '*' } });
+        });
+        await page.goto('http://127.0.0.1:' + app.httpServer.address().port);
+        for (const font of fonts) {
+          const samples = page.getByText('Hbd8gyp', { exact: true }).and(page.locator('span[dir="auto"]'))
+            .filter({ visible: true });
+          await samples.first().waitFor();
+          const glyphs = await samples.all();
+          const pair = [];
+          for (const glyph of glyphs) {
+            if (!(await glyph.evaluate((node, family) => node.style.fontFamily.includes(family), font.name))) continue;
+            assert.ok(await glyph.evaluate(async (node, family) =>
+              (await document.fonts.load('400 32px "' + family + '"', node.textContent)).some(face => face.status === 'loaded'), font.name));
+            pair.push(await glyph.screenshot());
+          }
+          assert.equal(pair.length, 2);
+          assert.ok(!pair[0].equals(pair[1]), font.name + ' generated glyphs must change');
+        }
+        console.log(browserName, engine, format, 'Starter ZIP rendered with actual local variable font bytes');
+      } finally { await page.close(); }
+    }
+  } finally { await app.close(); }
+}
+
 try {
   const {createInitialProject,createIconDefaults}=await server.ssrLoadModule('/src/playground/defaults.ts');
   const {generateComponentCode}=await server.ssrLoadModule('/src/playground/codegen.ts');
   const {createStarterZip}=await server.ssrLoadModule('/src/playground/starterZip.ts');
+  if (fonts.length) {
+    for (const engine of [chromium, webkit]) browsers.push([engine.name(), await engine.launch(engine === chromium ? { channel: 'chrome' } : {})]);
+  }
   for(const engine of ['framer-motion','animejs','css']){
     const project=createInitialProject();project.motionEngine=engine;project.fileName='NativeTypographyFixture';
     const content='Bangla: বাংলা && <React> 👩‍💻';
@@ -29,9 +79,21 @@ try {
       typography:{size:36,lineHeight:1.6,letterSpacing:-0.4,align:'center',wrap:true},
       animation:{effect:'typewriter',unit:'character',delay:60}});
     project.states[0].layers['text-fixture']={...createIconDefaults(),width:240,height:90};
+    for (const [index, font] of fonts.entries()) {
+      for (const [sample, value] of font.values.entries()) {
+        const id = 'variable-' + index + '-' + sample;
+        const script = font.axis === 'ROND' ? { min: 0, max: 100, initial: 0 } : { min: 25, max: 151, initial: 100 };
+        project.layers.push({ id, name: id, kind: 'text', visible: true, text: 'Hbd8gyp',
+          font: { family: font.name, weight: 400, style: 'normal', axes: { [font.axis]: value }, metadata: {
+            variants: [{ style: 'normal', weight: 400 }], scripts: ['Latin'],
+            axes: [{ tag: font.axis, ...script }, { tag: 'wght', min: font.range[0], max: font.range[1], initial: 400 }],
+          } }, typography: { size: 32, lineHeight: 1, letterSpacing: 0, align: 'start', wrap: false } });
+        project.states[0].layers[id] = { ...createIconDefaults(), x: 0, y: -92 + (index * 2 + sample) * 42, width: 200, height: 34 };
+      }
+    }
     for(const format of ['tsx','jsx']){
       const output=generateComponentCode(project,format);
-      assert.equal(output.fontStylesheets.length,2);
+      assert.equal(output.fontStylesheets.length,2 + fonts.length);
       assert.ok(output.fontStylesheets.some(u=>u.includes('Inter:ital,opsz,wght@1,14..32,700')));
       assert.ok(output.fontStylesheets.some(u=>u.includes('Noto+Sans+Bengali:wght@700')));
       assert.ok(output.fontStylesheets.every(u=>!new URL(u).searchParams.has('text')));
@@ -43,8 +105,12 @@ try {
       assert.ok(archive.includes(Buffer.from(output.code)));
       assert.ok(archive.includes(Buffer.from('referrerpolicy="no-referrer" href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@1,14..32,700&amp;display=swap"')));
       assert.ok(!archive.includes(Buffer.from('example.invalid'))&&!archive.includes(Buffer.from('text=secret')));
-      await buildStarter(archive,engine,format);
+      const root = await buildStarter(archive,engine,format);
+      if (fonts.length) await checkRasters(root, engine, format);
       console.log(engine+' '+format+' typography Starter ZIP built with safe font links');
     }
   }
-} finally {await server.close();}
+} finally {
+  await Promise.all(browsers.map(([, browser]) => browser.close()));
+  await server.close();
+}

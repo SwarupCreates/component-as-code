@@ -1623,6 +1623,7 @@ export default function Playground({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const modalOpen = iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen;
       if (e.key === 'Escape' && !e.defaultPrevented && myFilesOpen && activeTool !== 'pen' &&
         !modalOpen && !isOpenDropdownInDom() && !isEditableEventTarget(e.target)) {

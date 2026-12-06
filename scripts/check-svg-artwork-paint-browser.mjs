@@ -413,13 +413,16 @@ try {
     try {
       const capture = engine === chromium && process.env.CAC_SVG_PAINT_SCREENSHOTS;
       if (capture) await mkdir(capture, { recursive: true });
-      for (const check of [checkLogo, checkTiles, checkTransitions, checkPickerInputs]) {
+      const fixtures = [checkLogo, checkTiles, checkTransitions, checkPickerInputs];
+      const selected = process.argv[2];
+      assert.ok(!selected || fixtures.some(check => check.name === selected), 'Unknown artwork paint fixture');
+      for (const check of fixtures.filter(check => !selected || check.name === selected)) {
         const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: check === checkTransitions ? 'no-preference' : 'reduce', colorScheme: 'light', hasTouch: check === checkPickerInputs });
         await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
         await check(context, origin, capture);
         await context.close();
       }
-      console.log(engine.name() + ' passed whole-artwork SVG paint');
+      console.log(engine.name() + ' passed ' + (selected ?? 'whole-artwork SVG paint'));
     } finally {
       await browser.close();
     }

@@ -3,6 +3,9 @@
 Baseline: user-reported successful independent React ZIP test with Default, Hover and Select states, custom springs and Bézier curves. Preserve existing export and preview behavior. Findings below come from the guided UX walkthrough, not an independent source-code audit. Reconcile with current branch and handoff before implementation; skip completed items.
 
 ## Phase 1 — UI polish (next sprint)
+
+- 7R.3A-R3 follows failed manual acceptance. The genuine 1,961-family snapshot is generated. The authored face and chrome are separated and supported axes depend on the loaded binary. Full Google Sans Flex and Roboto Flex glyph verification remains open until the official variable assets are available. Repeat the user's manual checks before 7R.3B.
+- After 7R.3A manual review, continue with 7R.3B local imports, 7R.4 text Fill and canvas sizing, and 7R.4M-A–D editable ranges, state typography, lifecycle presets, ripple/pressure and cross-engine verification. See [Text Motion](text-motion.md). Keep comprehensive UI and typography verification in 7R.5 and GEO-01–04 after it.
 - [x] Shape insertion: subtle spring scale-in from a small nonzero scale, with restrained overshoot and settle, inspired by classical character animation. Animate an editor-only wrapper so authored transforms and exported animations remain unchanged. Respect reduced motion.
 - [x] Remove duplicate Shape, Icons and SVG controls from Layers. Keep Add Shape, Icons and Import SVG centered in the top toolbar, independent of side content widths; adapt gracefully at narrow widths.
 - [x] Replace Saved (count) with compact accessible save status: check when saved, spinner while saving, distinct unsaved/error state. Place New beside editable project name (Untitled). Preserve existing project management and save behavior; do not imply persistence before success.
@@ -182,7 +185,7 @@ Batch 7 followed UI-05 technical closeout. Native text, the starter font catalog
 7. **7R.4M** adds state typography/variable axes, state enter and exit presets, flex ripple, Text Pressure and compatible content transitions, then verifies them across engines. See [Text Motion](text-motion.md).
 8. **7R.5** closes with comprehensive UI, multilingual typography and three-engine export regression.
 
-7R.3A stops for manual review before 7R.3B. Geometry and website work stay queued.
+7R.3A-P is ready for review. The font browser implementation and focused fixtures passed. The [catalog generator, browser history and acceptance criteria](font-catalog.md) are documented. The authoritative snapshot and live font loading remain open behind network access. Stop for review before 7R.3B. Geometry and website work stay queued.
 
 | Stage | Proposed outcome |
 | --- | --- |

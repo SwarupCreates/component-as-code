@@ -38,6 +38,20 @@ export const CURATED_FONT_CATALOG: CatalogFamily[] = GOOGLE_FONTS.map(family => 
     : ['Roboto', 'Open Sans'].includes(family.name) ? [{ tag: 'wdth', min: 75, max: 100, initial: 100 }] : [],
 }));
 
+// Extracted from the fvar and name tables of public/fonts/google-sans-flex-latin.woff2.
+// This records the bundled subset only, whose axes can differ from the Google directory.
+export const BUNDLED_GOOGLE_SANS_FLEX: CatalogFamily = {
+  name: 'Google Sans Flex',
+  scripts: ['Latin'],
+  variants: variable.map(weight => ({ weight, style: 'normal' })),
+  axes: [
+    { tag: 'opsz', name: 'Optical Size', min: 1, max: 144, initial: 18 },
+    { tag: 'wght', name: 'Weight', min: 1, max: 1000, initial: 400 },
+  ],
+  instances: ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black']
+    .map((name, index) => ({ name, style: 'normal', weight: variable[index]!, axes: { opsz: 18, wght: variable[index]! } })),
+};
+
 export function nativeFontFamily(font: NativeTextFont | undefined): CatalogFamily | undefined {
   if (!font) return undefined;
   return font.metadata ? { name: font.family, ...font.metadata } : CURATED_FONT_CATALOG.find(item => item.name === font.family);
@@ -51,12 +65,25 @@ export function closestFontVariant(family: CatalogFamily, style: NativeTextFont[
 }
 
 const axisNames: Record<string, string> = {
-  opsz: 'Optical size', wdth: 'Font width', slnt: 'Slant', GRAD: 'Grade',
+  wght: 'Weight', opsz: 'Optical size', wdth: 'Font width', slnt: 'Slant', GRAD: 'Grade', ROND: 'Roundness',
 };
 
-export function nativeFontAxes(font: NativeTextFont | undefined) {
-  return (nativeFontFamily(font)?.axes ?? []).filter(axis => axis.tag !== 'ital' && axis.tag !== 'wght')
-    .map(axis => ({ ...axis, name: axisNames[axis.tag] ?? axis.tag }));
+export function nativeFontAxes(font: NativeTextFont | undefined, supported?: readonly NativeFontAxis[], includeHidden = false) {
+  if (!font) return [];
+  return (supported ?? nativeFontFamily(font)?.axes ?? []).filter(axis => axis.tag !== 'ital' && (includeHidden || !axis.hidden))
+    .flatMap(axis => {
+      const fallback = axis.tag === 'wght' && font.weight >= axis.min && font.weight <= axis.max ? font.weight : axis.initial;
+      const displayed = font.axes?.[axis.tag] ?? fallback;
+      return displayed === undefined ? [] : [{ ...axis, displayed, name: axis.name ?? axisNames[axis.tag] ?? axis.tag,
+        decimals: axis.decimals ?? (axis.tag === 'wght' ? 0 : 2) }];
+    });
+}
+
+export function nativeFontInstanceIndex(font: NativeTextFont, family = nativeFontFamily(font)) {
+  if (!family?.instances?.length) return -1;
+  const displayed = Object.fromEntries(nativeFontAxes(font, family.axes, true).map(axis => [axis.tag, axis.displayed]));
+  return family.instances.findIndex(instance => instance.style === font.style && family.axes.every(axis =>
+    instance.axes[axis.tag] === (axis.tag === 'ital' ? Number(font.style === 'italic') : displayed[axis.tag])));
 }
 
 export function normalizeNativeTextFont(value: unknown): NativeTextFont | undefined {
@@ -80,11 +107,15 @@ export function normalizeNativeTextFont(value: unknown): NativeTextFont | undefi
 }
 
 export function googleFontStylesheetUrl(font: NativeTextFont): string {
+  return fontStylesheetUrl(font, true);
+}
+
+function fontStylesheetUrl(font: NativeTextFont, variable: boolean): string {
   const family = encodeURIComponent(font.family).replace(/%20/g, '+');
   const axes = new Map<string, string>([['wght', String(font.weight)]]);
   if (font.style === 'italic') axes.set('ital', '1');
-  for (const axis of nativeFontFamily(font)?.axes ?? []) {
-    if (axis.tag !== 'ital' && font.axes && Object.hasOwn(font.axes, axis.tag)) {
+  for (const axis of variable ? nativeFontFamily(font)?.axes ?? [] : []) {
+    if (axis.tag !== 'ital' && /^[A-Za-z0-9]{4}$/.test(axis.tag)) {
       axes.set(axis.tag, axis.min + '..' + axis.max);
     }
   }
@@ -124,16 +155,26 @@ export function nativeTextFontCss(font?: NativeTextFont, text = '') {
     fontWeight: font?.weight ?? 400,
     fontStyle: font?.style ?? 'normal',
     fontSynthesis: 'none',
-    ...(font?.axes ? { fontVariationSettings: Object.entries(font.axes).map(([axis, value]) => JSON.stringify(axis) + ' ' + value).join(', ') } : {}),
+    ...(font?.axes ? {
+      fontVariationSettings: Object.entries(font.axes).map(([axis, value]) => JSON.stringify(axis) + ' ' + value).join(', '),
+      ...(font.axes.opsz !== undefined ? { fontOpticalSizing: 'none' as const } : {}),
+    } : {}),
   } as const;
 }
 
-const stylesheetCache = new Map<string, Promise<boolean>>();
+const stylesheetCache = new Map<string, { request: Promise<boolean>; retryAt?: number }>();
 export function loadNativeGoogleFont(font: NativeTextFont) {
   if (typeof document === 'undefined') return Promise.resolve(false);
-  const href = googleFontStylesheetUrl(font);
+  const full = googleFontStylesheetUrl(font);
+  return loadStylesheet(full).then(loaded => {
+    const fallback = fontStylesheetUrl(font, false);
+    return loaded || full === fallback ? loaded : loadStylesheet(fallback);
+  });
+}
+
+function loadStylesheet(href: string) {
   const cached = stylesheetCache.get(href);
-  if (cached) return cached;
+  if (cached && (cached.retryAt === undefined || Date.now() < cached.retryAt)) return cached.request;
   const request = new Promise<boolean>(resolve => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -142,22 +183,26 @@ export function loadNativeGoogleFont(font: NativeTextFont) {
     link.dataset.cacGoogleFont = 'true';
     link.addEventListener('load', () => resolve(true), { once: true });
     link.addEventListener('error', () => {
-      stylesheetCache.delete(href);
+      const failed = stylesheetCache.get(href);
+      if (failed) failed.retryAt = Date.now() + 15_000;
       link.remove();
       resolve(false);
     }, { once: true });
     document.head.append(link);
   });
-  stylesheetCache.set(href, request);
+  stylesheetCache.set(href, { request });
   return request;
 }
 
-export async function loadFontSpecimen(font: NativeTextFont) {
-  if (!await loadNativeGoogleFont(font) || !document.fonts) return false;
+export async function loadFontSpecimen(font: NativeTextFont, sample = font.family) {
+  const stylesheet = await loadNativeGoogleFont(font);
+  if (!document.fonts) return undefined;
   try {
-    const faces = await document.fonts.load(font.style + ' ' + font.weight + ' 14px ' + JSON.stringify(font.family), font.family);
-    return faces.some(face => face.status === 'loaded');
+    const available = async (family: string) => (await document.fonts.load(
+      font.style + ' ' + font.weight + ' 14px ' + JSON.stringify(family), sample)).some(face => face.status === 'loaded');
+    if (stylesheet && await available(font.family)) return font.family;
+    if (font.family === BUNDLED_GOOGLE_SANS_FLEX.name && await available('CAC Interface Sans')) return 'CAC Interface Sans';
   } catch {
-    return false;
+    return undefined;
   }
 }

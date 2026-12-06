@@ -2,12 +2,20 @@
 
 Batch 7R.4M follows local font imports and the 7R.4 typography, text Fill and text-box work. Native text stays editable and retains authored Unicode. Existing effects and document versions remain readable. The following is a design checkpoint.
 
+The R3 rendering foundation separates authored faces from chrome and gates editing on verified loaded axes. Future motion compatibility must use the effective asset and axis ranges, with explicit fallback diagnostics. Catalog metadata alone cannot establish compatible interpolation.
+
 ## State typography and Smart Animate
 
 - The current family, variant, typography and text effect belong to the shared text layer. Ordinary position, rotation, scale and opacity already use state-based composition. Add sparse typography and Fill overrides through the same base-to-active inheritance. Leave shared values and the current animation behavior in place when no override exists.
 - Resolve font size, line height, tracking, compatible weight, Fill and compatible axes through existing layer timing, easing, spring, delay and stagger. Match the asset and variation tags before interpolating. Resolve missing values against the selected font's defaults. Crossfade or replace incompatible families, discrete variants and changed content. Keep exact authored endpoints on completion, reversal and reduced motion.
 - Use verified family/style axis ranges and named variants. Load compatible ranges once. If variants have different supported axes, validate per asset. Define width and line-break behavior once per transition for fixed and auto-sized boxes, including fonts with width and weight dependent metrics. Confirm live browser metrics with the loaded face.
-- 7R.3A stores selected catalog metadata alongside the font reference so variant and axis validation can run synchronously after reload and in exports. The Google Sans Flex and Roboto Flex multi-axis fixtures must verify actual ranges and loaded assets before authoring.
+- 7R.3A stores selected catalog metadata alongside the font reference so variant and axis validation can run synchronously after reload and in exports. The [font catalog architecture](font-catalog.md) keeps upstream axis defaults optional. The Google Sans Flex and Roboto Flex multi-axis fixtures must verify actual ranges and loaded assets before authoring.
+
+## Editable ranges
+
+- 7R.4M-A plans sparse style runs within a native text layer. Resolve layer defaults, range overrides and active-state overrides with stable run identities. Cover verified axes, weight, style and supported text Fill, including mixed-value inspection, reset, inheritance, clipboard, persistence and undo/redo. Map range selection to the existing editable layer.
+- Track insertions and deletions across run boundaries. Snap styling boundaries to grapheme clusters and preserve joining, bidirectional order and ligatures. Expand styling or motion to safe runs or words where shaping requires it. Preserve one accessible Unicode text representation and provide a capability diagnostic when splitting would corrupt shaping.
+- Interpolate compatible weight, width, slant, optical size, grade, roundness, other verified axes, size, tracking, line height, Fill, transforms and opacity through the existing transition clock. Normalize omitted coordinates against verified defaults, sample current rendered values on interruption, reverse smoothly and preserve exact endpoints. Load assets before motion begins.
 
 ## Text effects and the state lifecycle
 
@@ -17,6 +25,8 @@ Batch 7R.4M follows local font imports and the 7R.4 typography, text Fill and te
 - Plan proximity-driven Text Pressure separately, with configurable radius, falloff, rest and return. Offer keyboard/touch or reduced-motion fallback. Matched text-to-text transitions preserve layer identity and can animate matched characters or words when shaping allows. Use crossfade/replacement for other content. True glyph-outline morphing belongs with GEO-03 research.
 
 ## Shaping, engines and fixtures
+
+The approved range and variable-font fixtures are A whole-layer multi-axis morph using Google Sans Flex or Roboto Flex, B independent letters of one editable CAC layer across Default, Hover and Press, C style range preservation through text edits and reload, D adjustable Flex ripple, E Text Pressure with smooth pointer exit, and F multilingual shaping integrity. Run them in Design, Playground Preview, standalone Preview and all three export engines. Also retain lifecycle interruption, reduced motion and incompatible font/content checks.
 
 - Reuse a common effect definition and timing model in Playground, standalone preview, Framer Motion, Anime.js and CSS, in TSX, JSX and Starter ZIP. Define capability diagnostics for unsupported effects. Preserve the standalone CSP and component instance isolation. Avoid duplicating visual DOM or allocating per frame where possible. Preserve full text for assistive technology.
 - Segment by Unicode grapheme and use shaping-safe words or runs for combining marks, emoji, Bengali conjuncts, Devanagari, Arabic and RTL, ligatures and mixed-script fallback. Test real fonts with character-level effects before enabling an unsafe split.

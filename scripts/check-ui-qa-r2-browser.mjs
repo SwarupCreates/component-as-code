@@ -116,14 +116,25 @@ async function check(page, origin, engine) {
     await input.fill(value);
     await input.press('Enter');
     const spacing = await input.evaluate(node => {
-      const paint = document.createElement('canvas').getContext('2d');
       const style = getComputedStyle(node);
-      paint.font = style.fontSize + ' ' + style.fontFamily;
+      const sample = document.createElement('span');
+      sample.style.cssText = 'position:fixed;visibility:hidden;white-space:pre;inline-size:max-content';
+      sample.style.fontFamily = style.fontFamily;
+      sample.style.fontSize = style.fontSize;
+      sample.style.fontWeight = style.fontWeight;
+      sample.style.fontStyle = style.fontStyle;
+      sample.style.fontVariantNumeric = style.fontVariantNumeric;
+      sample.style.fontVariationSettings = style.fontVariationSettings;
+      sample.style.letterSpacing = style.letterSpacing;
+      sample.textContent = node.value;
+      document.body.append(sample);
+      const renderedWidth = sample.getBoundingClientRect().width;
+      sample.remove();
       const valueRect = node.getBoundingClientRect();
       const unit = node.closest('.prop-num-wrap').querySelector('.prop-unit').getBoundingClientRect();
-      return unit.left - valueRect.left - paint.measureText(node.value).width;
+      return { gap: unit.left - valueRect.left - renderedWidth, input: valueRect.width, renderedWidth, value: node.value };
     });
-    assert.ok(spacing >= -1 && spacing <= 6, label + ' visible number-to-unit spacing ' + spacing);
+    assert.ok(spacing.gap >= -1 && spacing.gap <= 6, label + ' visible number-to-unit spacing ' + JSON.stringify(spacing));
   }
   await button('Center (0, 0)').click();
   await shot(field('Rotation').locator('xpath=../../../..'), 'transform');

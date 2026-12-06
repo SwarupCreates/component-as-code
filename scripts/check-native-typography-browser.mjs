@@ -34,11 +34,11 @@ for(const engine of [chromium,webkit]){
  await page.locator('.workbody').evaluate(el=>el.style.removeProperty('grid-template-columns'));
  await btn('Align center').click();await btn('No wrap').click();
  await btn('Font family').click();
- await page.getByRole('searchbox',{name:'Search Google Fonts'}).fill('Inter');await btn('Inter').click();await btn('Type settings').click();await set('Optical size','29');
+ await page.getByRole('searchbox',{name:'Search Google Fonts'}).fill('Google Sans Flex');await btn('Google Sans Flex').click();await btn('Type settings').click();await set('Optical Size','29');
  await page.keyboard.press('Escape');
  const layout=el=>[el.style.fontSize,el.style.lineHeight,el.style.letterSpacing,el.style.textAlign,el.style.whiteSpace,el.style.fontVariationSettings];
  const check=async el=>assert.deepEqual(await el.evaluate(layout),['36px','1.6','-0.4px','center','pre','"opsz" 29']);
- await check(layer);assert.ok(urls.some(u=>u.includes('Inter:opsz,wght@14..32,400')));
+ await check(layer);assert.match(await layer.evaluate(el=>el.style.fontFamily),/CAC Authored google-sans-flex Latin/);
  await btn('Undo (Ctrl+Z)').click();
  assert.doesNotMatch(await layer.evaluate(e=>e.style.fontVariationSettings),/29/);
  await btn('Redo (Ctrl+Shift+Z)').click();await check(layer);

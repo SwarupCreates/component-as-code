@@ -69,7 +69,8 @@ function AnchoredTypographyPanel({ id, label, anchor, sideBoundary, children, on
     exit={animate ? { opacity: 0, y: 3 } : { opacity: 0 }}
     transition={animate ? layoutSpring : { duration: 0 }}
     onKeyDownCapture={event => {
-      if (event.key === 'Escape' && event.target instanceof Element && event.target.closest('.is-precision')) {
+      if (event.key === 'Escape' && event.target instanceof Element && event.target.closest('.is-precision, .material-slider')) {
+        event.preventDefault();
         queueMicrotask(() => onDismiss(true));
       }
     }}

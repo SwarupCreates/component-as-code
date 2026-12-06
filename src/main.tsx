@@ -42,6 +42,24 @@ function App() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const personalization = usePersonalization();
   const animateLayout = useLayoutMotion();
+  useEffect(() => {
+    const root = document.documentElement;
+    const pointer = () => root.setAttribute('data-pointer-focus', '');
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.key === 'Tab' || (event.target instanceof HTMLElement &&
+        ((event.key === 'Enter' || event.key === ' ') && !!event.target.closest('button, a') ||
+          event.target.matches('[role="combobox"]') && event.key.startsWith('Arrow')))) {
+        root.removeAttribute('data-pointer-focus');
+      }
+    };
+    document.addEventListener('pointerdown', pointer, true);
+    document.addEventListener('keydown', keyboard, true);
+    return () => {
+      document.removeEventListener('pointerdown', pointer, true);
+      document.removeEventListener('keydown', keyboard, true);
+      root.removeAttribute('data-pointer-focus');
+    };
+  }, []);
   const navLayoutGroupId = useId();
   const [desktopNav, setDesktopNav] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 820 : true,

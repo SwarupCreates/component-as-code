@@ -103,8 +103,8 @@ export function MaterialSelect<T extends string>({
     const option = options[index];
     if (!option || option.disabled) return;
     setOpen(false);
-    onChange(option.value);
     trigger.current?.focus({ preventScroll: true });
+    onChange(option.value);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {

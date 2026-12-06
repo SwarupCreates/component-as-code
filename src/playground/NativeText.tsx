@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { loadNativeGoogleFont, nativeTextFontCss, nativeTextFontStack } from './googleFonts';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useAuthoredFontCss } from './authoredFontFace';
 import type { NativeTextAnimation, NativeTextFont, NativeTextTypography } from './types';
 import { nativeTextAnimationCss, segmentNativeText } from './nativeTextAnimation';
 import { MAX_NATIVE_TEXT_LENGTH, nativeTypographyCss, normalizeNativeText } from './nativeTextModel';
@@ -8,8 +8,7 @@ export function NativeText({ text, font, typography, animation, triggerKey }: {
   text: string; font?: NativeTextFont; typography?: NativeTextTypography;
   animation?: NativeTextAnimation; triggerKey?: number;
 }) {
-  useEffect(() => { nativeTextFontStack(font, text).forEach(loadNativeGoogleFont); }, [font, text]);
-  const style = { ...nativeTypographyCss(typography), ...nativeTextFontCss(font, text) };
+  const style = { ...nativeTypographyCss(typography), ...useAuthoredFontCss(font, text) };
   if (!animation || animation.effect === 'none') return <span dir="auto" data-native-text style={style}>{text}</span>;
   const tokens = segmentNativeText(text, animation);
   return <>
@@ -55,7 +54,7 @@ export function NativeTextEditor({ initial, font, typography, onFinish }: {
     document.addEventListener('pointerdown', clickAway, true);
     return () => document.removeEventListener('pointerdown', clickAway, true);
   }, []);
-  useEffect(() => { nativeTextFontStack(font, draft).forEach(loadNativeGoogleFont); }, [font, draft]);
+  const style = { ...nativeTypographyCss(typography), ...useAuthoredFontCss(font, draft) };
   return <textarea
     ref={input}
     className="native-text-input"
@@ -63,7 +62,7 @@ export function NativeTextEditor({ initial, font, typography, onFinish }: {
     placeholder="Type text"
     dir="auto"
     maxLength={MAX_NATIVE_TEXT_LENGTH}
-    style={{ ...nativeTypographyCss(typography), ...nativeTextFontCss(font, draft) }}
+    style={style}
     value={draft}
     onPointerDown={e => e.stopPropagation()}
     onClick={e => e.stopPropagation()}

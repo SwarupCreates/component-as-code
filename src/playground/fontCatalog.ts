@@ -25,6 +25,8 @@ function mirrorEntry(row: unknown): FontCatalogEntry | undefined {
     name: raw.family,
     variants: raw.styles.flatMap(style => raw.weights instanceof Array ? raw.weights.map(weight => ({ weight, style })) : []),
     scripts: Array.isArray(raw.subsets) ? raw.subsets.filter(s => typeof s === 'string' && !s.endsWith('-ext')).map(scriptLabel) : [],
+    category: raw.category,
+    subsets: raw.subsets,
     axes: [],
   });
   if (family) return { ...family, mirror: { id: raw.id, variable: raw.variable === true } };
@@ -77,9 +79,9 @@ export function resolveCatalogFamily(family: FontCatalogEntry): Promise<CatalogF
     const axes = rawAxes && typeof rawAxes === 'object' ? Object.entries(rawAxes).flatMap(([tag, raw]) => {
       if (!raw || typeof raw !== 'object') return [];
       const limits = raw as Record<string, unknown>;
-      return [{ tag, min: Number(limits.min), max: Number(limits.max), initial: Number(limits.default) }];
+      return [{ tag, min: Number(limits.min), max: Number(limits.max), initial: limits.default == null ? undefined : Number(limits.default) }];
     }) : [];
-    const result = catalogFamily({ name: family.name, scripts: family.scripts, variants, axes });
+    const result = catalogFamily({ name: family.name, scripts: family.scripts, category: family.category, subsets: family.subsets, variants, axes });
     if (!result) throw new Error('Variants unavailable');
     return result;
   })().catch(error => {

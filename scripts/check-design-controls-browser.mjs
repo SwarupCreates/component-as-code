@@ -1095,24 +1095,42 @@ async function checkCompactInspector(context, origin) {
         const box = child.getBoundingClientRect();
         return box.width && (box.left < left - 0.5 || box.right > right + 0.5);
       }).map(child => child.getAttribute('aria-label') ?? child.textContent);
-      const measure = document.createElement('canvas').getContext('2d');
+      const renderedWidth = field => {
+        const style = getComputedStyle(field);
+        const sample = document.createElement('span');
+        sample.style.cssText = 'position:fixed;visibility:hidden;white-space:pre;inline-size:max-content';
+        for (const property of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontVariantNumeric', 'fontVariationSettings', 'letterSpacing']) {
+          sample.style[property] = style[property];
+        }
+        sample.textContent = field.value;
+        document.body.append(sample);
+        const width = sample.getBoundingClientRect().width;
+        sample.remove();
+        return width;
+      };
       const hexClips = [...node.querySelectorAll('.gradient-stop-row .hex-input')].filter(field => {
         const style = getComputedStyle(field);
-        measure.font = style.font;
-        const content = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        return measure.measureText(field.value).width > content + 0.5;
+        const content = field.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return renderedWidth(field) > content + 0.5;
       }).length;
-      const percentClips = [...node.querySelectorAll('.gradient-stop-row input[role="spinbutton"]')]
-        .filter(field => {
-          measure.font = getComputedStyle(field).font;
-          return measure.measureText('100').width > field.getBoundingClientRect().width + 0.25;
-        }).length;
-      return { overflow: node.scrollWidth - node.clientWidth, escaped, hexClips, percentClips };
+      const percentFields = [...node.querySelectorAll('.gradient-stop-row input[role="spinbutton"]')];
+      const percentClips = percentFields.flatMap(field => {
+        const textWidth = renderedWidth(field);
+        const unit = field.closest('.prop-num-wrap').querySelector('.precision-scrub');
+        const inputBox = field.getBoundingClientRect();
+        const gap = unit.getBoundingClientRect().left - inputBox.left - textWidth;
+        return textWidth > inputBox.width + 1 || gap > 4
+          ? [{ value: field.value, textWidth, inputWidth: inputBox.width, gap }] : [];
+      });
+      const fullPercentExamples = percentFields.filter(field => field.value === '100').map(field => field.getAttribute('aria-label'));
+      return { overflow: node.scrollWidth - node.clientWidth, escaped, hexClips, percentClips, fullPercentExamples };
     });
     assert.ok(layout.overflow <= 1, width + ' px ' + JSON.stringify(layout));
     assert.deepEqual(layout.escaped, [], width + ' px');
     assert.equal(layout.hexClips, 0, width + ' px gradient HEX input must fit the full value');
-    assert.equal(layout.percentClips, 0, width + ' px gradient percentage should fit 100');
+    assert.deepEqual(layout.percentClips, [], width + ' px gradient percentage should fit');
+    assert.ok(layout.fullPercentExamples.some(label => label.endsWith('position')));
+    assert.ok(layout.fullPercentExamples.some(label => label.endsWith('opacity')));
     if (width === 240) await capture('04-narrow-picker');
   }
   await inspector.evaluate(node => { node.style.removeProperty('width'); });

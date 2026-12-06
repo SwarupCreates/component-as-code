@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../components/Icon';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { type FontCatalog, type FontCatalogEntry, loadFontCatalog, resolveCatalogFamily } from './fontCatalog';
 import { safeFontName } from './fontMetadata';
-import { CURATED_FONT_CATALOG, NATIVE_FONT_SCRIPTS, closestFontVariant, loadFontSpecimen, nativeTextFontCss } from './googleFonts';
+import { BUNDLED_GOOGLE_SANS_FLEX, CURATED_FONT_CATALOG, NATIVE_FONT_SCRIPTS, closestFontVariant, loadFontSpecimen, nativeTextFontCss } from './googleFonts';
 import type { NativeTextFont } from './types';
 
 const recentKey = 'cac.recent-font-families.v1';
@@ -22,37 +22,45 @@ function FamilyOption({ family, selected, choosing, onSelect }: {
   onSelect: () => void;
 }) {
   const row = useRef<HTMLButtonElement>(null);
-  const [specimen, setSpecimen] = useState<'pending' | 'loaded' | 'fallback'>('pending');
+  const [specimen, setSpecimen] = useState<'idle' | 'loading' | 'loaded' | 'unavailable' | 'offline'>('idle');
+  const [specimenFace, setSpecimenFace] = useState<string>();
   const font = { family: family.name, ...closestFontVariant(family, 'normal', 400) };
   useEffect(() => {
     const target = row.current;
     if (!target) return;
     let active = true;
+    setSpecimen('idle');
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
+      setSpecimen('loading');
       void loadFontSpecimen(font).then(loaded => {
-        if (active) setSpecimen(loaded ? 'loaded' : 'fallback');
+        if (!active) return;
+        setSpecimenFace(loaded);
+        setSpecimen(loaded ? 'loaded' : navigator.onLine ? 'unavailable' : 'offline');
       });
     }, { root: target.closest('.typography-font-list') });
     observer.observe(target);
     return () => { active = false; observer.disconnect(); };
   }, [font.family, font.style, font.weight]);
+  const fallback = specimen === 'offline' || specimen === 'unavailable';
+  const previewStatus = specimen === 'offline' ? 'Offline font fallback' : 'Font preview unavailable';
   return <button ref={row} type="button" className="typography-font-option" data-font-specimen={specimen}
     aria-pressed={selected} aria-label={family.name} aria-busy={choosing || undefined}
-    aria-description={specimen === 'fallback' ? 'Font preview unavailable' : undefined} onClick={onSelect}>
-    <span style={specimen === 'loaded' ? { fontFamily: JSON.stringify(font.family), fontStyle: font.style,
+    aria-description={fallback ? previewStatus : undefined} onClick={onSelect}>
+    <span className="typography-font-name" title={family.name} style={specimen === 'loaded' && specimenFace ? { fontFamily: JSON.stringify(specimenFace), fontStyle: font.style,
       fontWeight: font.weight, fontSynthesis: 'none' } : nativeTextFontCss(undefined)}>{family.name}</span>
-    {specimen === 'fallback' && <span className="font-specimen-status" title="Font preview unavailable" aria-hidden="true">
+    {fallback && <span className="font-specimen-status" title={previewStatus} aria-hidden="true">
       <Icon name="error" size={14} />
     </span>}
     {selected && <Icon name="check" size={16} />}
   </button>;
 }
 
-export function NativeTextFontPicker({ current, onChange }: {
+export function NativeTextFontPicker({ current, onChange, onClose }: {
   current?: NativeTextFont;
   onChange: (value: NativeTextFont) => void;
+  onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [script, setScript] = useState('all');
@@ -82,18 +90,30 @@ export function NativeTextFontPicker({ current, onChange }: {
   }, [wantsDirectory, catalog, retry]);
   useEffect(() => () => { requestId.current += 1; }, []);
 
-  const available = new Map<string, FontCatalogEntry>(CURATED_FONT_CATALOG.map(family => [family.name, family]));
-  for (const family of catalog?.families ?? []) {
-    if (!family.mirror || !available.has(family.name)) available.set(family.name, family);
-  }
-  const scripts = [...new Set([...NATIVE_FONT_SCRIPTS, ...[...available.values()].flatMap(item => item.scripts)])].sort();
-  const initial = [...new Set([...recent, ...CURATED_FONT_CATALOG.map(item => item.name)])].flatMap(name => {
+  const available = useMemo(() => {
+    const entries = new Map<string, FontCatalogEntry>(CURATED_FONT_CATALOG.map(family => [family.name, family]));
+    if (current?.metadata) entries.set(current.family, { name: current.family, ...current.metadata });
+    if (!entries.has(BUNDLED_GOOGLE_SANS_FLEX.name)) entries.set(BUNDLED_GOOGLE_SANS_FLEX.name, BUNDLED_GOOGLE_SANS_FLEX);
+    for (const family of catalog?.families ?? []) {
+      if (!family.mirror || !entries.has(family.name)) entries.set(family.name, family);
+    }
+    return entries;
+  }, [catalog, current]);
+  const scripts = useMemo(() => [...new Set([...NATIVE_FONT_SCRIPTS,
+    ...[...available.values()].flatMap(item => item.scripts)])].sort(), [available]);
+  const initial = [...new Set([...recent, ...(current ? [current.family] : []), ...CURATED_FONT_CATALOG.map(item => item.name)])].flatMap(name => {
     const family = available.get(name);
     return family ? [family] : [];
   });
-  const matches = browsing ? [...available.values()].filter(item =>
-    (script === 'all' || item.scripts.includes(script)) && [item.name, ...item.scripts].some(term => term.toLowerCase().includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name)) : initial;
+  const matches = useMemo(() => !browsing ? [] : [...available.values()].flatMap(family => {
+    if (script !== 'all' && !family.scripts.includes(script)) return [];
+    const name = family.name.toLowerCase();
+    const rank = name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2
+      : family.scripts.some(term => term.toLowerCase().includes(q)) ? 3 : -1;
+    return rank < 0 ? [] : [{ family, rank }];
+  }).sort((a, b) => a.rank - b.rank || a.family.name.localeCompare(b.family.name, 'en')).map(match => match.family),
+  [available, browsing, script, q]);
+  const results = browsing ? matches : initial;
 
   function resetResults() {
     setCount(pageSize);
@@ -144,9 +164,13 @@ export function NativeTextFontPicker({ current, onChange }: {
   return <>
     <div className="prop-group-head">
       <h3 className="typography-popup-title">Fonts</h3>
-      {source === 'google' && <button type="button" className="layer-mini-btn" aria-label="Filter font scripts"
-        title="Filter font scripts" aria-expanded={filterOpen} aria-pressed={script !== 'all'}
-        onClick={() => setFilterOpen(open => !open)}><Icon name="design" size={16} /></button>}
+      <div className="typography-actions">
+        {source === 'google' && <button type="button" className="layer-mini-btn" aria-label="Filter font scripts"
+          title="Filter font scripts" aria-expanded={filterOpen} aria-pressed={script !== 'all'}
+          onClick={() => setFilterOpen(open => !open)}><Icon name="design" size={16} /></button>}
+        <button type="button" className="layer-mini-btn" aria-label="Close fonts" title="Close fonts"
+          onClick={onClose}><Icon name="close" size={16} /></button>
+      </div>
     </div>
     <MaterialSelect label="Font source" value={source}
       options={[{ value: 'google', label: 'Google Fonts' }, { value: 'local', label: 'Local fonts' }]}
@@ -155,8 +179,9 @@ export function NativeTextFontPicker({ current, onChange }: {
       <p className="coord-hint">Local font import is planned for the next font milestone.</p>
       <button type="button" className="tool-chip" disabled>Import custom font</button>
     </> : <>
-      <div className="typography-search-row">
-        <input ref={search} data-initial-focus className="hex-input typography-font-search" type="search"
+      <div className="typography-search-row typography-search-field">
+        <Icon name="search" size={16} />
+        <input ref={search} data-initial-focus type="search"
           aria-label="Search Google Fonts" placeholder="Search fonts" value={query}
           onChange={event => { resetResults(); setQuery(event.currentTarget.value); }} onKeyDown={navigate} />
         {query && <button type="button" className="layer-mini-btn" aria-label="Clear font search" title="Clear search"
@@ -172,11 +197,11 @@ export function NativeTextFontPicker({ current, onChange }: {
       </div>}
       {chooseError && <p className="coord-hint" role="status">{chooseError}</p>}
       <div ref={options} className="typography-font-list" role="group" aria-label="Available fonts" onKeyDown={navigate}>
-        {matches.slice(0, count).map(family => <FamilyOption key={family.name} family={family}
+        {results.slice(0, count).map(family => <FamilyOption key={family.name} family={family}
           selected={current?.family === family.name} choosing={choosing === family.name}
           onSelect={() => { void choose(family); }} />)}
-        {matches.length === 0 && catalogState !== 'loading' && <p className="coord-hint" role="status">No matching fonts</p>}
-        {matches.length > count && <button type="button" className="tool-chip typography-more-fonts"
+        {results.length === 0 && catalogState !== 'loading' && <p className="coord-hint" role="status">No matching fonts</p>}
+        {results.length > count && <button type="button" className="tool-chip typography-more-fonts"
           onClick={() => {
             setCount(currentCount => currentCount + pageSize);
             requestAnimationFrame(() => options.current?.querySelectorAll<HTMLButtonElement>('.typography-font-option')[count]?.focus());
