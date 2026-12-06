@@ -1,5 +1,5 @@
 import { reflectArtwork } from './reflectArtwork';
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { shapeEnterSpring, useLayoutMotion } from '../motion';
 import type { EditorToolId } from './commands';
@@ -45,6 +45,7 @@ import {
 import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
 import { NATIVE_TEXT_HEIGHT, NATIVE_TEXT_WIDTH } from './nativeTextModel';
 import { NativeText, NativeTextEditor } from './NativeText';
+import { createIconDefaults, createInitialProject } from './defaults';
 import { clientToCanvasCartesian, INITIAL_VIEWPORT, zoomViewportAtCenter, zoomViewportAtClientPoint, type ViewportState } from './viewport';
 import {
   clamp,
@@ -67,6 +68,8 @@ import {
   type VectorSubpath,
   type VectorGeometry,
 } from './types';
+
+const CanvasDiagnostics = lazy(() => import('./CanvasDiagnostics'));
 
 type HandleCorner = 'nw' | 'ne' | 'se' | 'sw';
 
@@ -172,6 +175,7 @@ type CanvasStageProps = {
   selectedInPreview: boolean;
   motionEngine: MotionEngine;
   activeTransition: ActiveTransition;
+  previewPaused: boolean;
   previewHandlers: ReturnType<typeof useStateInteractionMachine>['handlers'];
   enteringLayerIds?: string[];
   onLayerEnterComplete?: (layerId: string) => void;
@@ -606,6 +610,7 @@ export function CanvasStage({
   selectedInPreview,
   motionEngine,
   activeTransition,
+  previewPaused,
   previewHandlers,
   enteringLayerIds,
   onLayerEnterComplete,
@@ -1416,6 +1421,7 @@ export function CanvasStage({
   const zoomPct = Math.round(viewport.zoom * 100);
   const contrast = useMemo(() => resolveBoardContrast(boardBackground), [boardBackground]);
   const cursor = useMemo(() => boardCursor(canvasCursor, contrast.ink, contrast.edge), [canvasCursor, contrast]);
+  const showDiagnostics = typeof window !== 'undefined' && new URLSearchParams(location.search).get('debugCanvas') === '1';
 
   return (
     <div
@@ -1427,6 +1433,37 @@ export function CanvasStage({
         '--composition-path-transition': componentTransitions.path,
       } as React.CSSProperties}
     >
+      {showDiagnostics && <Suspense fallback={null}><CanvasDiagnostics board={artboardRef} readContext={() => {
+        const index = preview ? previewStateIndex : stateIndex;
+        const transform = (props: Srt2D) => {
+          const { x, y, rotation, scale, flipX, flipY } = props;
+          return { x, y, rotation, scale, flipX, flipY };
+        };
+        return {
+          viewport, mode: preview ? 'preview' : 'design', stateIndex: index, selection: selection.type,
+          rootTransform: transform(resolveRootProps(states, index)), enteredGroupId, motionEngine, activeTransition, previewPaused,
+          gesture: { tool: activeTool, dragging, dragKind: dragRef.current?.kind ?? null, spacePanning,
+            editingPoints, textEditing: Boolean(textEditLayerId), drawingPenPath: Boolean(pen.worldDraft) },
+          enteringLayerIds: enteringLayerIds ?? [],
+          layers: selectedIds.slice(0, 24).map(id => {
+            const layer = layerMap.get(id);
+            return {
+              id, kind: layer?.kind, shapeType: layer?.shapeType,
+              local: transform(resolveLayerProps(states, index, id)),
+              world: getLayerWorldSrt(layers, states, index, id),
+            };
+          }),
+        };
+      }} renderFixture={(rotation, graphic) => {
+        const { states: [state] } = createInitialProject();
+        return <ComponentComposition
+          interactive
+          layers={[{ id: 'canvas-debug-arrow', kind: 'icon', visible: true, name: 'Diagnostic arrow', graphic }]}
+          states={[{ ...state!, layers: { 'canvas-debug-arrow': {
+            ...createIconDefaults(), width: 72, height: 44, fillPaint: { kind: 'solid', color: '#294673', opacity: 1 },
+            rotation,
+          } } }]} stateIndex={0} />;
+      }} /></Suspense>}
       <div className="canvas-stage-shell">
         <div
           ref={artboardRef}

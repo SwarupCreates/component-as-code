@@ -8,22 +8,22 @@ Fallback CSS2 faces and catalog metadata do not qualify as verified variable ass
 
 Run `node scripts/check-variable-font-rendering.mjs --local` with `CAC_QA_GOOGLE_FLEX_TTF`, `CAC_QA_ROBOTO_FLEX_TTF`, and optional `CAC_QA_JOSEFIN_TTF` pointing directly to the reference files. The fixture serves those exact bytes through the app's same-origin font routes and blocks remote requests. It creates actual text layers and compares glyphs, including Width metrics with unchanged layer transform. `--live` is the separate network gate. To serve binaries in a deployment, use the same-origin filename convention and retain the release licenses. No full TTFs are shipped by R4.
 
-### Local binaries verified
+### Release binaries verified
 
-The two named ZIP paths were absent from the workspace. Verification used the exact installed Windows TTFs without modifying or redistributing them. All three embed a SIL Open Font License 1.1 notice. The full `fvar` named coordinates and `STAT` names are recorded in the evidence metadata.
+Verification reads the supplied `Google_Sans_Flex.zip` and `roboto-flex-fonts.zip` and serves their variable TTFs directly to the browser fixtures. The Google Sans Flex archive includes `OFL.txt`. Roboto Flex has no separate license file in the supplied archive, and its TTF embeds a SIL Open Font License 1.1 notice. The original archives and extracted license were preserved. Josefin Sans is a separate generic-loader check using the installed Windows TTF. The full `fvar` named coordinates and `STAT` names are recorded in the evidence metadata.
 
 | Internal family / style | Version | SHA-256 | `fvar` axes / named instances | `STAT` axes / named values |
 | --- | --- | --- | --- | --- |
-| Google Sans Flex / Regular | 4.005, `3fe7d0b9f` | `c6d53424121196b81de816b8daccf200e285dd506df43766db3d7e8cdf06ee30` | 6 / 18 | 6 / 45 |
-| Roboto Flex / Regular | 3.100 | `aacc203a71696369450859703a7149531b057e286cf352b050ae8a65d718726c` | 13 / 20 | 13 / 46 |
+| Google Sans Flex / Regular | 5.000, `cedf1e9` | `da64fec0bd5dc8332f0bc052d88975ed0f252813b45b7d94530882a24e5bbdcb` | 5 / 18 | 5 / 44 |
+| Roboto Flex / Regular | 3.200, gftools 0.9.32 | `a55c1e67f6dcf27f2bb71dc3e4c03d3abcbc5054411aac943b2f94985195825e` | 13 / 20 | 13 / 47 |
 | Josefin Sans / Thin | 2.001 | `cb91649160aa555cb3debe054a597466c8a06fef81952b31f2e58ff3d6d01989` | 1 / 7 | 2 / 8 |
 
 | Axis | Google Sans Flex min / default / max | Roboto Flex min / default / max |
 | --- | --- | --- |
 | Weight `wght` | 1 / 400 / 1000 | 100 / 400 / 1000 |
 | Width `wdth` | 25 / 100 / 151 | 25 / 100 / 151 |
-| Optical Size `opsz` | 6 / 18 / 144 | 8 / 14 / 144 |
-| Grade `GRAD` | 0 / 0 / 100 | −200 / 0 / 150 |
+| Optical Size `opsz` | 1 / 18 / 144 | 8 / 14 / 144 |
+| Grade `GRAD` | — | −200 / 0 / 150 |
 | Slant `slnt` | −10 / 0 / 0 | −10 / 0 / 0 |
 | Roundness `ROND` | 0 / 0 / 100 | — |
 | `XTRA` | — | 323 / 468 / 603 |
@@ -35,7 +35,7 @@ The two named ZIP paths were absent from the workspace. Verification used the ex
 | `YTDE` | — | −305 / −203 / −98 |
 | `YTFI` | — | 560 / 738 / 788 |
 
-Josefin Sans has `wght` 100 / 100 / 700. Its `STAT` table also describes style, but `ital` is absent from this face's `fvar` table. The catalog's newer Google Sans Flex record advertises five axes. Grade appears here because the older installed binary actually contains it.
+Josefin Sans has `wght` 100 / 100 / 700. Its `STAT` table also describes style, and this face has only one `fvar` axis. Earlier checks used installed Google Sans Flex 4.005 and Roboto Flex 3.100. The older Google Sans Flex binary exposes Grade and starts Optical Size at 6. The supplied 5.000 release has five axes, matching the catalog record.
 
 ## Existing asset browser
 

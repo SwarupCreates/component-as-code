@@ -1988,6 +1988,7 @@ export default function Playground({
             selectedInPreview={machine.isSelected}
             motionEngine={motionEngine}
             activeTransition={machine.activeTransition}
+            previewPaused={machine.paused}
             previewHandlers={machine.handlers}
             enteringLayerIds={enteringLayerIds}
             onLayerEnterComplete={handleLayerEnterComplete}

@@ -10,6 +10,8 @@ Keep variable axes contextual to Type settings and the variant menu. Use validat
 
 Expose axis controls only after the authored face is loaded and the axis is confirmed. A fallback may show a smaller set and must identify its limits. Keep popover focus outlines on the actual controls, with no outer ring on the programmatically focused surface.
 
+Place axes marked hidden in the loaded font under Parametric axes. Use the binary’s named coordinates in the variant menu and keep Width edits independent of the artwork transform.
+
 Use Google Sans Flex for the application UI, including editor labels, menus, buttons, tooltips, and numeric inputs. Map Material 3 type roles to this family. In the editor, use a title role for the component name, label roles for actions, and body roles for property values.
 
 ```css
