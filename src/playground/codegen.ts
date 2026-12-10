@@ -1,4 +1,5 @@
 import { nativeTypographyCss } from './nativeTextModel';
+import { localFontDependency, type LocalFontDependency } from './localFontExport';
 import { nativeTextAnimationCss, segmentNativeText } from './nativeTextAnimation';
 import { googleFontStylesheetUrl, nativeTextFontCss, nativeTextFontStack } from './googleFonts';
 import {
@@ -1030,7 +1031,7 @@ function varyingSlotMapsOrUndefined(map: Map<string, string>): Map<string, strin
 export function generateComponentCode(
   project: ComponentProject,
   format: 'tsx' | 'jsx',
-): { componentName: string; fileName: string; code: string; fontStylesheets: string[] } {
+): { componentName: string; fileName: string; code: string; fontStylesheets: string[]; localFonts: LocalFontDependency[] } {
   const ts = format === 'tsx';
   const engine: MotionEngine = project.motionEngine ?? 'framer-motion';
   const componentName = sanitizeIdentifier(project.fileName, 'Untitled');
@@ -1102,9 +1103,16 @@ export function generateComponentCode(
     ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent${hasNativePaint ? ', type ElementType' : ''}${decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
     : '';
   const fragmentImport = hasArtworkPaint || rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
-  const fontStylesheets = [...new Set(visibleLayers.flatMap(layer => layer.kind === 'text' ? nativeTextFontStack(layer.font, layer.text).map(googleFontStylesheetUrl) : []))];
+  const fontStacks = visibleLayers.flatMap(layer => layer.kind === 'text' ? nativeTextFontStack(layer.font, layer.text) : []);
+  const fontStylesheets = [...new Set(fontStacks.filter(font => !font.localAsset).map(googleFontStylesheetUrl))];
+  const localFonts = [...new Map(fontStacks.flatMap(font => {
+    const local = localFontDependency(font);
+    return local ? [[local.id, local] as const] : [];
+  })).values()];
   const fontNotes = fontStylesheets.length ? '// To use the authored web fonts, load these CSS stylesheets in your host app (system fallback is included):\n' + fontStylesheets.map(url => '// ' + url).join('\n') + '\n' : '';
-  const imports = `${fontNotes}${engineImport}import { ${fragmentImport}${hooks}${reactTypeImports} } from 'react';\n\n`;
+  const localNotes = localFonts.map(font => '// Local font: register your licensed ' + font.family +
+    ' file (' + font.fileName + ') as "' + font.alias + '".\n').join('');
+  const imports = `${fontNotes}${localNotes}${engineImport}import { ${fragmentImport}${hooks}${reactTypeImports} } from 'react';\n\n`;
 
   const tsFrameTypes = ts
     ? `type RootFrame = { x: number; y: number; rotate: number; scale: number; transform: string; reflection?: string };\n` +
@@ -1376,6 +1384,7 @@ export function generateComponentCode(
     fileName,
     code: imports + tsFrameTypes + propsType + motionPreamble + body,
     fontStylesheets,
+    localFonts,
   };
 }
 

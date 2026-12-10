@@ -186,7 +186,7 @@ try {
       await button('Roboto Flex').waitFor();
       assert.equal(await button('Roboto Flex').getAttribute('aria-pressed'), 'true');
       await chooseField(field('Font source'), 'local');
-      assert.ok(await button('Import custom font').isDisabled());
+      assert.ok(await button('Import custom font').isEnabled());
       await page.keyboard.press('Escape');
       await button('Personalize theme').click();
       await button('Dark theme').click();

@@ -1,5 +1,5 @@
 import { reflectArtwork } from './reflectArtwork';
-import React, { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { shapeEnterSpring, useLayoutMotion } from '../motion';
 import type { EditorToolId } from './commands';
@@ -43,9 +43,8 @@ import {
   type Srt2D,
 } from './transforms';
 import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
-import { NATIVE_TEXT_HEIGHT, NATIVE_TEXT_WIDTH } from './nativeTextModel';
+import { NATIVE_TEXT_HEIGHT, NATIVE_TEXT_WIDTH, type TextPlacement } from './nativeTextModel';
 import { NativeText, NativeTextEditor } from './NativeText';
-import { createIconDefaults, createInitialProject } from './defaults';
 import { clientToCanvasCartesian, INITIAL_VIEWPORT, zoomViewportAtCenter, zoomViewportAtClientPoint, type ViewportState } from './viewport';
 import {
   clamp,
@@ -68,8 +67,6 @@ import {
   type VectorSubpath,
   type VectorGeometry,
 } from './types';
-
-const CanvasDiagnostics = lazy(() => import('./CanvasDiagnostics'));
 
 type HandleCorner = 'nw' | 'ne' | 'se' | 'sw';
 
@@ -113,6 +110,7 @@ type DragSession =
       kind: 'resize-layer';
       layerId: string;
       isGroup: boolean;
+      isText: boolean;
       corner: HandleCorner;
       startClientX: number;
       startClientY: number;
@@ -140,6 +138,16 @@ type DragSession =
       startClientY: number;
       startCanvas: { x: number; y: number };
       zoom: number;
+    }
+  | {
+      kind: 'draw-text';
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      startLocal: { x: number; y: number };
+      parent: Srt2D;
+      parentId?: string;
+      stateId: string;
     };
 
 type CanvasStageProps = {
@@ -162,7 +170,7 @@ type CanvasStageProps = {
   textEditLayerId: string | null;
   onBeginTextEdit: (id: string) => void;
   onFinishTextEdit: (id: string, content: string | null) => void;
-  onFinishTextPlacement: (point: { x: number; y: number }, content: string | null) => void;
+  onFinishTextPlacement: (placement: TextPlacement, content: string | null) => void;
   pointEdit: PointEditSelection | null;
   onStartPointEdit: (id: string) => void;
   onSelectVectorAnchors: (ids: string[]) => void;
@@ -175,7 +183,6 @@ type CanvasStageProps = {
   selectedInPreview: boolean;
   motionEngine: MotionEngine;
   activeTransition: ActiveTransition;
-  previewPaused: boolean;
   previewHandlers: ReturnType<typeof useStateInteractionMachine>['handlers'];
   enteringLayerIds?: string[];
   onLayerEnterComplete?: (layerId: string) => void;
@@ -215,6 +222,7 @@ export function ComponentComposition({
   textEditLayerId,
   onFinishTextEdit,
   textPlacement,
+  textSketch,
   onFinishTextPlacement,
   onPointerDownHandle,
   enteringLayerIds,
@@ -235,7 +243,8 @@ export function ComponentComposition({
   onClickLayer?: (layerId: string, e: React.MouseEvent<HTMLDivElement>) => void;
   textEditLayerId?: string | null;
   onFinishTextEdit?: (id: string, content: string | null) => void;
-  textPlacement?: { x: number; y: number } | null;
+  textPlacement?: TextPlacement | null;
+  textSketch?: TextPlacement | null;
   onFinishTextPlacement?: (content: string | null) => void;
   onPointerDownHandle?: (
     layerId: string,
@@ -263,6 +272,19 @@ export function ComponentComposition({
       : null;
 
   const showHandlesForId = interactive && selectedIds.length === 1 ? selectedIds[0] : null;
+  function renderTextDraft(parentId?: string) {
+    const draft = textPlacement ?? textSketch;
+    if (!draft || draft.parentId !== parentId) return null;
+    const style = {
+      left: draft.x - draft.width / 2, top: -draft.y - draft.height / 2,
+      width: draft.width, height: draft.height,
+    };
+    return textPlacement && onFinishTextPlacement
+      ? <div className="native-text-draft" style={style}>
+        <NativeTextEditor initial="" onFinish={onFinishTextPlacement} />
+      </div>
+      : <div className="shape-draw-box" aria-hidden="true" style={style} />;
+  }
 
   const renderNode = (layer: LayerBase): React.ReactNode => {
     if (!layer.visible) return null;
@@ -302,6 +324,7 @@ export function ComponentComposition({
         >
           {reflectArtwork(states, layer.id, props, <>
           {children.map(renderNode)}
+          {renderTextDraft(layer.id)}
 
           {showHandles && (
             <span className="handles" aria-hidden="true">
@@ -513,10 +536,7 @@ export function ComponentComposition({
       )}
 
       {rootLayers.map(renderNode)}
-      {textPlacement && onFinishTextPlacement && <div className="native-text-draft" style={{
-        left: textPlacement.x - NATIVE_TEXT_WIDTH / 2, top: -textPlacement.y - NATIVE_TEXT_HEIGHT / 2,
-        width: NATIVE_TEXT_WIDTH, height: NATIVE_TEXT_HEIGHT,
-      }}><NativeTextEditor initial="" onFinish={onFinishTextPlacement} /></div>}
+      {renderTextDraft()}
 
       {interactive && multiBox && (
         <div
@@ -610,7 +630,6 @@ export function CanvasStage({
   selectedInPreview,
   motionEngine,
   activeTransition,
-  previewPaused,
   previewHandlers,
   enteringLayerIds,
   onLayerEnterComplete,
@@ -634,7 +653,7 @@ export function CanvasStage({
 }: CanvasStageProps) {
   const artboardRef = useRef<HTMLDivElement>(null);
   const textExitPointer = useRef(false);
-  const [textDraftPoint, setTextPlacement] = useState<{ x: number; y: number; stateIndex: number } | null>(null);
+  const [textDraftPoint, setTextPlacement] = useState<(TextPlacement & { stateIndex: number }) | null>(null);
   const textPlacement = textDraftPoint?.stateIndex === stateIndex ? textDraftPoint : null;
   useEffect(() => {
     if (preview || activeTool !== 'text') setTextPlacement(null);
@@ -654,6 +673,11 @@ export function CanvasStage({
   const [dragging, setDragging] = useState(false);
   const [marqueeBox, setMarqueeBox] = useState<BoundingBox2D | null>(null);
   const [drawBox, setDrawBox] = useState<BoundingBox2D | null>(null);
+  const [textSketch, setTextSketch] = useState<TextPlacement | null>(null);
+  useEffect(() => {
+    if (dragRef.current?.kind === 'draw-text') dragRef.current = null;
+    setTextSketch(null);
+  }, [activeTool, stateIndex, enteredGroupId, preview]);
 
   const cancelPendingEndDrag = () => {
     if (endDragRafRef.current !== null) {
@@ -977,6 +1001,7 @@ export function CanvasStage({
       kind: 'resize-layer',
       layerId,
       isGroup: layer?.kind === 'group',
+      isText: layer?.kind === 'text',
       corner,
       startClientX: e.clientX,
       startClientY: e.clientY,
@@ -1012,11 +1037,15 @@ export function CanvasStage({
     const rect = artEl.getBoundingClientRect();
     const canvasPt = clientToCanvasCartesian(e.clientX, e.clientY, rect, viewport);
     if (activeTool === 'text' && e.isPrimary && e.button === 0) {
-      // Keep the pointer's default focus action from blurring the new textarea.
       e.preventDefault();
       if (!textPlacement) {
-        const rel = relativeSrt({ ...rootProps, scale: rootProps.scale || 1 }, { ...canvasPt, rotation: 0, scale: 1 }).srt;
-        setTextPlacement({ x: Math.round(rel.x + NATIVE_TEXT_WIDTH / 2), y: Math.round(rel.y - NATIVE_TEXT_HEIGHT / 2), stateIndex });
+        const parentId = enteredGroupId ?? undefined;
+        const parent = parentId ? getLayerWorldSrt(layers, states, stateIndex, parentId) : rootProps;
+        const local = relativeSrt(parent, { ...canvasPt, rotation: 0, scale: 1 });
+        if (local.degenerate) return;
+        artEl.setPointerCapture(e.pointerId);
+        dragRef.current = { kind: 'draw-text', pointerId: e.pointerId, startLocal: local.srt,
+          startClientX: e.clientX, startClientY: e.clientY, parentId, parent, stateId: activeState.id };
       }
       return;
     }
@@ -1072,6 +1101,17 @@ export function CanvasStage({
     beginDragSession();
   }
 
+  function textFrameAt(session: Extract<DragSession, { kind: 'draw-text' }>, e: React.PointerEvent<HTMLDivElement>): TextPlacement {
+    const { startLocal, parentId } = session;
+    const end = clientToCanvasCartesian(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), viewport);
+    const local = relativeSrt(session.parent, { ...end, rotation: 0, scale: 1 }).srt;
+    const width = Math.max(16, Math.round(Math.abs(local.x - startLocal.x)));
+    const height = Math.max(16, Math.round(Math.abs(local.y - startLocal.y)));
+    return { x: cleanNumber(Math.min(startLocal.x, local.x) + width / 2),
+      y: cleanNumber(Math.max(startLocal.y, local.y) - height / 2),
+      width, height, parentId };
+  }
+
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const session = dragRef.current;
     const click = layerClicks.current;
@@ -1088,6 +1128,11 @@ export function CanvasStage({
     if (!session || preview) return;
     const dxScreen = e.clientX - session.startClientX;
     const dyScreen = e.clientY - session.startClientY;
+
+    if (session.kind === 'draw-text') {
+      if (session.pointerId === e.pointerId && Math.hypot(dxScreen, dyScreen) >= 4) setTextSketch(textFrameAt(session, e));
+      return;
+    }
 
     if (session.kind === 'pan-viewport') {
       onChangeViewport(prev => ({
@@ -1270,7 +1315,8 @@ export function CanvasStage({
         const dh = nextH - session.startHeight;
         const localShiftX = (signX * dw) / 2;
         const localShiftY = (signY * dh) / 2;
-        const shift = applySrtToPoint({ ...session.local, scale: 1 }, { x: localShiftX, y: -localShiftY });
+        const shift = applySrtToPoint({ ...session.local, scale: session.isText ? session.startScale : 1 },
+          { x: localShiftX, y: -localShiftY });
         onTransformLayer(session.layerId, {
           width: nextW,
           height: nextH,
@@ -1341,6 +1387,20 @@ export function CanvasStage({
     if (e && editingPoints) pointEditor.end(e);
     const session = dragRef.current;
     if (!session) return;
+    if (session.kind === 'draw-text') {
+      if (e && session.pointerId !== e.pointerId) return;
+      dragRef.current = null;
+      setTextSketch(null);
+      if (e?.type === 'pointerup' && activeTool === 'text' && session.stateId === activeState.id) {
+        const { startLocal, parentId } = session;
+        const isDrag = Math.hypot(e.clientX - session.startClientX, e.clientY - session.startClientY) >= 4;
+        setTextPlacement({ ...(isDrag ? textFrameAt(session, e) : {
+          x: cleanNumber(startLocal.x + NATIVE_TEXT_WIDTH / 2), y: cleanNumber(startLocal.y - NATIVE_TEXT_HEIGHT / 2),
+          width: NATIVE_TEXT_WIDTH, height: NATIVE_TEXT_HEIGHT, parentId,
+        }), stateIndex });
+      }
+      return;
+    }
     dragRef.current = null;
     setSnapGuides({ x: null, y: null });
 
@@ -1421,7 +1481,6 @@ export function CanvasStage({
   const zoomPct = Math.round(viewport.zoom * 100);
   const contrast = useMemo(() => resolveBoardContrast(boardBackground), [boardBackground]);
   const cursor = useMemo(() => boardCursor(canvasCursor, contrast.ink, contrast.edge), [canvasCursor, contrast]);
-  const showDiagnostics = typeof window !== 'undefined' && new URLSearchParams(location.search).get('debugCanvas') === '1';
 
   return (
     <div
@@ -1433,37 +1492,6 @@ export function CanvasStage({
         '--composition-path-transition': componentTransitions.path,
       } as React.CSSProperties}
     >
-      {showDiagnostics && <Suspense fallback={null}><CanvasDiagnostics board={artboardRef} readContext={() => {
-        const index = preview ? previewStateIndex : stateIndex;
-        const transform = (props: Srt2D) => {
-          const { x, y, rotation, scale, flipX, flipY } = props;
-          return { x, y, rotation, scale, flipX, flipY };
-        };
-        return {
-          viewport, mode: preview ? 'preview' : 'design', stateIndex: index, selection: selection.type,
-          rootTransform: transform(resolveRootProps(states, index)), enteredGroupId, motionEngine, activeTransition, previewPaused,
-          gesture: { tool: activeTool, dragging, dragKind: dragRef.current?.kind ?? null, spacePanning,
-            editingPoints, textEditing: Boolean(textEditLayerId), drawingPenPath: Boolean(pen.worldDraft) },
-          enteringLayerIds: enteringLayerIds ?? [],
-          layers: selectedIds.slice(0, 24).map(id => {
-            const layer = layerMap.get(id);
-            return {
-              id, kind: layer?.kind, shapeType: layer?.shapeType,
-              local: transform(resolveLayerProps(states, index, id)),
-              world: getLayerWorldSrt(layers, states, index, id),
-            };
-          }),
-        };
-      }} renderFixture={(rotation, graphic) => {
-        const { states: [state] } = createInitialProject();
-        return <ComponentComposition
-          interactive
-          layers={[{ id: 'canvas-debug-arrow', kind: 'icon', visible: true, name: 'Diagnostic arrow', graphic }]}
-          states={[{ ...state!, layers: { 'canvas-debug-arrow': {
-            ...createIconDefaults(), width: 72, height: 44, fillPaint: { kind: 'solid', color: '#294673', opacity: 1 },
-            rotation,
-          } } }]} stateIndex={0} />;
-      }} /></Suspense>}
       <div className="canvas-stage-shell">
         <div
           ref={artboardRef}
@@ -1497,6 +1525,9 @@ export function CanvasStage({
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
+          onLostPointerCapture={event => {
+            if (dragRef.current?.kind === 'draw-text') endDrag(event);
+          }}
           onPointerDown={handleArtboardPointerDown}
           onPointerLeave={() => {
             layerClicks.current = null;
@@ -1681,10 +1712,11 @@ export function CanvasStage({
               textEditLayerId={textEditLayerId}
               onFinishTextEdit={onFinishTextEdit}
               textPlacement={textPlacement}
+              textSketch={textSketch}
               onFinishTextPlacement={content => {
                 if (!textPlacement) return;
                 setTextPlacement(null);
-                onFinishTextPlacement({ x: textPlacement.x, y: textPlacement.y }, content);
+                onFinishTextPlacement(textPlacement, content);
               }}
               onPointerDownHandle={handlePointerDownHandle}
             />

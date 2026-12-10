@@ -2,6 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { BUNDLED_GOOGLE_SANS_FLEX, loadNativeGoogleFont, nativeFontFamily, nativeTextFontCss, nativeTextFontStack } from './googleFonts';
 import { openTypeVariations } from './openTypeVariations';
 import type { NativeFontAxis, NativeFontInstance, NativeTextFont } from './types';
+import { getLocalFont, localFontDescriptors, subscribeLocalFonts } from './localFontStore';
+import { localFontAlias } from './localFontBytes';
 
 const sources: Record<string, { id: string; file: string; fallback?: string; italic?: string }> = {
   'Google Sans Flex': { id: 'google-sans-flex', file: 'googlesansflex/GoogleSansFlex[ROND,opsz,slnt,wdth,wght].ttf' },
@@ -10,7 +12,7 @@ const sources: Record<string, { id: string; file: string; fallback?: string; ita
   Inter: { id: 'inter', file: 'inter/Inter[opsz,wght].ttf', italic: 'inter/Inter-Italic[opsz,wght].ttf' },
 };
 
-type Face = { alias: string; axes: NativeFontAxis[]; instances: NativeFontInstance[]; source: 'variable' | 'bundled' };
+type Face = { alias: string; axes: NativeFontAxis[]; instances: NativeFontInstance[]; source: 'variable' | 'bundled' | 'local'; registered?: FontFace };
 const faces = new Map<string, Promise<Face | undefined>>();
 const resolvedFaces = new Map<string, Face | null>();
 const listeners = new Set<() => void>();
@@ -31,7 +33,17 @@ function sourceFor(font: NativeTextFont) {
   if (id) return { id: id + (font.style === 'italic' ? '-italic' : '') };
 }
 
-const faceKey = (font: NativeTextFont) => font.family + ':' + font.style;
+const faceKey = (font: NativeTextFont) => font.localAsset ? 'local:' + font.localAsset.id : font.family + ':' + font.style;
+
+function invalidate(key: string) {
+  const registered = resolvedFaces.get(key)?.registered;
+  if (registered) document.fonts.delete(registered);
+  faces.delete(key);
+  resolvedFaces.delete(key);
+  notify();
+}
+
+subscribeLocalFonts(id => invalidate('local:' + id));
 
 async function readFont(url: string) {
   try {
@@ -61,13 +73,25 @@ async function discoverFont(font: NativeTextFont) {
 
 function loadAuthoredFace(font: NativeTextFont) {
   const source = sourceFor(font);
-  if (!source) return Promise.resolve(undefined);
+  const local = font.localAsset;
+  if (!source && !local) return Promise.resolve(undefined);
   const key = faceKey(font);
   const pending = faces.get(key);
   if (pending) return pending;
   const task = (async () => {
+    if (local) {
+      try {
+        const asset = await getLocalFont(local.id);
+        if (!asset || asset.font.family !== font.family || asset.font.localAsset?.format !== local.format) return;
+        const alias = localFontAlias(local.id);
+        const registered = await new FontFace(alias, asset.bytes, localFontDescriptors(asset.font)).load();
+        return { alias, axes: asset.font.metadata?.axes ?? [], instances: asset.font.metadata?.instances ?? [],
+          source: 'local' as const, registered };
+      } catch { return undefined; }
+    }
+    if (!source) return;
     const alias = 'CAC Authored ' + source.id;
-    const local = import.meta.env.BASE_URL + 'fonts/authored-' + source.id + '.ttf';
+    const stagedUrl = import.meta.env.BASE_URL + 'fonts/authored-' + source.id + '.ttf';
     async function register(url: string): Promise<Face | undefined> {
       const bytes = await readFont(url);
       if (!bytes) return;
@@ -87,7 +111,7 @@ function loadAuthoredFace(font: NativeTextFont) {
         })) };
       } catch { /* Try the other source before offering the limited local face. */ }
     }
-    const staged = await register(local);
+    const staged = await register(stagedUrl);
     if (staged) return staged;
     const candidate = 'file' in source ? upstream(source.file) : await discoverFont(font);
     if (candidate) {
@@ -110,6 +134,8 @@ function loadAuthoredFace(font: NativeTextFont) {
     }
     return undefined;
   })().then(face => {
+    if (faces.get(key) !== task) return;
+    if (face?.registered) document.fonts.add(face.registered);
     resolvedFaces.set(key, face ?? null);
     notify();
     return face;
@@ -123,16 +149,15 @@ export function useAuthoredFontFace(font?: NativeTextFont) {
   const result = useSyncExternalStore(subscribe, () => resolvedFaces.get(key), () => undefined);
   useEffect(() => {
     if (font) void loadAuthoredFace(font);
-  }, [key]);
+  }, [key, result]);
   const retryFace = () => {
     if (!font || result === undefined) return;
-    faces.delete(key);
-    resolvedFaces.delete(key);
-    notify();
+    invalidate(key);
     void loadAuthoredFace(font);
   };
-  return { face: result ?? undefined, pending: Boolean(font && sourceFor(font) && result === undefined),
-    retryFace, canRetry: Boolean(font && sourceFor(font)) };
+  const supported = Boolean(font && (font.localAsset || sourceFor(font)));
+  return { face: result ?? undefined, pending: supported && result === undefined,
+    missing: Boolean(font?.localAsset && result === null), retryFace, canRetry: supported };
 }
 
 export function authoredFontCss(font: NativeTextFont | undefined, text: string, face?: Face) {
@@ -144,7 +169,8 @@ export function authoredFontCss(font: NativeTextFont | undefined, text: string, 
   }));
   return {
     ...nativeTextFontCss({ ...font, axes }, text),
-    fontFamily: JSON.stringify(face.alias) + ', ' + ('fontFamily' in css ? css.fontFamily : 'system-ui, sans-serif'),
+    fontFamily: face.source === 'local' && 'fontFamily' in css ? css.fontFamily
+      : JSON.stringify(face.alias) + ', ' + ('fontFamily' in css ? css.fontFamily : 'system-ui, sans-serif'),
   };
 }
 

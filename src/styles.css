@@ -334,6 +334,27 @@ nav { display: flex; align-items: center; gap: .35rem; }
 .empty-sub { margin: 0 auto 1.1rem; max-width: 28rem; color: var(--muted); font-size: .88rem; }
 .empty-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; }
 .template-handoff-toast { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(.9rem, env(safe-area-inset-bottom)); z-index: 65; display: inline-flex; align-items: center; gap: .55rem; max-width: min(30rem, calc(100vw - 2rem)); padding: .48rem .75rem; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-size: .78rem; box-shadow: var(--dialog-shadow); }
+.deployment-update {
+  position: fixed;
+  inset-inline-end: 1rem;
+  bottom: max(4.5rem, env(safe-area-inset-bottom));
+  z-index: 66;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  max-inline-size: min(28rem, calc(100% - 2rem));
+  padding: .65rem .8rem;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: var(--dialog-shadow);
+  font-size: .85rem;
+}
+.deployment-update p { margin: 0; }
+.deployment-update [role="alert"] { margin-block-start: .3rem; }
+.deployment-update-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-inline-start: auto; }
 .confirm-template-dialog { width: min(26rem, calc(100% - 2rem)); }
 .confirm-template-inner { display: grid; gap: .75rem; padding: 1.25rem; }
 .confirm-template-inner h2 { margin: 0; font-size: 1.2rem; letter-spacing: -.02em; }

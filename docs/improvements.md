@@ -4,8 +4,10 @@ Baseline: user-reported successful independent React ZIP test with Default, Hove
 
 ## Phase 1 — UI polish (next sprint)
 
-- 7R.3A-R3 follows failed manual acceptance. The genuine 1,961-family snapshot is generated. The authored face and chrome are separated and supported axes depend on the loaded binary. Full Google Sans Flex and Roboto Flex glyph verification remains open until the official variable assets are available. Repeat the user's manual checks before 7R.3B.
-- After 7R.3A manual review, continue with 7R.3B local imports, 7R.4 text Fill and canvas sizing, and 7R.4M-A–D editable ranges, state typography, lifecycle presets, ripple/pressure and cross-engine verification. See [Text Motion](text-motion.md). Keep comprehensive UI and typography verification in 7R.5 and GEO-01–04 after it.
+- **7R.5 WOFF2 compatibility.** Close local WOFF2 metadata decoding and variable-axis parity in browsers without native Brotli decompression. 7R.3B passed the user's 26 manual checks. Keep its storage, font identity and export contracts intact.
+
+- The genuine 1,961-family snapshot is generated. The authored face stays separate from chrome and enabled axes depend on the loaded binary. 7R.3A-R4 verified the supplied Google Sans Flex and Roboto Flex release files in Chromium and WebKit. Live remote delivery is a separate check.
+- 7R.4 has verified the deployment update flow, typography units and alignment, and fixed-frame placement and resizing. Finish automatic text sizing, dedicated text Fill and the focused 7R.4 parity checks before 7R.4M-A-D. See [Text Motion](text-motion.md). Keep comprehensive UI and typography verification in 7R.5 and GEO-01-04 after it.
 - [x] Shape insertion: subtle spring scale-in from a small nonzero scale, with restrained overshoot and settle, inspired by classical character animation. Animate an editor-only wrapper so authored transforms and exported animations remain unchanged. Respect reduced motion.
 - [x] Remove duplicate Shape, Icons and SVG controls from Layers. Keep Add Shape, Icons and Import SVG centered in the top toolbar, independent of side content widths; adapt gracefully at narrow widths.
 - [x] Replace Saved (count) with compact accessible save status: check when saved, spinner while saving, distinct unsaved/error state. Place New beside editable project name (Untitled). Preserve existing project management and save behavior; do not imply persistence before success.
@@ -180,12 +182,12 @@ Batch 7 followed UI-05 technical closeout. Native text, the starter font catalog
 2. **UI-QA-R2** corrects viewport sizing, picker clearance, scalar sliders, desktop precision grids, stroke joins and the title glyph. The board controls editor contrast. Transparent text commits on click-away or Escape with IME safety. Prototype hosts native text animation. Accepted for progression.
 3. **7R.3A-P** compacts the Position, Alignment and Appearance sections, moves shared numeric units beside their values, and reserves room for complete stop percentages and HEX values.
 4. **7R.3A** adds the simplified full Google Fonts browser with the 13 curated initial families, actual on-demand family specimens, accurate variants, compact script filters, recents, offline states and static-first versioned metadata. Keep authored text out of requests. Preserve the legacy system fallback for existing projects.
-5. **7R.3B** adds explicit local TTF, OTF, WOFF and WOFF2 imports, stable IndexedDB references, variant and duplicate handling, storage and missing-font recovery, and safe removal. Keep binaries client-side. Preserve authored font references in TSX/JSX and generate relative declarations and setup instructions for Starter ZIPs without redistributing the binaries. Review isolated in-memory preview support.
+5. **7R.3B** adds client-side local TTF, OTF, WOFF and WOFF2 imports, IndexedDB references, variants, collision handling, missing-font recovery and safe hiding. Standalone Preview registers verified bytes over its existing isolated channel. Starter ZIPs include a font manifest and only embed eligible binaries after explicit authorization. WOFF2 axis inspection depends on Brotli support in the browser. Manual acceptance remains pending.
 6. **7R.4** adds supported Auto line height, tracking units, fixed-box vertical alignment, Auto width, Auto height and Fixed size, actual font metrics, transform-safe caret and bounds, and solid text Fill with history, state overrides, persistence and export. Preserve legacy appearance and editable Unicode.
 7. **7R.4M** adds state typography/variable axes, state enter and exit presets, flex ripple, Text Pressure and compatible content transitions, then verifies them across engines. See [Text Motion](text-motion.md).
 8. **7R.5** closes with comprehensive UI, multilingual typography and three-engine export regression.
 
-7R.3A-P is ready for review. The font browser implementation and focused fixtures passed. The [catalog generator, browser history and acceptance criteria](font-catalog.md) are documented. The authoritative snapshot and live font loading remain open behind network access. Stop for review before 7R.3B. Geometry and website work stay queued.
+The [catalog snapshot, browser history and local font contract](font-catalog.md) are documented. Live hosted font verification remains open behind network access. Geometry and website work stay queued.
 
 | Stage | Proposed outcome |
 | --- | --- |

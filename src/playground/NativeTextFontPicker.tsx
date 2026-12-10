@@ -5,9 +5,30 @@ import { type FontCatalog, type FontCatalogEntry, loadFontCatalog, resolveCatalo
 import { safeFontName } from './fontMetadata';
 import { BUNDLED_GOOGLE_SANS_FLEX, CURATED_FONT_CATALOG, NATIVE_FONT_SCRIPTS, closestFontVariant, loadFontSpecimen, nativeTextFontCss } from './googleFonts';
 import type { NativeTextFont } from './types';
+import { useAuthoredFontCss, useAuthoredFontFace } from './authoredFontFace';
+import { hideLocalFont, importLocalFont, type LocalFontListing } from './localFontStore';
+import { useLocalFontAssets } from './useLocalFontAssets';
 
 const recentKey = 'cac.recent-font-families.v1';
 const pageSize = 24;
+
+function LocalOption({ asset, selected, pick, hide }: {
+  asset: LocalFontListing; selected: boolean; pick: () => void; hide: () => void;
+}) {
+  const { font } = asset;
+  const css = useAuthoredFontCss(font, font.family);
+  const description = [asset.subfamily, asset.version, asset.metadataLimited && 'Metadata unavailable', asset.fileName].filter(Boolean).join(' · ');
+  return <div className="typography-search-row">
+    <button type="button" className="typography-font-option local-font-option" aria-pressed={selected}
+      aria-label={font.family + ' · ' + asset.fileName} onClick={pick}>
+      <span className="typography-font-name" style={css} title={description}>{font.family}</span>
+      <span className="local-font-detail" title={description}>{description}</span>
+      {selected && <Icon name="check" size={16} />}
+    </button>
+    <button type="button" className="layer-mini-btn" aria-label={'Hide ' + asset.fileName + ' from Local fonts'}
+      title="Hide from the list and keep existing projects working" onClick={hide}><Icon name="close" size={16} /></button>
+  </div>;
+}
 function readRecent(): string[] {
   try {
     const names: unknown = JSON.parse(localStorage.getItem(recentKey) ?? '[]');
@@ -65,7 +86,12 @@ export function NativeTextFontPicker({ current, onChange, onClose }: {
   const [query, setQuery] = useState('');
   const [script, setScript] = useState('all');
   const [filterOpen, setFilterOpen] = useState(false);
-  const [source, setSource] = useState<'google' | 'local'>('google');
+  const [source, setSource] = useState<'google' | 'local'>(current?.localAsset ? 'local' : 'google');
+  const { assets, failed: localFailed } = useLocalFontAssets(source === 'local');
+  const { missing } = useAuthoredFontFace(source === 'local' && current?.localAsset ? current : undefined);
+  const [importing, setImporting] = useState(false);
+  const [localMessage, setLocalMessage] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
   const [catalog, setCatalog] = useState<FontCatalog>();
   const [catalogState, setCatalogState] = useState<'idle' | 'loading' | 'unavailable'>('idle');
   const [retry, setRetry] = useState(0);
@@ -92,7 +118,7 @@ export function NativeTextFontPicker({ current, onChange, onClose }: {
 
   const available = useMemo(() => {
     const entries = new Map<string, FontCatalogEntry>(CURATED_FONT_CATALOG.map(family => [family.name, family]));
-    if (current?.metadata) entries.set(current.family, { name: current.family, ...current.metadata });
+    if (current?.metadata && !current.localAsset) entries.set(current.family, { name: current.family, ...current.metadata });
     if (!entries.has(BUNDLED_GOOGLE_SANS_FLEX.name)) entries.set(BUNDLED_GOOGLE_SANS_FLEX.name, BUNDLED_GOOGLE_SANS_FLEX);
     for (const family of catalog?.families ?? []) {
       if (!family.mirror || !entries.has(family.name)) entries.set(family.name, family);
@@ -114,6 +140,24 @@ export function NativeTextFontPicker({ current, onChange, onClose }: {
   }).sort((a, b) => a.rank - b.rank || a.family.name.localeCompare(b.family.name, 'en')).map(match => match.family),
   [available, browsing, script, q]);
   const results = browsing ? matches : initial;
+  const localResults = assets?.filter(asset => (!asset.hidden || asset.id === current?.localAsset?.id) &&
+    [asset.font.family, asset.fileName, asset.subfamily].some(value => value?.toLowerCase().includes(q))) ?? [];
+
+  async function importFiles(files: File[]) {
+    setImporting(true);
+    const feedback: string[] = [];
+    for (const file of files) {
+      try {
+        const { asset, duplicate } = await importLocalFont(file);
+        feedback.push(asset.font.family + (duplicate ? ' is already imported.' : ' imported.') +
+          (asset.metadataLimited ? ' WOFF2 axis metadata is unavailable in this browser.' : ''));
+      } catch (error) {
+        feedback.push(file.name + ' — ' + (error instanceof Error ? error.message : 'Local font storage is unavailable.'));
+      }
+    }
+    setLocalMessage(feedback.join(' '));
+    setImporting(false);
+  }
 
   function resetResults() {
     setCount(pageSize);
@@ -174,10 +218,32 @@ export function NativeTextFontPicker({ current, onChange, onClose }: {
     </div>
     <MaterialSelect label="Font source" value={source}
       options={[{ value: 'google', label: 'Google Fonts' }, { value: 'local', label: 'Local fonts' }]}
-      onChange={next => { resetResults(); setSource(next === 'local' ? 'local' : 'google'); }} />
+      onChange={next => { resetResults(); setQuery(''); setSource(next === 'local' ? 'local' : 'google'); }} />
     {source === 'local' ? <>
-      <p className="coord-hint">Local font import is planned for the next font milestone.</p>
-      <button type="button" className="tool-chip" disabled>Import custom font</button>
+      <div className="typography-search-row typography-search-field">
+        <Icon name="search" size={16} />
+        <input ref={search} data-initial-focus type="search" aria-label="Search Local fonts" placeholder="Search fonts" value={query}
+          onChange={event => setQuery(event.currentTarget.value)} onKeyDown={navigate} />
+      </div>
+      <input type="file" ref={fileInput} aria-label="Choose local font files" hidden multiple accept=".ttf,.otf,.woff,.woff2"
+        onChange={event => {
+          const files = [...event.currentTarget.files ?? []];
+          event.currentTarget.value = '';
+          if (files.length) void importFiles(files);
+        }} />
+      <button type="button" className="tool-chip typography-more-fonts" disabled={importing} onClick={() => fileInput.current?.click()}>
+        {importing ? 'Importing…' : 'Import custom font'}
+      </button>
+      {missing && <p className="coord-hint" role="status">Local font missing. Re-import the original file to restore this text.</p>}
+      {localFailed && <p className="coord-hint" role="status">Local font storage is unavailable.</p>}
+      {localMessage && <p className="coord-hint local-font-feedback" role="status">{localMessage}</p>}
+      <div ref={options} className="typography-font-list" role="group" aria-label="Available local fonts" onKeyDown={navigate}>
+        {localResults.map(asset => <LocalOption key={asset.id} asset={asset} selected={current?.localAsset?.id === asset.id}
+          pick={() => onChange(current?.localAsset?.id === asset.id ? current : asset.font)}
+          hide={() => void hideLocalFont(asset.id).then(() => setLocalMessage('Font hidden. Existing projects can still use it.'),
+            () => setLocalMessage('Could not update local font storage.'))} />)}
+        {assets && !localResults.length && <p className="coord-hint">{query ? 'No matching local fonts' : 'No local fonts imported.'}</p>}
+      </div>
     </> : <>
       <div className="typography-search-row typography-search-field">
         <Icon name="search" size={16} />

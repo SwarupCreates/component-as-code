@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+declare const __CAC_BUILD_ID__: string;
+
 declare module 'virtual:tech-stack-icons' {
   export type TechStackCatalogKey = 'react' | 'typescript' | 'motion' | 'css3';
   export type TechStackVariant = 'light' | 'dark' | 'grayscale';

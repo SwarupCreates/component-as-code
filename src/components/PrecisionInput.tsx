@@ -185,7 +185,7 @@ export function NumberInput({
         autoComplete="off" spellCheck={false} aria-label={label} aria-description={unit ? description + ' (' + unit + ')' : description}
         aria-valuemin={min} aria-valuemax={max}
         aria-valuenow={unresolved && !scrubbing ? undefined : entered === undefined ? value : bound(entered)}
-        aria-valuetext={mixed && !scrubbing && draft === null ? 'Mixed' : `${inherited ? 'Inherited ' : ''}${draft ?? format(value)}${displayedUnit ? ' ' + displayedUnit : ''}`}
+        aria-valuetext={mixed && !scrubbing && draft === null ? hint : `${inherited ? 'Inherited ' : ''}${draft ?? format(value)}${displayedUnit ? ' ' + displayedUnit : ''}`}
         title={description} placeholder={hint}
         value={displayed} disabled={disabled} readOnly={readOnly}
         onFocus={event => event.currentTarget.select()}

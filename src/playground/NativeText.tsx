@@ -31,12 +31,15 @@ export function NativeTextEditor({ initial, font, typography, onFinish }: {
   onFinish: (content: string | null) => void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const measure = useRef<HTMLSpanElement>(null);
   const finished = useRef(false);
   const composing = useRef(false);
   const finishAfterComposition = useRef(false);
   const finishCallback = useRef(onFinish);
   finishCallback.current = onFinish;
   const [draft, setDraft] = useState(initial);
+  const [offset, setOffset] = useState(0);
+  const vertical = typography?.verticalAlign;
   const finish = (content: string) => {
     if (finished.current) return;
     finished.current = true;
@@ -55,34 +58,54 @@ export function NativeTextEditor({ initial, font, typography, onFinish }: {
     return () => document.removeEventListener('pointerdown', clickAway, true);
   }, []);
   const style = { ...nativeTypographyCss(typography), ...useAuthoredFontCss(font, draft) };
-  return <textarea
-    ref={input}
-    className="native-text-input"
-    aria-label="Canvas text"
-    placeholder="Type text"
-    dir="auto"
-    maxLength={MAX_NATIVE_TEXT_LENGTH}
-    style={style}
-    value={draft}
-    onPointerDown={e => e.stopPropagation()}
-    onClick={e => e.stopPropagation()}
-    onChange={e => setDraft(e.currentTarget.value)}
-    onCompositionStart={() => { composing.current = true; }}
-    onCompositionEnd={event => {
-      composing.current = false;
-      if (finishAfterComposition.current) finish(event.currentTarget.value);
-    }}
-    onBlur={event => {
-      if (composing.current) finishAfterComposition.current = true;
-      else finish(event.currentTarget.value);
-    }}
-    onKeyDown={event => {
-      event.stopPropagation();
-      if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-      if (event.key === 'Escape' || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
-        event.preventDefault();
-        finish(event.currentTarget.value);
-      }
-    }}
-  />;
+  useLayoutEffect(() => {
+    const editor = input.current;
+    const sample = measure.current;
+    if (!editor || !sample || !vertical) return;
+    const update = () => {
+      const room = Math.max(0, editor.clientHeight - sample.offsetHeight);
+      setOffset(vertical === 'middle' ? room / 2 : room);
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(sample);
+    observer.observe(editor, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, [vertical]);
+  return <>
+    {vertical && <span ref={measure} dir="auto" aria-hidden="true" style={{ ...style,
+      position: 'absolute', insetInline: 0, top: 0, visibility: 'hidden', pointerEvents: 'none',
+      height: 'auto', alignContent: 'start' }}>{draft + (!draft || draft.endsWith('\n') ? '\u200b' : '')}</span>}
+    <textarea
+      ref={input}
+      className="native-text-input"
+      aria-label="Canvas text"
+      placeholder="Type text"
+      dir="auto"
+      maxLength={MAX_NATIVE_TEXT_LENGTH}
+      style={{ ...style, alignContent: 'start', ...(vertical ? { paddingBlockStart: offset } : {}) }}
+      value={draft}
+      onPointerDown={e => e.stopPropagation()}
+      onClick={e => e.stopPropagation()}
+      onChange={e => setDraft(e.currentTarget.value)}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={event => {
+        composing.current = false;
+        if (finishAfterComposition.current) finish(event.currentTarget.value);
+      }}
+      onBlur={event => {
+        if (composing.current) finishAfterComposition.current = true;
+        else finish(event.currentTarget.value);
+      }}
+      onKeyDown={event => {
+        event.stopPropagation();
+        if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key === 'Escape' || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
+          event.preventDefault();
+          finish(event.currentTarget.value);
+        }
+      }}
+    />
+  </>;
 }

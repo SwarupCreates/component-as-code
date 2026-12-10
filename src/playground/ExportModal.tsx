@@ -9,6 +9,8 @@ import type { ComponentProject, MotionEngine } from './types';
 import { hasStatePathGeometry } from './vectorPath';
 import { createStarterZip, triggerBlobDownload } from './starterZip';
 import { launchPreview } from '../preview/launch';
+import { getLocalFont } from './localFontStore';
+import type { LocalFontPayload } from './localFontExport';
 
 type ExportModalProps = {
   open: boolean;
@@ -23,6 +25,7 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
   const [format, setFormat] = useState<'tsx' | 'jsx'>('tsx');
   const [tab, setTab] = useState<'component' | 'svgr'>('component');
   const [copied, setCopied] = useState(false);
+  const [includeLocalFonts, setIncludeLocalFonts] = useState(false);
   const engine: MotionEngine = project.motionEngine ?? 'framer-motion';
 
   useEffect(() => {
@@ -34,6 +37,7 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
       dialog.close();
     }
   }, [open]);
+  useEffect(() => { if (!open) setIncludeLocalFonts(false); }, [open]);
 
   const exported = useMemo(
     () => generateComponentCode(project, format),
@@ -76,8 +80,24 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
     onExport?.(format);
   }
 
-  function handleDownloadStarterZip() {
-    const zipBytes = createStarterZip(exported, format);
+  async function collectLocalFonts(forZip: boolean): Promise<LocalFontPayload[]> {
+    const assets: LocalFontPayload[] = [];
+    let bytes = 0;
+    for (const font of exported.localFonts.slice(0, 8)) {
+      const asset = await getLocalFont(font.id).catch(() => undefined);
+      if (!asset || (forZip && asset.embeddingRestricted) || bytes + asset.bytes.byteLength > 32 * 1024 * 1024) continue;
+      bytes += asset.bytes.byteLength;
+      assets.push({ font, bytes: asset.bytes });
+    }
+    return assets;
+  }
+
+  async function handleDownloadStarterZip() {
+    const assets = includeLocalFonts ? await collectLocalFonts(true) : [];
+    const zipBytes = createStarterZip(exported, format, { licensedFontBytes: new Map(assets.map(({ font, bytes }) => [font.id, bytes])) });
+    if (includeLocalFonts && assets.length !== exported.localFonts.length) {
+      setActionError('Some font files were unavailable, restricted, or over the bundle limit. Supply those licensed files using the ZIP manifest.');
+    }
     triggerBlobDownload(
       new Blob([zipBytes], { type: 'application/zip' }),
       `${exported.componentName}-starter.zip`,
@@ -182,12 +202,19 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
         {!showSvg && exported.fontStylesheets.length > 0 && <p className="coord-hint">
           The ZIP loads selected web fonts. The isolated preview uses local fallbacks.
         </p>}
+        {!showSvg && exported.localFonts.length > 0 && <div className="coord-hint">
+          <p>Local fonts require the licensed files or equivalent registered faces. The ZIP manifest lists the required aliases and paths.</p>
+          <button type="button" className="tool-chip" aria-pressed={includeLocalFonts}
+            onClick={() => setIncludeLocalFonts(value => !value)}>
+            {includeLocalFonts && <Icon name="check" size={14} />} Include local fonts I have permission to redistribute
+          </button>
+        </div>}
         {actionError && <p role="status">{actionError}</p>}
         <div className="export-foot">
           <button type="button" className="workbar-tool-btn" onClick={() => {
             setActionError('');
             onExport?.(format);
-            launchPreview(exported, setActionError);
+            launchPreview(exported, setActionError, exported.localFonts.length ? collectLocalFonts(false) : undefined);
           }}>
             <Icon name="openInNew" size={15} />
             <span>Preview in New Tab</span>

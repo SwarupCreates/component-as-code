@@ -1,5 +1,6 @@
 import type { NativeFontAxis, NativeTextFont } from './types';
 import { fontMetadata, safeFontName, type CatalogFamily } from './fontMetadata';
+import { fontFormats, localFontAlias } from './localFontBytes';
 
 type Family = {
   name: string;
@@ -70,7 +71,7 @@ const axisNames: Record<string, string> = {
 
 export function nativeFontAxes(font: NativeTextFont | undefined, supported?: readonly NativeFontAxis[], includeHidden = false) {
   if (!font) return [];
-  return (supported ?? nativeFontFamily(font)?.axes ?? []).filter(axis => axis.tag !== 'ital' && (includeHidden || !axis.hidden))
+  return (supported ?? nativeFontFamily(font)?.axes ?? []).filter(axis => (font.localAsset || axis.tag !== 'ital') && (includeHidden || !axis.hidden))
     .flatMap(axis => {
       const fallback = axis.tag === 'wght' && font.weight >= axis.min && font.weight <= axis.max ? font.weight : axis.initial;
       const displayed = font.axes?.[axis.tag] ?? fallback;
@@ -83,14 +84,19 @@ export function nativeFontInstanceIndex(font: NativeTextFont, family = nativeFon
   if (!family?.instances?.length) return -1;
   const displayed = Object.fromEntries(nativeFontAxes(font, family.axes, true).map(axis => [axis.tag, axis.displayed]));
   return family.instances.findIndex(instance => instance.style === font.style && family.axes.every(axis =>
-    instance.axes[axis.tag] === (axis.tag === 'ital' ? Number(font.style === 'italic') : displayed[axis.tag])));
+    instance.axes[axis.tag] === (axis.tag === 'ital' && !font.localAsset ? Number(font.style === 'italic') : displayed[axis.tag])));
 }
 
 export function normalizeNativeTextFont(value: unknown): NativeTextFont | undefined {
   if (!value || typeof value !== 'object') return undefined;
-  const { family, style, weight, axes, metadata } = value as Partial<NativeTextFont>;
+  const { family, style, weight, axes, metadata, localAsset } = value as Partial<NativeTextFont>;
   if (!safeFontName(family)) return undefined;
+  if (localAsset && (!/^[a-f0-9]{32}$/.test(localAsset.id) || !fontFormats.includes(localAsset.format))) return undefined;
   const validatedMetadata = fontMetadata(metadata);
+  const variant = { style: style === 'italic' ? 'italic' as const : 'normal' as const,
+    weight: typeof weight === 'number' && Number.isFinite(weight) ? Math.min(1000, Math.max(1, Math.round(weight))) : 400 };
+  const local = localAsset && { id: localAsset.id, format: localAsset.format };
+  if (local && !validatedMetadata) return { family, ...variant, localAsset: local };
   const entry = validatedMetadata ? { name: family, ...validatedMetadata } : CURATED_FONT_CATALOG.find(item => item.name === family);
   if (!entry) return undefined;
   const dimensions = entry.axes.flatMap((axis: NativeFontAxis) => {
@@ -100,7 +106,8 @@ export function normalizeNativeTextFont(value: unknown): NativeTextFont | undefi
   });
   return {
     family,
-    ...closestFontVariant(entry, style === 'italic' ? 'italic' : 'normal', typeof weight === 'number' && Number.isFinite(weight) ? weight : 400),
+    ...(local ? variant : closestFontVariant(entry, variant.style, variant.weight)),
+    ...(local ? { localAsset: local } : {}),
     ...(dimensions.length ? { axes: Object.fromEntries(dimensions) } : {}),
     ...(validatedMetadata ? { metadata: validatedMetadata } : {}),
   };
@@ -151,7 +158,7 @@ export function nativeTextFontCss(font?: NativeTextFont, text = '') {
   const stack = nativeTextFontStack(font, text);
   if (!stack.length) return {};
   return {
-    fontFamily: [...stack.map(item => JSON.stringify(item.family)), 'system-ui', 'sans-serif'].join(', '),
+    fontFamily: [...stack.map(item => JSON.stringify(item.localAsset ? localFontAlias(item.localAsset.id) : item.family)), 'system-ui', 'sans-serif'].join(', '),
     fontWeight: font?.weight ?? 400,
     fontStyle: font?.style ?? 'normal',
     fontSynthesis: 'none',
@@ -164,7 +171,7 @@ export function nativeTextFontCss(font?: NativeTextFont, text = '') {
 
 const stylesheetCache = new Map<string, { request: Promise<boolean>; retryAt?: number }>();
 export function loadNativeGoogleFont(font: NativeTextFont) {
-  if (typeof document === 'undefined') return Promise.resolve(false);
+  if (typeof document === 'undefined' || font.localAsset) return Promise.resolve(false);
   const full = googleFontStylesheetUrl(font);
   return loadStylesheet(full).then(loaded => {
     const fallback = fontStylesheetUrl(font, false);

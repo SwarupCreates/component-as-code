@@ -703,8 +703,14 @@
 .typography-pair .precision-value { font-size: 0.76rem; }
 .typography-pair .prop-unit { font-size: 0.66rem; }
 .typography-pair .precision-steppers { flex-basis: 1.125rem; }
-.typography-alignment .animated-segmented { display: flex; }
-.typography-alignment .animated-segmented-btn { flex: 1; min-height: 1.85rem; }
+.typography-alignment { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); gap: .38rem; }
+.typography-alignment .animated-segmented { display: flex; min-width: 0; }
+.typography-alignment .animated-segmented-btn { flex: 1; min-width: 24px; min-height: 1.85rem; padding-inline: .16rem; }
+.typography-justify-icon {
+  width: 13px;
+  height: 10px;
+  background: repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 3px);
+}
 .typography-wrap { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; }
 .typography-wrap .proto-row-label,
 .typography-wrap .animated-segmented-btn { white-space: nowrap; }
@@ -3626,3 +3632,6 @@
     min-width: 0;
   }
 }
+.local-font-option { flex: 1; min-inline-size: 0; }
+.local-font-detail { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }
+.local-font-feedback { overflow-wrap: anywhere; }

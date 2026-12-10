@@ -1,8 +1,8 @@
 import type { PreviewSource } from './compile';
 
 // Keep the export in memory. Only the one-time request ID travels in the URL.
-export function launchPreview(source: PreviewSource, onError: (message: string) => void) {
-  const id = crypto.randomUUID();
+export function launchPreview(source: PreviewSource, onError: (message: string) => void, fontPayload?: Promise<PreviewSource['fonts']>) {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
   const url = new URL(import.meta.env.BASE_URL + 'export-preview.html', location.origin);
   url.hash = id;
   const tab = window.open(url, '_blank');
@@ -11,13 +11,17 @@ export function launchPreview(source: PreviewSource, onError: (message: string) 
     return;
   }
 
-  function receive(event: MessageEvent) {
+  async function receive(event: MessageEvent) {
     if (event.source !== tab || event.origin !== 'null' ||
         event.data?.previewReady !== id || event.ports.length !== 1) return;
     cleanup();
     const [port] = event.ports;
-    port.postMessage(source);
-    port.close();
+    try {
+      const fonts = await fontPayload;
+      port.postMessage({ componentName: source.componentName, code: source.code, fonts },
+        fonts?.map(font => font.bytes) ?? []);
+    } catch { onError('Could not open the preview with its local fonts.'); }
+    finally { port.close(); }
   }
   function cleanup() {
     window.removeEventListener('message', receive);

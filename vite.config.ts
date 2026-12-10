@@ -1,10 +1,11 @@
 import { build } from 'esbuild';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 const file = 'export-preview.html';
+const buildId = randomUUID();
 const headers = {
   'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
   'Referrer-Policy': 'no-referrer',
@@ -140,5 +141,17 @@ function personalizePreinit(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [selectiveTechStackIcons(), personalizePreinit(), isolatedPreview()],
+  plugins: [
+    selectiveTechStackIcons(), personalizePreinit(), isolatedPreview(),
+    {
+      name: 'cac-deployment-version',
+      apply: 'build',
+      config() {
+        return { define: { __CAC_BUILD_ID__: JSON.stringify(buildId) } };
+      },
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ buildId }) });
+      },
+    },
+  ],
 });

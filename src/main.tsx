@@ -5,6 +5,7 @@ import { layoutSpring, selectionSpring, useLayoutMotion } from './motion';
 import { Brand, HamburgerIcon, Icon } from './ui';
 import { usePersonalization } from './theme';
 import { PersonalizeLauncher } from './components/PersonalizeLauncher';
+import { DeploymentUpdate } from './components/DeploymentUpdate';
 import { localLibraryRegistry } from './library/registry';
 import type { LibraryComponentEntry } from './library/types';
 import { createComponentId, openProjectFromTemplate } from './playground/storage';
@@ -39,6 +40,7 @@ function App() {
   const [confirmTemplateEntry, setConfirmTemplateEntry] = useState<LibraryComponentEntry | null>(null);
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
+  const preparePlaygroundReload = useRef<(() => string | undefined) | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const personalization = usePersonalization();
   const animateLayout = useLayoutMotion();
@@ -269,6 +271,7 @@ function App() {
           initialHandoff={pendingHandoff}
           onConsumeHandoff={() => setPendingHandoff(null)}
           onFallbackDraftChange={setFallbackDraft}
+          prepareReloadRef={preparePlaygroundReload}
         />
       )}
       {route === 'contribute' && <Contribute />}
@@ -330,6 +333,12 @@ function App() {
         mobileSheet={!desktopNav}
         returnFocusRef={menuButton}
       />
+      <DeploymentUpdate prepareReload={() => {
+        if (isPlayground) return preparePlaygroundReload.current
+          ? preparePlaygroundReload.current()
+          : 'Wait for Playground to finish opening, then try again.';
+        if (fallbackDraft?.hasProgress) return 'Return to Playground and save your unsaved edits first.';
+      }} />
     </div>
   );
 }

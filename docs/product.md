@@ -2,6 +2,8 @@
 
 Swarup wants the freedom to design a small interaction visually and then use that exact component in a real project. Component as Code brings state-based prototyping, motion tuning, and React export into one free playground. Its first design test is a card whose icon moves with the card while its background can change independently.
 
+Published browser builds check for a new deployment and offer to save and reload. If the current project cannot be saved, reload stays blocked. Updates preserve the browser's project, theme and imported font storage.
+
 ## Sam's journey
 
 | Step | Intended experience |

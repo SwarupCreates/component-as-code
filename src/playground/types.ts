@@ -184,8 +184,20 @@ export type NativeFontVariant = { style: 'normal' | 'italic'; weight: number };
 export type NativeFontInstance = NativeFontVariant & { name: string; axes: NativeTextAxes };
 export type NativeFontMetadata = { variants: NativeFontVariant[]; scripts: string[]; axes: NativeFontAxis[];
   instances?: NativeFontInstance[]; category?: string; subsets?: string[] };
-export type NativeTextFont = NativeFontVariant & { family: string; axes?: NativeTextAxes; metadata?: NativeFontMetadata };
-export type NativeTextTypography = { size: number; lineHeight: number; letterSpacing: number; align: 'start' | 'center' | 'end'; wrap: boolean };
+export type LocalFontReference = { id: string; format: 'ttf' | 'otf' | 'woff' | 'woff2' };
+export type NativeTextFont = NativeFontVariant & {
+  family: string; axes?: NativeTextAxes; metadata?: NativeFontMetadata; localAsset?: LocalFontReference;
+};
+export type NativeTextTypography = {
+  size: number;
+  lineHeight: number;
+  lineHeightUnit?: 'auto' | 'px' | 'percent';
+  letterSpacing: number;
+  letterSpacingUnit?: 'percent';
+  align: 'start' | 'center' | 'end' | 'left' | 'right' | 'justify';
+  verticalAlign?: 'middle' | 'bottom';
+  wrap: boolean;
+};
 export type NativeTextAnimation = { effect: 'none' | 'stagger' | 'typewriter' | 'scramble'; unit: 'character' | 'word' | 'line'; delay: number };
 export type NativeTextLayer = LayerFields & { kind: 'text'; text: string; font?: NativeTextFont; typography?: NativeTextTypography; animation?: NativeTextAnimation };
 export type LayerBase = VectorPathLayer | NativeTextLayer | (LayerFields & { kind: Exclude<LayerKind, 'path' | 'text'> });

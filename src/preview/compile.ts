@@ -1,8 +1,10 @@
 import { transform } from 'sucrase';
+import type { LocalFontPayload } from '../playground/localFontExport';
 
 export interface PreviewSource {
   componentName: string;
   code: string;
+  fonts?: LocalFontPayload[];
 }
 
 // Generate an ES module without evaluating the user's source. The caller supplies

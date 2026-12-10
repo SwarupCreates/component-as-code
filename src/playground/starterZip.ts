@@ -1,15 +1,18 @@
-import { createZipArchive } from './zip';
+import { createZipArchive, type ZipEntryInput } from './zip';
+import { localFontCss, validLocalFontPayload, type LocalFontDependency } from './localFontExport';
 
 export type StarterZipSource = {
   componentName: string;
   fileName: string;
   code: string;
   fontStylesheets?: readonly string[];
+  localFonts?: readonly LocalFontDependency[];
 };
 
 export type StarterZipOptions = {
   exportStyle?: 'named' | 'default';
   extraDependencies?: Record<string, string>;
+  licensedFontBytes?: ReadonlyMap<string, ArrayBuffer>;
 };
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -108,15 +111,17 @@ export function createStarterZip(
   const indexHtml =
     `<!doctype html>\n<html lang="en">\n  <head>\n` +
     `    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n` +
-    fontLinks + `    <title>${compName}</title>\n  </head>\n  <body>\n` +
+    fontLinks + (exported.localFonts?.length ? '    <link rel="stylesheet" href="./fonts/fonts.css" />\n' : '') +
+    `    <title>${compName}</title>\n  </head>\n  <body>\n` +
     `    <div id="root"></div>\n    <script type="module" src="/src/main.${ext}"></script>\n  </body>\n</html>\n`;
 
   const readme =
     `# ${compName}\n\nGenerated with Component as Code.\n\n` +
     (fontLinks ? 'The starter loads its selected Google Fonts stylesheets online. Offline or blocked requests use system fallbacks. Font binaries are not included. If you self-host, retain the relevant family license: https://github.com/google/fonts.\n\n' : '') +
+    (exported.localFonts?.length ? 'Local fonts use font dependencies listed in public/fonts/manifest.json. Supply each licensed file at the listed path if it was not included. The component uses a system fallback until the required font loads.\n\n' : '') +
     `\`\`\`sh\nnpm install\nnpm run dev\n\`\`\`\n`;
 
-  const entries = [
+  const entries: ZipEntryInput[] = [
     { name: 'package.json', content: pkgJson },
     { name: 'index.html', content: indexHtml },
     { name: 'README.md', content: readme },
@@ -124,6 +129,17 @@ export function createStarterZip(
     { name: `src/main.${ext}`, content: mainCode },
     { name: `src/components/${exported.fileName}`, content: exported.code },
   ];
+  if (exported.localFonts?.length) {
+    const dependencies = exported.localFonts.map(font => {
+      const bytes = options?.licensedFontBytes?.get(font.id);
+      const included = !!bytes && validLocalFontPayload({ font, bytes });
+      const assetPath = 'public/fonts/' + font.fileName;
+      if (included) entries.push({ name: assetPath, content: new Uint8Array(bytes) });
+      return { ...font, included, path: assetPath };
+    });
+    entries.push({ name: 'public/fonts/fonts.css', content: exported.localFonts.map(localFontCss).join('\n') });
+    entries.push({ name: 'public/fonts/manifest.json', content: JSON.stringify(dependencies, null, 2) });
+  }
 
   if (isTs) {
     entries.push({

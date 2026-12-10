@@ -1,6 +1,6 @@
 export type ZipEntryInput = {
   name: string;
-  content: string;
+  content: string | Uint8Array;
 };
 
 const CRC_TABLE = (() => {
@@ -31,7 +31,7 @@ export function createZipArchive(entries: ZipEntryInput[]): Uint8Array<ArrayBuff
 
   for (const entry of entries) {
     const nameBytes = encoder.encode(entry.name);
-    const dataBytes = encoder.encode(entry.content);
+    const dataBytes = typeof entry.content === 'string' ? encoder.encode(entry.content) : entry.content;
     const crc = crc32(dataBytes);
 
     const local = new Uint8Array(30 + nameBytes.length + dataBytes.length);

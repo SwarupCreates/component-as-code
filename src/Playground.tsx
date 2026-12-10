@@ -67,7 +67,7 @@ import {
 } from './playground/storage';
 import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './playground/svgPaint';
 import { SvgImportModal } from './playground/SvgImportModal';
-import { NATIVE_TEXT_HEIGHT, NATIVE_TEXT_WIDTH, normalizeNativeText, normalizeNativeTypography } from './playground/nativeTextModel';
+import { normalizeNativeText, normalizeNativeTypography, type TextPlacement } from './playground/nativeTextModel';
 import { normalizeNativeTextFont } from './playground/googleFonts';
 import { normalizeNativeTextAnimation } from './playground/nativeTextAnimation';
 import { getWorldBoundingBox } from './playground/transforms';
@@ -129,10 +129,12 @@ export default function Playground({
   initialHandoff,
   onConsumeHandoff,
   onFallbackDraftChange,
+  prepareReloadRef,
 }: {
   initialHandoff?: PlaygroundHandoff | null;
   onConsumeHandoff?: () => void;
   onFallbackDraftChange?: (draft: { id: string; project: ComponentProject; hasProgress: boolean } | null) => void;
+  prepareReloadRef?: { current: (() => string | undefined) | null };
 } = {}) {
   const [initialWorkspace] = useState(() => {
     const base = loadInitialWorkspace();
@@ -558,18 +560,22 @@ export default function Playground({
     }));
   }
 
-  function finishTextPlacement(point: { x: number; y: number }, content: string | null) {
+  function finishTextPlacement(placement: TextPlacement, content: string | null) {
     if (activeIdRef.current !== activeId || stateIndexRef.current !== stateIndex) return;
     setActiveTool('select');
     if (content === null || !content.trim()) return;
     const id = nextId('text');
     const value = normalizeNativeText(content);
+    const { parentId, ...frame } = placement;
+    if (parentId && !projectRef.current.layers.some(layer => layer.id === parentId && layer.kind === 'group')) return;
+    const textLayer = { id, name: 'Text', kind: 'text' as const, text: value, visible: true,
+      ...(parentId ? { parentId } : {}) };
     commitProjectChange('Add text', prev => ({
       project: {
         ...prev, schemaVersion: 2,
-        layers: [...prev.layers, { id, name: 'Text', kind: 'text', text: value, visible: true }],
+        layers: normalizeHierarchy([...prev.layers, textLayer]),
         states: prev.states.map(state => state.isBase ? { ...state, layers: { ...state.layers, [id]: {
-          ...createIconDefaults(), ...point, width: NATIVE_TEXT_WIDTH, height: NATIVE_TEXT_HEIGHT,
+          ...createIconDefaults(), ...frame,
         } } } : state),
       },
       selection: singleLayerSelection(id),
@@ -821,6 +827,19 @@ export default function Playground({
     setPenContinuation(null);
     setActiveTool('select');
   }
+
+  useLayoutEffect(() => {
+    if (!prepareReloadRef) return;
+    prepareReloadRef.current = () => {
+      if (textEditLayerId || editingTitle || document.querySelector('.native-text-draft .native-text-input') ||
+        gestureSnapshotRef.current || precisionSessionRef.current) {
+        return 'Finish your current edit before reloading.';
+      }
+      if (activeTool === 'pen') finishPen();
+      if (!flushPendingSave()) return 'Your project could not be saved. Retry local save before reloading.';
+    };
+    return () => { prepareReloadRef.current = null; };
+  }, [prepareReloadRef, textEditLayerId, editingTitle, activeTool, flushPendingSave]);
 
   function chooseTool(tool: 'select' | 'pan' | 'pen' | 'shape' | 'text', shapeType?: ShapeType) {
     if (activeTool === 'pen') {
@@ -1988,7 +2007,6 @@ export default function Playground({
             selectedInPreview={machine.isSelected}
             motionEngine={motionEngine}
             activeTransition={machine.activeTransition}
-            previewPaused={machine.paused}
             previewHandlers={machine.handlers}
             enteringLayerIds={enteringLayerIds}
             onLayerEnterComplete={handleLayerEnterComplete}

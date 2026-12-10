@@ -1,5 +1,9 @@
 # CAC Native Vector, Grouping & Animation Architecture
 
+Native text layers can reference on-device font assets without storing binaries in component documents. Local face selection uses the shared authored font renderer across Design, Playground Preview and exports. It has no effect on layer transforms or path geometry. See [local font storage and export](font-catalog.md#local-fonts).
+
+Native text typography stores optional line-height units, percentage tracking and fixed-frame vertical alignment. Legacy line height remains unitless, tracking remains pixels and absent vertical alignment places text at the top. A shared CSS conversion feeds Design, Preview and export. The inline textarea measures its native-shaped text in a noninteractive span and observes the span and editor border box to position short content without moving the frame. Text tool drags project both pointer endpoints through the viewport and inverse parent transform before saving the frame in parent-local units. Derived intrinsic dimensions for Auto width and Auto height remain future work within 7R.4B.
+
 - **Status.** Phase 3 Batches 1–4 support native vector drawing, point editing, authored layer timing, trim, morphing and native paint. Batch 5 uses that architecture for CloudStack. SVG-to-layers decomposition remains in Batch 6.
 
 ## 1. Root-Cause Findings from Current SVG Pipeline

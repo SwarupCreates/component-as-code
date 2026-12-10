@@ -43,6 +43,18 @@ async function checkRasters(root, engine, format) {
           return route.fulfill({ path: fonts[index].file, contentType: 'font/ttf', headers: { 'access-control-allow-origin': '*' } });
         });
         await page.goto('http://127.0.0.1:' + app.httpServer.address().port);
+        const fixed = page.getByText('Frame metric fixture', { exact: true }).and(page.locator('span[dir="auto"]'));
+        const metric = await fixed.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return { height: el.clientHeight, line: getComputedStyle(el).lineHeight,
+            tracking: getComputedStyle(el).letterSpacing,
+            inset: range.getBoundingClientRect().top - el.getBoundingClientRect().top };
+        });
+        assert.equal(metric.height, 80);
+        assert.equal(metric.line, '30px');
+        assert.equal(metric.tracking, '-1px');
+        assert.ok(metric.inset > 49 && metric.inset < 67, JSON.stringify(metric));
         for (const font of fonts) {
           const samples = page.getByText('Hbd8gyp', { exact: true }).and(page.locator('span[dir="auto"]'))
             .filter({ visible: true });
@@ -79,6 +91,10 @@ try {
       typography:{size:36,lineHeight:1.6,letterSpacing:-0.4,align:'center',wrap:true},
       animation:{effect:'typewriter',unit:'character',delay:60}});
     project.states[0].layers['text-fixture']={...createIconDefaults(),width:240,height:90};
+    project.layers.push({ id: 'frame-metrics', name: 'Frame metrics', kind: 'text', visible: true,
+      text: 'Frame metric fixture', typography: { size: 20, lineHeightUnit: 'percent', lineHeight: 150,
+        letterSpacingUnit: 'percent', letterSpacing: -5, align: 'right', verticalAlign: 'bottom', wrap: true } });
+    project.states[0].layers['frame-metrics']={...createIconDefaults(),x:205,y:0,width:180,height:80};
     for (const [index, font] of fonts.entries()) {
       for (const [sample, value] of font.values.entries()) {
         const id = 'variable-' + index + '-' + sample;

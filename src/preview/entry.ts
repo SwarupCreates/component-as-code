@@ -1,5 +1,6 @@
 import { renderExport } from './render';
 import type { PreviewSource } from './compile';
+import { validLocalFontPayload } from '../playground/localFontExport';
 
 const root = document.getElementById('preview')!;
 
@@ -35,6 +36,17 @@ function start() {
         throw new Error('The export is incomplete. Open a fresh preview.');
       }
       document.title = source.componentName + ' · Component preview';
+      let size = 0;
+      const fonts = Array.isArray(source.fonts) ? source.fonts.slice(0, 8) : [];
+      for (const payload of fonts) {
+        const bytes = payload?.bytes;
+        if (!(bytes instanceof ArrayBuffer) || size + bytes.byteLength > 32 * 1024 * 1024 ||
+          !validLocalFontPayload(payload) || !source.code.includes(payload.font.alias)) continue;
+        size += bytes.byteLength;
+        const { alias, style, weight } = payload.font;
+        try { document.fonts.add(await new FontFace(alias, bytes, { style, weight }).load()); }
+        catch { /* A malformed or unsupported face leaves the generated fallback in place. */ }
+      }
       await renderExport(root, source);
     } catch (error) {
       status(error instanceof Error ? error.message : 'Preview failed to start.');

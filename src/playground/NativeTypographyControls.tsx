@@ -10,19 +10,29 @@ import { NativeTextFontPicker } from './NativeTextFontPicker';
 import { DEFAULT_NATIVE_TYPOGRAPHY, normalizeNativeTypography } from './nativeTextModel';
 import { TypographyPopover } from './TypographyPopover';
 import type { NativeTextFont, NativeTextTypography } from './types';
+import { useLocalFontAssets } from './useLocalFontAssets';
 
 const weightNames: Record<number, string> = {
   100: 'Thin', 200: 'Extra Light', 300: 'Light', 400: 'Regular', 500: 'Medium',
   600: 'Semi Bold', 700: 'Bold', 800: 'Extra Bold', 900: 'Black',
 };
 const size = { key: 'size', name: 'Font size', min: 4, max: 384, step: 1, decimals: 1, unit: 'px', icon: 'design' } as const;
-const lineHeight = { key: 'lineHeight', name: 'Line height', min: 0.7, max: 4, step: 0.05, decimals: 2, unit: '×', icon: 'distributeY' } as const;
+const lineHeight = { key: 'lineHeight', name: 'Line height', min: 1, max: 400, step: 1, decimals: 2, unit: '%', icon: 'distributeY' } as const;
 const tracking = { key: 'letterSpacing', name: 'Letter spacing', min: -24, max: 80, step: 0.1, decimals: 2, unit: 'px', icon: 'distributeX' } as const;
 const alignOptions = [
-  { value: 'start', ariaLabel: 'Align start', title: 'Align start', label: <Icon name="alignLeft" size={17} /> },
+  { value: 'left', ariaLabel: 'Align left', title: 'Align left', label: <Icon name="alignLeft" size={17} /> },
   { value: 'center', ariaLabel: 'Align center', title: 'Align center', label: <Icon name="alignCenterX" size={17} /> },
-  { value: 'end', ariaLabel: 'Align end', title: 'Align end', label: <Icon name="alignRight" size={17} /> },
+  { value: 'right', ariaLabel: 'Align right', title: 'Align right', label: <Icon name="alignRight" size={17} /> },
 ] as const;
+const verticalOptions = [
+  { value: 'top', ariaLabel: 'Align top', title: 'Align top', label: <Icon name="alignTop" size={17} /> },
+  { value: 'middle', ariaLabel: 'Align middle', title: 'Align middle', label: <Icon name="alignCenterY" size={17} /> },
+  { value: 'bottom', ariaLabel: 'Align bottom', title: 'Align bottom', label: <Icon name="alignBottom" size={17} /> },
+] as const;
+const lineHeightUnits = [
+  { value: 'auto', label: 'Auto' }, { value: 'px', label: 'Pixels' }, { value: 'percent', label: 'Percent' },
+] as const;
+const trackingUnits = [{ value: 'px', label: 'Pixels' }, { value: 'percent', label: 'Percent' }] as const;
 
 function VariableFontSettings({ font, onChange }: {
   font: NativeTextFont;
@@ -42,7 +52,7 @@ function VariableFontSettings({ font, onChange }: {
   return <>
     <div className="typography-axis-specimen" style={authoredFontCss(font, sample, face)}>{sample}</div>
     <p className="coord-hint" role="status">{status}</p>
-    {canRetry && !pending && face?.source !== 'variable' &&
+    {canRetry && !pending && face?.source !== 'variable' && face?.source !== 'local' &&
       <button type="button" className="tool-chip" onClick={retryFace}>Retry variable font</button>}
     {([false, true] as const).map(hidden => {
       const controls = nativeFontAxes(font, face?.axes ?? [], true).filter(axis => Boolean(axis.hidden) === hidden).map(axis => {
@@ -100,7 +110,10 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
     setPanel(null);
     if (restoreFocus) activeAnchor.current?.focus({ preventScroll: true });
   }, []);
-  const { face } = useAuthoredFontFace(font);
+  const { face, missing } = useAuthoredFontFace(font);
+  const { assets } = useLocalFontAssets(Boolean(font?.localAsset));
+  const siblings = font?.localAsset ? assets?.filter(asset => asset.id !== font.localAsset?.id && !asset.hidden &&
+    asset.font.family === font.family) ?? [] : [];
   const catalog = nativeFontFamily(font);
   const family = catalog && face ? { ...catalog, axes: face.axes, instances: face.instances } : catalog;
   const axes = nativeFontAxes(font, family?.axes, true);
@@ -117,6 +130,9 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
     axis.displayed !== (axis.tag === 'wght' ? font?.weight : axis.initial));
   const variant = matched >= 0 ? 'instance:' + matched : custom ? 'custom' : font ? font.style + ':' + font.weight : 'normal:400';
   variantOptions.push(...instances.map(({ name }, index) => ({ value: 'instance:' + index, label: name })));
+  variantOptions.push(...siblings.map(asset => ({
+    value: 'local:' + asset.id, label: [asset.subfamily || String(asset.font.weight), asset.fileName].join(' · '),
+  })));
   if (custom && matched < 0) variantOptions.unshift({ value: 'custom', label: 'Custom' });
   if (axes.length) variantOptions.push({ value: 'axes', label: 'Variable font axes' });
 
@@ -126,10 +142,22 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
   }
   function metric(field: typeof size | typeof lineHeight | typeof tracking) {
     const { key, name, min, max, step, decimals, unit, icon } = field;
-    return <NumberInput label={name} value={t[key]} min={min} max={max} step={step} unit={unit}
-      precision={{ icon, description: name, decimals }} overridden={t[key] !== DEFAULT_NATIVE_TYPOGRAPHY[key]}
-      onReset={() => onChange({ ...t, [key]: DEFAULT_NATIVE_TYPOGRAPHY[key] })}
-      onChange={n => onChange({ ...t, [key]: n })} />;
+    const isLine = key === 'lineHeight';
+    const isTracking = key === 'letterSpacing';
+    const automatic = isLine && t.lineHeightUnit === 'auto';
+    const linePixels = isLine && t.lineHeightUnit === 'px';
+    const trackingPercent = isTracking && t.letterSpacingUnit === 'percent';
+    const displayed = isLine && (!t.lineHeightUnit || automatic) ? t.lineHeight * 100 : t[key];
+    return <NumberInput label={name} value={displayed}
+      min={trackingPercent ? -100 : min} max={linePixels ? 1536 : trackingPercent ? 400 : max}
+      step={step} unit={automatic ? undefined : linePixels ? 'px' : trackingPercent ? '%' : unit}
+      mixed={automatic} placeholder={automatic ? 'Auto' : undefined}
+      precision={{ icon, description: name, decimals }}
+      overridden={t[key] !== DEFAULT_NATIVE_TYPOGRAPHY[key] || isLine && !!t.lineHeightUnit || trackingPercent}
+      onReset={() => onChange({ ...t, [key]: DEFAULT_NATIVE_TYPOGRAPHY[key],
+        lineHeightUnit: isLine ? undefined : t.lineHeightUnit, letterSpacingUnit: isTracking ? undefined : t.letterSpacingUnit })}
+      onChange={n => onChange({ ...t, [key]: n,
+        lineHeightUnit: isLine ? linePixels ? 'px' : 'percent' : t.lineHeightUnit })} />;
   }
   const anchor = activeAnchor.current;
 
@@ -158,6 +186,7 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
         <span className="material-select-value" title={font?.family}>{font?.family ?? 'System default'}</span>
         <Icon name="chevronDown" size={16} />
       </button>
+      {missing && <p className="coord-hint" role="status">Local font missing. Open Fonts to re-import the original file.</p>}
       <div className="typography-pair typography-variant">
         <MaterialSelect label="Font variant" value={variant} options={variantOptions} disabled={!family}
           onChange={next => {
@@ -170,6 +199,11 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
             }
             if (next === 'custom') return;
             const [style, weight] = next.split(':');
+            if (style === 'local') {
+              const asset = siblings.find(candidate => candidate.id === weight);
+              if (asset) onFontChange(asset.font);
+              return;
+            }
             if (style === 'instance') {
               const instance = instances[Number(weight)];
               if (instance && family) {
@@ -186,7 +220,13 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
       <div className="typography-pair">{metric(lineHeight)}{metric(tracking)}</div>
       <div className="typography-alignment">
         <AnimatedSegmentedControl ariaLabel="Text alignment" tone="primary-container" arrowNavigation
-          value={t.align} options={alignOptions} onChange={align => onChange({ ...t, align })} />
+          value={t.align === 'start' ? 'left' : t.align === 'end' ? 'right' : t.align}
+          options={[...alignOptions, { value: 'justify', ariaLabel: 'Justify', title: 'Justify',
+            label: <span className="typography-justify-icon" aria-hidden="true" />, disabled: !t.wrap }]}
+          onChange={align => onChange({ ...t, align })} />
+        <AnimatedSegmentedControl ariaLabel="Vertical text alignment" tone="primary-container" arrowNavigation
+          value={t.verticalAlign ?? 'top'} options={verticalOptions}
+          onChange={verticalAlign => onChange({ ...t, verticalAlign: verticalAlign === 'top' ? undefined : verticalAlign })} />
       </div>
       <div className="typography-wrap">
         <span className="proto-row-label">Wrapping</span>
@@ -210,7 +250,18 @@ export function NativeTypographyControls({ value, font, onChange, onFontChange, 
             onChange={setSettingsTab} />}
           {settingsTab === 'variable' && font && axes.length > 0
             ? <VariableFontSettings key={font.family} font={font} onChange={onFontChange} />
-            : <div className="typography-pair">{metric(lineHeight)}{metric(tracking)}</div>}
+            : <div className="typography-pair">
+              <MaterialSelect label="Line height unit" value={t.lineHeightUnit ?? 'percent'} options={lineHeightUnits}
+                onChange={lineHeightUnit => {
+                  const percent = t.lineHeightUnit === 'px' ? t.lineHeight * 100 / t.size
+                    : t.lineHeightUnit === 'percent' ? t.lineHeight : t.lineHeight * 100;
+                  onChange({ ...t, lineHeightUnit, lineHeight: lineHeightUnit === 'px' ? percent * t.size / 100
+                    : lineHeightUnit === 'auto' ? percent / 100 : percent });
+                }} />
+              <MaterialSelect label="Letter spacing unit" value={t.letterSpacingUnit ?? 'px'} options={trackingUnits}
+                onChange={unit => onChange({ ...t, letterSpacingUnit: unit === 'percent' ? unit : undefined,
+                  letterSpacing: unit === 'percent' ? t.letterSpacing * 100 / t.size : t.letterSpacing * t.size / 100 })} />
+            </div>}
         </>,
     } : null} />
   </>;
