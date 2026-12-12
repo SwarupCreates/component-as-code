@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -238,7 +239,7 @@ async function checkTiles(context, origin, capture) {
   for (const engine of ['framer-motion', 'animejs', 'css']) {
     await chooseExportProjectEngine(page, engine);
     const pending = context.waitForEvent('page');
-    await c.button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const tab = await pending;
     await tab.bringToFront();
     try {
@@ -336,7 +337,7 @@ async function checkTransitions(context, origin) {
     for (const engine of ['framer-motion', 'animejs', 'css']) {
       await chooseExportProjectEngine(page, engine);
       const pending = context.waitForEvent('page');
-      await c.button('Preview in New Tab').click();
+      await launchExportFixture(page);
       const tab = await pending;
       await tab.bringToFront();
       try {

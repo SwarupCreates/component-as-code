@@ -4,7 +4,7 @@ Batch 7R.4M follows local font imports and the 7R.4 typography, text Fill and te
 
 The R3 rendering foundation separates authored faces from chrome and gates editing on verified loaded axes. Future motion compatibility must use the effective asset and axis ranges, with explicit fallback diagnostics. Catalog metadata alone cannot establish compatible interpolation.
 
-ENG-01 records the engine on each editable project. Switching engines preserves state typography and authored axis values. The [engine capability model](engines.md) and export diagnostics retain the A3 boundary. The [approved sequence](roadmap.md) places INT-01 before A4–A5 and defines the generalized interaction scopes for 7R.4M-C.
+ENG-01 records the engine on each editable project. Switching engines preserves state typography and authored axis values. The [engine capability model](engines.md) and export diagnostics retain the A3 boundary. UI-QA-R4 keeps generated preview in the internal verification harness. The [approved sequence](roadmap.md) places INT-01 before A4–A5 and defines the generalized interaction scopes for 7R.4M-C. Use the [Unified Motion contract](vector-architecture.md#unified-motion-and-morphing) for timing and static glyph-outline research.
 
 ## State typography and Smart Animate
 

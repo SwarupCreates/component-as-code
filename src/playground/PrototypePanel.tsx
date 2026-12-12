@@ -241,7 +241,6 @@ function SelectedLayerTiming({ layer, transition, onChange }: {
           </label>
         </>
       )}
-      {override && <button type="button" className="tool-chip" onClick={() => onChange()}>Reset layer timing to inherited</button>}
     </details>
   );
 }

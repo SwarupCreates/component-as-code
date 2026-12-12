@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -39,7 +40,7 @@ for (const browserType of [chromium, webkit]) {
     });
     const button = name => page.getByRole('button', { name, exact: true });
     const settings = page.getByRole('dialog', { name: 'Change animation engine' });
-    const exported = page.getByRole('dialog', { name: 'Export React Code' });
+    const exported = page.getByRole('dialog', { name: /^Export / });
     const marks = () => page.evaluate(() => performance.getEntriesByType('measure').filter(mark => mark.name.startsWith('cac:compile:'))
       .map(mark => [mark.name, Number(mark.duration.toFixed(2))]));
     const active = () => page.evaluate(key => localStorage.getItem(key), activeKey);
@@ -79,7 +80,7 @@ for (const browserType of [chromium, webkit]) {
 
     await button('Export code').click();
     await exported.waitFor();
-    assert.match(await exported.locator('.icons-modal-subtitle').innerText(), /CSS/);
+    assert.equal(await exported.getByRole('combobox', { name: 'Export engine' }).getAttribute('data-select-value'), 'css');
     assert.equal(await exported.locator('.engine-selector').count(), 0);
     await exported.getByText(/uses the shared text styles/).waitFor();
     assert.deepEqual((await marks()).map(mark => mark[0]), ['cac:compile:css:tsx']);
@@ -88,13 +89,13 @@ for (const browserType of [chromium, webkit]) {
     await exported.waitFor();
     assert.equal((await marks()).length, 1);
     await button('JSX').click();
-    await exported.getByText('JSX · CSS').waitFor();
+    await page.getByRole('dialog', { name: 'Export Legacy.jsx' }).waitFor();
     assert.equal((await marks()).at(-1)[0], 'cac:compile:css:jsx');
     const zip = page.waitForEvent('download');
     await button('Download ZIP').click();
     assert.equal((await zip).suggestedFilename(), 'Legacy-starter.zip');
     const popup = context.waitForEvent('page');
-    await button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const isolated = await popup;
     await isolated.locator('main').getByText('CAC', { exact: true }).waitFor();
     assert.equal(await isolated.evaluate(() => window.origin), 'null');
@@ -105,7 +106,7 @@ for (const browserType of [chromium, webkit]) {
     await page.getByLabel('Component file name').press('Enter');
     assert.equal((await marks()).length, 2);
     await button('Export code').click();
-    await exported.getByText('LegacyChanged.tsx', { exact: true }).waitFor();
+    await page.getByRole('dialog', { name: 'Export LegacyChanged.tsx' }).waitFor();
     assert.equal((await marks()).length, 3);
     const compiled = await marks();
     await button('Close export modal').click();

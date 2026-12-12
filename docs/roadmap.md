@@ -3,20 +3,23 @@
 ## Execution order
 
 1. 7R.4M-A3 state typography, technically complete.
-2. ENG-01 project engine ownership, playback adapters and on-demand compilation.
-3. INT-01A interaction graph architecture.
-4. INT-01B visual Prototype workspace.
-5. INT-01C intelligent interaction defaults.
-6. INT-01D runtime and graph verification.
-7. 7R.4M-A4–A5 animated typography export parity and acceptance.
-8. 7R.4M-B state-triggered Text Motion presets.
-9. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.
-10. 7R.4M-D integrated Text Motion verification.
-11. 7R.5 comprehensive regression, including WOFF2 metadata compatibility.
-12. WEB-01 Home and Components experience.
-13. Responsive layout, advanced geometry, production exports, performance, portability, cloud and the community registry in dependency order.
+2. ENG-01 project engines and on-demand compilation. Technically complete and manually accepted 33/33.
+3. UI-QA-R4 Library and Export refinement and durable project context. Technically complete and manually accepted 31/31.
+4. UI-QA-R5 export-only engine selection and modal polish. See [verification and review status](../handoff.md).
+   - UI-QA-R5B follows with shared Material 3 inspector sliders, stroke trim controls and responsive gradient rows.
+5. INT-01A canonical directed interaction graph and migration. Next implementation.
+6. INT-01B visual Prototype workspace. Depends on INT-01A.
+7. INT-01C intelligent variant duplication and interaction defaults. Depends on INT-01A–B.
+8. INT-01D graph execution and export verification.
+9. 7R.4M-A4–A5 animated typography export parity and acceptance.
+10. 7R.4M-B state-triggered Text Motion presets.
+11. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.
+12. 7R.4M-D integrated Text Motion verification.
+13. 7R.5 comprehensive regression, including WOFF2 metadata compatibility and deferred manual acceptance.
+14. WEB-01 Home and Components experience.
+15. Responsive layout, advanced geometry, production and multi-framework exports, performance, portability, cloud and the community registry in dependency order.
 
-An earlier homepage foundation requires separate authorization. The milestones below describe future work.
+An earlier homepage foundation requires separate authorization. Milestones after UI-QA-R5B are approved and planned unless marked exploratory. Technical and manual acceptance are pending for those milestones.
 
 ## INT-01 directed interaction graph
 
@@ -38,7 +41,7 @@ Expose radius, falloff, intensity, response smoothing and return controls when a
 
 Add a dedicated Home route. Proposed primary navigation is Home, Components, Playground, Contribute and About. The responsive bento layout includes an animated hero, Start Creating and Explore Components actions, visual design and editing/cursor demos, graph prototyping, Smart Animate, expressive typography, design-to-code and a community showcase. Add a collaboration demonstration after real shared editing ships. Use CAC-authored and exported demonstrations where practical, and present only implemented capabilities as available.
 
-Show how Google Fonts, Framer Motion, Anime.js, CSS, React and Material Symbols contribute through short interactive demos. Use authorized official assets without partnership claims. Support viewport-center activation, scroll, hover and direct interaction where appropriate. Pause offscreen motion and honor reduced-motion and touch behavior.
+Show how Google Fonts, Framer Motion, Anime.js, CSS, React and Material Symbols contribute through short interactive demos. Add Angular once its export genuinely ships. Use authorized official assets without partnership claims. Support viewport-center activation, scroll, hover and direct interaction where appropriate. Pause offscreen motion and honor reduced-motion and touch behavior.
 
 Components preserves Library browsing, the existing 4:3 cards, adaptive artwork scaling, live interactions and Inspect & Code. Add prominent search and Open in Playground where editable source exists. Category, engine, interaction and contributor filtering follow as metadata becomes available.
 
@@ -47,6 +50,7 @@ Components preserves Library browsing, the existing 4:3 cards, adaptive artwork 
 - **LAY-01.** Responsive Auto Layout with horizontal and vertical flow, padding, gap, flexible dimensions, min/max constraints, alignment, content-driven layout and export-compatible sizing.
 - **GEO-01–04.** Rounded polygons and stars, variable-topology morphs, arbitrary native path and SVG morphs, and geometry/export verification. Pathfinder and Boolean operations remain on the roadmap.
 - **EXPORT-02.** Production reusable React components with configurable props, editable text and colors, configurable dimensions, event callbacks, accessible semantics, keyboard behavior, reduced motion and clean dependency declarations.
+- **EXPORT-03.** Approved planning for [multi-framework output](engines.md#export-03-multiple-target-frameworks), with Angular as the second target. Depends on the engine and graph contracts, and follows stability of the shared animation intent and output packaging.
 - **PERF-01.** Measure large projects and use lazy engines, incremental compilation, cached geometry, selective React updates, viewport culling, and workers where profiling justifies them. Add dependency-aware regression gates.
 - **DATA-01.** Portable editable CAC packages with validated schema, asset manifests, authorized inclusion, import, recovery and protection against browser-storage loss.
 - **CLOUD-01.** Preserve the [cloud architecture proposals](cloud.md). Establish durable persistence, permissions and conflict resolution before shared projects, real collaborative editing and multi-user presence.

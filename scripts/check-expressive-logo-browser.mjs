@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -215,7 +216,7 @@ async function checkEngines(context, origin) {
     await c.button('Export code').click();
     await chooseExportProjectEngine(page, engine);
     const pending = context.waitForEvent('page');
-    await c.button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const tab = await pending;
     await tab.bringToFront();
     try {

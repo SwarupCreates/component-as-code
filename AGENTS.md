@@ -1,6 +1,6 @@
 # Working on Component as Code
 
-Keep one canonical project document. Its engine drives authored Preview and on-demand exports. Preserve shared Design rendering, capability diagnostics and original authored data during conversion. Use [the engine architecture](docs/engines.md) and [approved roadmap](docs/roadmap.md) for runtime and milestone scope.
+Keep one canonical project document. Its engine drives authored Preview and defaults the export target. A temporary Export selection changes only generated output. Preserve shared Design rendering, capability diagnostics and original authored data during conversion. Use [the engine architecture](docs/engines.md) and [approved roadmap](docs/roadmap.md) for runtime and milestone scope.
 
 Read [handoff.md](handoff.md) first when starting or resuming work. Check the current branch and working tree, including untracked files, before editing. The handoff describes the last reviewed snapshot. Later edits in the checkout may already advance it.
 
@@ -21,7 +21,13 @@ Use the commits for detailed history. Keep `handoff.md` short enough to paste in
 
 For a planned handoff, resume from the documented checkpoint. After an interruption, reconcile the handoff with the branch, working tree and verification evidence before editing. Preserve partial changes and evidence, then update the handoff after each completed sub-batch.
 
+## Documentation closeout
+
+After each implementation assignment, update `handoff.md`, affected architecture and roadmap status, and `docs/decisions.md` for new decisions. Record checks actually run, preserve unresolved manual reviews and refresh the portable `CHATGPT-CONTEXT.md` snapshot. If work is interrupted, record the exact unfinished checkpoint and its available evidence.
+
 ## UI acceptance
+
+- Keep the interface visually driven and professional. Remove redundant counts, labels, explanatory text and decorative badges. Use compact contextual controls, purposeful whitespace and a clear hierarchy with few nested containers. Prefer familiar Material Symbols with accessible names and tooltips. Preserve meaningful warnings and statuses, clear keyboard focus, established tokens and all supported themes.
 
 - Test the actual browser viewport and the independently sized inspector at 240, 260, 280, 300, 320 and 375 CSS px. Keep controls inside their panels and navigation, dialogs and popovers inside the viewport. Fix the layout at the source.
 - Reuse shared numeric, color, dropdown and selection-control primitives and extend them when needed. Use consistent dimensions and semantic tokens. Browser-default visual controls require explicit approval.
@@ -29,4 +35,5 @@ For a planned handoff, resume from the documented checkpoint. After an interrupt
 - Verify mouse, keyboard, touch and hybrid-input behavior. Review actual browser screenshots in light, dark and custom themes. Preserve existing spring motion and reduced-motion behavior.
 - Work in small, independently verifiable batches. Run focused checks per batch, update the handoff immediately, and reserve the full regression suite for closeout.
 - Keep Playground viewport-bound with internal panels. Preserve independent application chrome, board contrast and authored artwork.
-- Use the shared Material scalar slider and keep specialized color controls faithful. Keep precision grids at two columns when the container fits them. Expose stroke controls according to geometry and use the official Material Symbols title glyph for Text.
+- Use the shared inline icon, flexible Material slider and editable value with unit for bounded Design scalars. Keep specialized color controls faithful and precision grids at two columns where they fit. Expose stroke controls according to geometry and use the official Material Symbols title glyph for Text.
+- Prefer content-sized controls and give icon-only segments equal, accessible targets. Add permanent UI only when it serves a clear function. Use Undo/Redo for edit recovery, keep inheritance restoration contextual and leave decorative Edited badges out of the inspector.

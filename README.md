@@ -35,7 +35,7 @@ Referrer-Policy: no-referrer
 X-Content-Type-Options: nosniff
 ```
 
-Keep the page's embedded content policy and bundled script together. The browser verifies the script hash. The preview requires an opaque origin and a one-time connection to the editor. Reloading the tab clears that connection. Open **Preview in New Tab** again to see the latest edit. A host that cannot set response headers can still serve the editor, file downloads and ZIPs.
+Keep the page's embedded content policy and bundled script together. The browser verifies the script hash. The internal export verification fixture uses the opaque origin and a one-time message channel. The user-facing playback surface is **Playground Preview**. A host that cannot set response headers can still serve the editor, file downloads and ZIPs.
 
 | To find | Read |
 | --- | --- |

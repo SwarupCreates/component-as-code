@@ -1069,6 +1069,10 @@ function varyingSlotMapsOrUndefined(map: Map<string, string>): Map<string, strin
   return map.size > 0 ? map : undefined;
 }
 
+export function componentExportName(fileName: string) {
+  return sanitizeIdentifier(fileName.trim().replace(/(?:\.(?:tsx|jsx))+$/i, ''), 'Untitled');
+}
+
 export function generateComponentCode(
   project: ComponentProject,
   format: 'tsx' | 'jsx',
@@ -1076,7 +1080,7 @@ export function generateComponentCode(
 ): { componentName: string; fileName: string; code: string; fontStylesheets: string[]; localFonts: LocalFontDependency[] } {
   const ts = format === 'tsx';
   const started = performance.now();
-  const componentName = sanitizeIdentifier(project.fileName, 'Untitled');
+  const componentName = componentExportName(project.fileName);
   const localName = componentName === 'Object' ? 'ObjectComponent' : componentName;
   const declaration = localName === componentName ? 'export function ' : 'function ';
   const fileName = `${componentName}.${format}`;

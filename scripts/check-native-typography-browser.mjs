@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { chooseField } from './material-select-fixture.mjs';
@@ -102,7 +103,7 @@ for(const engine of [chromium,webkit]){
  await page.waitForFunction(()=>localStorage.getItem('cac.saved-components.v1')?.includes('"opsz":29'));
  await page.reload();await check(layer);
  await btn('Preview').click();await check(page.locator('.preview-hit [data-native-text]'));
- await btn('Export code').click();const promise=ctx.waitForEvent('page');await btn('Preview in New Tab').click();
+ await btn('Export code').click();const promise=ctx.waitForEvent('page');await launchExportFixture(page);
  const tab=await promise;await check(tab.locator('main span[dir="auto"]'));await tab.close();
  await page.reload();
  const board = page.locator('.artboard');

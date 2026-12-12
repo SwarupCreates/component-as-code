@@ -1,12 +1,71 @@
 # CAC Handoff
 
+## UI-QA-R5B-R4 compact value column
+
+- The six scalar rows use a fixed 52 CSS px value column at default text size. The desktop rail grew from 159.22 to 187.22 CSS px in both engines. The value starts 8 CSS px after the rail. The value wrapper has zero inline padding and margin.
+- The same numeric input expands over the row on focus when the text needs more room. The underlying columns and pointer mapping stay fixed. The unfocused field shows the full common values and units, and keeps the full authored text available in its tooltip and accessibility value for exceptionally long values.
+- Production and Pages builds and the export gate passed. Focused Chromium and WebKit checks cover six inspector widths from 240–375 CSS px, aligned rail endpoints, dragging, ordinary and long edits, undo/redo, state restoration, reload persistence and trim Preview/export parity. Reviewed before/after, active drag, decimal and expanded editor screenshots in `C:/workspace/cac-r5b-r4-evidence`.
+- R5B-R4 manual visual acceptance remains pending. Earlier UI-QA-R4 remains accepted 31/31. INT-01A is unstarted.
+
+## UI-QA-R5B-R3 stable inline slider geometry
+
+- All six scalar controls use a shared grid with fixed icon and value columns and a flexible track. The 5 rem value column uses left-aligned tabular digits and an adjacent unit. Its text starts 8 CSS px from the track endpoint. Long values scroll within the focused field and show their full value in the tooltip and to assistive technology.
+- R3 removes R2's content-based and drag-only reservations. Focus, hover and the floating drag value leave the track bounds unchanged. Pointer mapping uses the rendered rail directly.
+- Chromium and WebKit passed the focused geometry and precision scrub fixtures. The geometry check compared actual icon, track, hit-area and value coordinates across all six rows at 240, 260, 280, 300, 320 and 375 CSS px within 1 px. It covered hover, focus, edits, active drag positions, release, pointer mapping, long values, history, persistence and trim Preview/export parity. Production and Pages builds and the export gate passed. Screenshots are in `C:/workspace/cac-r5b-r3-evidence`.
+- R4 manual acceptance remains 31/31. R5B-R3 manual visual acceptance and physical-device checks are pending. The separate W/H precision issue remains recorded under R5B-R2. INT-01A is unstarted.
+
+## UI-QA-R5B-R2 inline slider spacing
+
+- The six shared scalar rows now give the track the remaining width and place the content-sized value and unit 8 CSS px from its endpoint. The edit target is at least 24 CSS px wide. Tabular digits and a range-based sizing sample hold the track steady during pointer adjustment.
+- Production and Pages builds and the export gate passed. Chromium and WebKit measured all six rows at 240, 260, 280, 300, 320 and 375 CSS px. The focused fixtures checked digit changes during a drag, decimal entry, undo/redo, state restoration, persistence and stroke trim Preview and export parity. Screenshots are in `C:/workspace/cac-r5b-r2-evidence`.
+- Manual visual acceptance and physical-device checks are pending. The previously recorded W/H precision issue remains outside this spacing change. INT-01A is unstarted.
+
+## UI-QA-R5B-R1 compact inspector controls
+
+- On `feature/firstcommit-v1.0` at `a88eae1` with R4, R5, R5B and R5B-R1 in the working tree. R4 remains manually accepted 31/31. R5B-R1 visual acceptance is pending.
+- Radius, layer opacity, trim start/end/offset and thickness use a single inline row with a named Material scrub icon, flexible Expressive track and borderless editable value. Stroke trim Direction and the stroke and typography icon groups are content-sized. The previous gradient layout remains in use.
+- Playground property Reset buttons and Edited pills were removed. Undo/Redo still reverses edits. Clearing supported numeric, timing and color fields retains contextual restoration. The board background recovery action remains available.
+- At the default desktop inspector width, both browsers measured Dimensions & Appearance at **266 → 202 px** and Stroke Trim at **299 → 205 px**. Before/after screenshots are in `C:/workspace/cac-r5b-r1-evidence`.
+- Production and Pages builds and `npm run check:exports` passed. Chromium and WebKit passed the [focused inspector fixture](scripts/check-ui-qa-r5b-browser.mjs), precision scrub, compact inspector, Material controls, gradient authoring, stroke pixel checks, text sizing, state typography and UI-QA-R2. The inspector fixture covered six widths from 240–375 CSS px, light, dark and custom themes, a 1234.56 px thickness entry, negative trim offset, gesture history and isolated Preview/export parity for all three engines.
+- The separate precision fixture still flags W and H at 240 CSS px in Chromium. Physical-device checks and manual acceptance remain pending. Local port 4317 returned HTTP 200. INT-01A is unstarted. No commit or push was made.
+
+## UI-QA-R5B inspector sliders and gradient stops
+
+- Continuing on `feature/firstcommit-v1.0` at `a88eae1` with R4, R5 and R5B in the working tree. ENG-01 remains accepted 33/33 and R4 remains accepted 31/31.
+- The shared Material slider uses a vertical handle, separated rounded tracks, endpoint markers and an inspector drag value. Radius slides to half the shorter shape dimension, opacity and trim start/end cover 0–100%, and cyclic trim offset covers −100% to 100%. Thickness slides to 24 px and supports larger exact values through numeric entry. Precision, mixed opacity, state overrides and Reset use the existing inspector controls. Opening the project engine dialog cancels any in-progress precision gesture.
+- Stroke trim uses the standard section heading and Forward/Reverse segments. Linear and radial paint editors share a responsive stop row with flexible HEX and Copy, room for both percentage fields and Remove next to opacity. Under 15 rem, opacity and Remove move together to a second line.
+- Production and Pages builds and `npm run check:exports` passed. Chromium and WebKit passed the [R5B fixture](scripts/check-ui-qa-r5b-browser.mjs), gradient authoring, stroke pixel checks, precision scrub, compact inspector, Material controls and UI-QA-R2. The focused checks exercised 240, 260, 280, 300, 320 and 375 CSS px, three themes, gesture cancellation, undo/redo, persistence and trim Preview and isolated exports for all three engines. Chromium also exercised emulated touch drag and pen. WebKit exercised touch tap. Before/after captures are in `C:/workspace/cac-r5b-evidence`.
+- The broader precision layout fixture flagged the W and H fields at 240 px in both the pre-R5B Chromium build and the working build. Physical-device checks and R5/R5B manual acceptance remain pending. Comprehensive regression remains scheduled for 7R.5.
+- Local port 4317 returned HTTP 200. No commit or push was made. **Next planned milestone:** INT-01A, unstarted.
+
+## UI-QA-R5 export target and modal polish
+
+- Continuing on `feature/firstcommit-v1.0` at `a88eae1` with R4 and R5 in the working tree. ENG-01 remains manually accepted 33/33. The user confirmed R4 manual acceptance.
+- Export starts with the saved project engine. Its logo-bearing Material selector can temporarily target Framer Motion, Anime.js or CSS. A visible generation state keeps old source and output actions inactive until the selected result is ready. Language and search query carry across target changes. The filename header reads “Export filename” with a React mark, JSX has a JS mark, and both match arrows sit beside Find.
+- Production and Pages builds and `npm run check:exports` passed. Focused Chromium and WebKit checks passed all three export targets, loading and cache behavior, unchanged saved engine and authored Preview, TSX/JSX, search and keyboard navigation, 240–375 CSS px dialog and dropdown containment, source and ZIP bytes, local-font opt-in, and isolated generated-code rendering. Reviewed light, dark, custom and narrow captures in `C:/workspace/cac-r5-evidence`.
+- Changed the Export modal/viewer, shared Material select icon support, compiler target parameter, styles and affected fixtures. The lazy Export chunk is 117.32 kB raw / 34.88 kB gzip. Dependencies, schema and public Preview behavior are unchanged. Local port 4317 returned HTTP 200. No commit or push was made.
+- **Next:** INT-01A directed interaction graph and migration. R5 manual acceptance, earlier physical-device checks and A4 animated typography export parity remain pending.
+
+## UI-QA-R4 Library, Export and portable context
+
+- **User manual acceptance passed 31/31.**
+
+- Started on a clean `feature/firstcommit-v1.0` at `a88eae1`. R4 is in the working tree. Library removes the component count, origin filters and badges. Category/version remain, and the wider search sits beside categories. Card interactions, previews and underlying registry metadata remain available.
+- Export has one filename/language header, a Prism TSX/JSX viewer with a fixed gutter and literal cross-token search, and ZIP/source/copy actions. Copy and download use the original source. The public new-tab action and bundled launcher were removed. Automated checks now launch the retained CSP-sandboxed page through a test-only channel that still verifies origin and font assets.
+- Chromium and WebKit passed focused R4 checks for Library search and interaction, source syntax and numbering, copy/download bytes, ZIP dependencies, search shortcuts and scrolling, theme changes without recompilation, cache invalidation, 240–375 CSS px viewport containment and isolated generated-code rendering. Header measured 48.69 px before and 35.52 px after. The old header plus toolbar measured 94.91 px. Before/after and light, dark, custom, JSX, search and narrow captures are in `C:/workspace/cac-r4-evidence`.
+- Production and Pages builds, `npm run check:exports` and `npm run check:library` passed. Chromium and WebKit also passed engine persistence/cache, rich-text, adaptive Library scaling, Cloud Stack three-engine SVG, local-font/isolated parity and all six static Starter variants. Prism 1.30.0 and its dev types are the only dependency additions. The main JS is about 957.67 kB raw / 297.23 kB gzip versus 958.47 / 297.05 kB. The lazy Export chunk is 115.99 kB raw / 34.35 kB gzip versus 90.12 / 25.34 kB. The fixture observed no Export chunk during normal editing. The local dev server returned HTTP 200 on port 4317.
+- Record of decision and scope lives in [CHATGPT-CONTEXT.md](CHATGPT-CONTEXT.md), [decisions](docs/decisions.md), [roadmap](docs/roadmap.md) and the updated design and engine guides. No schema version change. No commit or push was made.
+- R5 follows this checkpoint. Prior physical-device checks and A4 animated typography export parity remain pending.
+
 ## ENG-01 project animation engine
+
+- **User manual acceptance 33/33 passed.** Creation and engine selection 5/5, Design and Prototype 5/5, Animation Preview 5/5, engine conversion 6/6, code export 6/6, and general regression 6/6.
 
 - Project creation now chooses Framer Motion, Anime.js or CSS and saves that choice even on an empty board. Existing projects preserve recognized engines and default to Framer Motion when the field is absent or invalid. My Files provides a confirmed, undoable engine change with project-specific diagnostics. Preview displays the driver and Export offers output choices with the engine shown as read-only context.
 - The v2 project document remains authoritative. Design and thumbnails share the native renderer. Preview selects the existing driver and lazy-loads Anime.js. Export lazy-loads its compiler and caches derived code by immutable project snapshot, engine, format and compiler version. Starter ZIPs use adapter-declared dependencies. Standalone Preview retains its sealed loader and CSP. State typography export remains shared-style fallback until A4. [Contract, compatibility and measurements](docs/engines.md).
 - Focused Chromium and WebKit passed creation, migration, project isolation, cancel/apply/undo/redo, layout, selected Preview, cache invalidation, ZIP and isolated Preview. Both reported zero compilations in editing and live Preview and one compilation across two unchanged Export opens. A format change and a document revision each generated one new result. Workspace, native sizing, A3 state typography, local-font import and persistence, Cloud Stack three-engine SVG parity, and all six static TSX/JSX Starter combinations passed in both browsers. Production and Pages builds, the model, timing and export gates also passed. Captures are in `C:/workspace/cac-eng-evidence`.
 - Main script 958,469 B raw, down 123,678 B from A3. Anime.js is 120,357 B and the export/compiler chunk is 90,119 B, each loaded on demand. Standalone HTML remains 743,049 B. No lockfile, package dependency or schema version changes. Dev and isolated Preview responded on port 4317 with the sandbox policy intact. No commit or push was made.
-- **Next:** INT-01A directed interaction graph architecture. The [approved roadmap](docs/roadmap.md) defines the new order, including INT-01A–D before A4–A5, generalized interaction scopes and the Home/Components work. [Manual acceptance](docs/overnight-review.md) and prior physical-device checks remain pending. The focused gates do not replace the 7R.5 full suite.
+- ENG-01 is followed by UI-QA-R4 and then INT-01A–D. The focused gates do not replace the 7R.5 full suite. [Approved roadmap](docs/roadmap.md)
 
 ## 7R.4M-A3 state typography and Playground Smart Animate
 

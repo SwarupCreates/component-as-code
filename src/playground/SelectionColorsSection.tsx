@@ -13,30 +13,18 @@ import {
   type VectorPaint,
 } from './types';
 
-function paintsMatch(a: VectorPaint, b: VectorPaint): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === 'none') return true;
-  if (a.kind === 'solid' && b.kind === 'solid') {
-    return a.color.toLowerCase() === b.color.toLowerCase() && Math.abs(a.opacity - b.opacity) < 0.005;
-  }
-  if (a.kind === 'gradient' && b.kind === 'gradient') {
-    return a.gradientId === b.gradientId && Math.abs(a.opacity - b.opacity) < 0.005;
-  }
-  return false;
-}
-
 function SelectionColorRow({
   slot,
   index,
   override,
   onUpdateSlot,
-  onResetSlot,
+  onRestoreSlot,
 }: {
   slot: SvgPaintSlot;
   index: number;
   override?: SvgPaintOverride;
   onUpdateSlot: (slotId: string, paint: VectorPaint) => void;
-  onResetSlot: (slotId: string) => void;
+  onRestoreSlot: (slotId: string) => void;
 }) {
   const activePaint = override?.paint ?? slot.paint;
   const fallbackHex = slot.paint.kind === 'solid' ? slot.paint.color : '#22231e';
@@ -48,7 +36,6 @@ function SelectionColorRow({
     activePaint.kind === 'solid' || activePaint.kind === 'gradient'
       ? clamp(activePaint.opacity, 0, 1)
       : 1;
-  const isModified = !paintsMatch(activePaint, slot.paint);
 
   const [spectrumOpen, setSpectrumOpen] = useState(false);
   const [hexDraft, setHexDraft] = useState(isNone ? 'none' : resolvedHex);
@@ -104,17 +91,6 @@ function SelectionColorRow({
               None
             </button>
           )}
-          {isModified && (
-            <button
-              type="button"
-              className="prop-mini-reset"
-              aria-label={`Reset ${rowLabel}`}
-              title="Restore original color"
-              onClick={() => onResetSlot(slot.id)}
-            >
-              <Icon name="reset" size={12} />
-            </button>
-          )}
         </div>
       </div>
 
@@ -145,6 +121,14 @@ function SelectionColorRow({
                 aria-label={`${rowLabel} hex value`}
                 value={hexDraft}
                 maxLength={7}
+                title={override ? 'Clear and press Enter to restore the original SVG color' : undefined}
+                onKeyDown={event => {
+                  if (override && event.key === 'Enter' && !hexDraft.trim()) {
+                    event.preventDefault();
+                    onRestoreSlot(slot.id);
+                    event.currentTarget.blur();
+                  }
+                }}
                 onChange={e => {
                   const v = e.target.value;
                   setHexDraft(v);
@@ -240,35 +224,17 @@ export function SelectionColorsSection({
   slots,
   slotOverrides,
   onUpdateSlot,
-  onResetSlot,
-  onResetAll,
+  onRestoreSlot,
 }: {
   slots: SvgPaintSlot[];
   slotOverrides: Record<string, SvgPaintOverride>;
   onUpdateSlot: (slotId: string, paint: VectorPaint) => void;
-  onResetSlot: (slotId: string) => void;
-  onResetAll: () => void;
+  onRestoreSlot: (slotId: string) => void;
 }) {
-  const hasAnyModified = slots.some(slot => {
-    const ov = slotOverrides[slot.id]?.paint;
-    return Boolean(ov && !paintsMatch(ov, slot.paint));
-  });
-
   return (
     <div className="prop-group selection-colors-group">
       <div className="prop-group-head">
         <h5>Selection Colors</h5>
-        {hasAnyModified && (
-          <button
-            type="button"
-            className="override-reset selection-reset-all"
-            title="Reset all selection colors to original SVG paints"
-            onClick={onResetAll}
-          >
-            <Icon name="reset" size={12} />
-            <span>Reset all</span>
-          </button>
-        )}
       </div>
 
       {slots.length === 0 ? (
@@ -284,7 +250,7 @@ export function SelectionColorsSection({
               index={idx}
               override={slotOverrides[slot.id]}
               onUpdateSlot={onUpdateSlot}
-              onResetSlot={onResetSlot}
+              onRestoreSlot={onRestoreSlot}
             />
           ))}
         </div>

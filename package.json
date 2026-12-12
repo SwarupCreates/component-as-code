@@ -28,11 +28,13 @@
     "@material/material-color-utilities": "^0.4.0",
     "animejs": "^4.5.0",
     "motion": "^12.43.0",
+    "prismjs": "^1.30.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "sucrase": "^3.35.0"
   },
   "devDependencies": {
+    "@types/prismjs": "^1.26.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",

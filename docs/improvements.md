@@ -1,5 +1,7 @@
 # CAC — Development backlog
 
+UI-QA-R4 records the Library and Export refinements and establishes the [portable project context](../CHATGPT-CONTEXT.md). ENG-01 passed manual acceptance 33/33. INT-01A is the next implementation task after R4.
+
 The [approved execution order and expanded roadmap](roadmap.md) supersede earlier sequencing below. ENG-01 establishes the project engine. INT-01A–D follow before 7R.4M-A4–A5. The roadmap captures the graph workspace, interaction defaults and scopes, Home and Components, and the later layout, geometry, exports, performance, portability, cloud and registry workstreams.
 
 Baseline: user-reported successful independent React ZIP test with Default, Hover and Select states, custom springs and Bézier curves. Preserve existing export and preview behavior. Findings below come from the guided UX walkthrough, not an independent source-code audit. Reconcile with current branch and handoff before implementation; skip completed items.

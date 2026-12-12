@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
@@ -39,7 +40,7 @@ for(const engine of [chromium,webkit]){
   assert.ok(await stage.locator('.cac-native-text-decoy').count()>0);
   for(const id of ['framer-motion','animejs','css']){
     await btn('Export code').click();await chooseExportProjectEngine(p, id);
-    const pending=ctx.waitForEvent('page');await btn('Preview in New Tab').click();const tab=await pending;
+    const pending=ctx.waitForEvent('page');await launchExportFixture(p);const tab=await pending;
     const generated=tab.locator('[data-text-animation="scramble"]');await generated.waitFor();
     assert.equal(await generated.getAttribute('aria-label'),latin);
     assert.ok(await generated.locator('.cac-native-text-decoy').count()>0);

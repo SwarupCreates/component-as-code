@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -162,7 +163,7 @@ for (const engine of [chromium, webkit]) {
     assert.deepEqual(await spans(page.locator('.preview-hit [data-native-text]')), expected);
     await button('Export code').click();
     const opened = context.waitForEvent('page');
-    await button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const tab = await opened;
     const exported = tab.locator('main span[dir="auto"]').filter({ visible: true });
     await exported.waitFor();
@@ -202,7 +203,7 @@ for (const engine of [chromium, webkit]) {
       await editor.press('Control+Enter');
       await button('Export code').click();
       const openedLocal = context.waitForEvent('page');
-      await button('Preview in New Tab').click();
+      await launchExportFixture(page);
       const isolated = await openedLocal;
       await isolated.waitForFunction(() => [...document.fonts].some(face => face.family.includes('CAC Local') && face.status === 'loaded'));
       assert.equal(await isolated.evaluate(() => window.origin), 'null');

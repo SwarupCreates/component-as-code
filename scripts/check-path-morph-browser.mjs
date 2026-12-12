@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -122,7 +123,7 @@ export async function checkPathMorph(browser, origin) {
     for (const engine of ['framer-motion', 'animejs', 'css']) {
       await chooseExportProjectEngine(page, engine);
       const popup = context.waitForEvent('page');
-      await button('Preview in New Tab').click();
+      await launchExportFixture(page);
       const tab = await popup;
       await tab.bringToFront();
       await exercise(tab, tab.locator('main button'), engine);

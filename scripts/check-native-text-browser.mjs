@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright-core';
@@ -45,7 +46,7 @@ for (const engine of [chromium,webkit]) {
    await button('Export code').click();
    await chooseExportProjectEngine(page, id);
    const popup=context.waitForEvent('page');
-   await button('Preview in New Tab').click(); const tab=await popup;
+   await launchExportFixture(page); const tab=await popup;
    const span=tab.locator('main span[dir="auto"]');
    await span.waitFor();assert.equal(await span.textContent(),edited);assert.equal(await span.locator('text').count(),0);
    await tab.close();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'});

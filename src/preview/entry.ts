@@ -18,14 +18,14 @@ function start() {
   const id = location.hash.slice(1);
   window.opener = null;
   if (!editor || !id || window.opener !== null) {
-    status('Open a fresh preview from the Playground export dialog.');
+    status('This generated preview needs a fresh verification launch.');
     return;
   }
 
   const channel = new MessageChannel();
   const timeout = window.setTimeout(() => {
     channel.port1.close();
-    status('Preview expired. Open a fresh preview from the Playground.');
+    status('Preview expired. Open a fresh verification preview.');
   }, 25_000);
   channel.port1.onmessage = async (event: MessageEvent<PreviewSource>) => {
     clearTimeout(timeout);

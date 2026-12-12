@@ -17,7 +17,7 @@ export async function chooseProjectEngine(page, engine) {
 }
 
 export async function chooseExportProjectEngine(page, engine) {
-  const exported = page.getByRole('dialog', { name: 'Export React Code' });
+  const exported = page.locator('.export-modal');
   await exported.waitFor();
   await exported.getByRole('button', { name: 'Close export modal' }).click();
   await exported.waitFor({ state: 'hidden' });

@@ -96,7 +96,8 @@ for (const engine of [chromium, webkit]) {
     await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))[0].project.states[1].layers.cac.textRuns[0].style.axes.wght === 900, storageKey);
     assert.equal((await storeProject()).layers[0].runs, undefined);
     assert.equal((await storeProject()).states[2].layers.cac.textRuns[0].style.axes.wght, 310);
-    await button('Reset Font size to Default').click();
+    await page.getByRole('spinbutton', { name: 'Font size', exact: true }).fill('');
+    await page.getByRole('spinbutton', { name: 'Font size', exact: true }).press('Enter');
     assert.equal(await artwork.evaluate(node => getComputedStyle(node).fontSize), '84px');
     await button('Undo (Ctrl+Z)').click();
     assert.equal(await artwork.evaluate(node => getComputedStyle(node).fontSize), '106px');

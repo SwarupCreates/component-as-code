@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -175,7 +176,7 @@ try {
       await capture(page.locator('.preview-hit [data-native-text]'), 'playground-preview');
       await button('Export code').click();
       const standalone = context.waitForEvent('page');
-      await button('Preview in New Tab').click();
+      await launchExportFixture(page);
       const tab = await standalone;
       const generated = tab.locator('main span[dir="auto"]:not([aria-hidden])');
       await generated.waitFor();

@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -223,7 +224,7 @@ async function checkMixed(context, origin, capture) {
   for (const engine of ['framer-motion', 'animejs', 'css']) {
     await chooseExportProjectEngine(page, engine);
     const popup = context.waitForEvent('page');
-    await c.button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const tab = await popup;
     await tab.locator('main button svg use').first().waitFor({ state: 'attached' });
     assert.ok(await tab.locator('main button svg linearGradient').count(), engine);

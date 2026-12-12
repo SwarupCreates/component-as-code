@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -109,7 +110,10 @@ async function check(page, origin, engine) {
   for (const width of [1280, 1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(Math.abs((await field('X').boundingBox()).y - (await field('Y').boundingBox()).y) < 1);
-    assert.ok(Math.abs((await field('Layer opacity').boundingBox()).y - (await field('Scale').boundingBox()).y) < 1);
+    const opacity = await field('Layer opacity').boundingBox();
+    const track = await field('Layer opacity slider').boundingBox();
+    assert.ok(Math.abs(track.y + track.height / 2 - opacity.y - opacity.height / 2) < 1);
+    assert.ok(track.x + track.width <= opacity.x);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [label, value] of [['X', '-1234.56'], ['W', '148'], ['Scale', '1.25'], ['Layer opacity', '100']]) {
@@ -155,7 +159,8 @@ async function check(page, origin, engine) {
   await page.locator('.layer-item[data-layer-kind="shape"] .layer-row').click();
   await joinControl.getByRole('button', { name: 'Bevel', exact: true }).click();
   assert.equal(await shape.locator('path').getAttribute('stroke-linejoin'), 'bevel');
-  await button('Reset Stroke join to Default').click();
+  assert.equal(await button('Reset Stroke join to Default').count(), 0);
+  await joinControl.getByRole('button', { name: 'Round', exact: true }).click();
   assert.equal(await shape.locator('path').getAttribute('stroke-linejoin'), 'round');
   await button('Undo (Ctrl+Z)').click();
   assert.equal(await shape.locator('path').getAttribute('stroke-linejoin'), 'bevel');
@@ -169,7 +174,7 @@ async function check(page, origin, engine) {
     await button('Export code').click();
     await chooseExportProjectEngine(page, animationEngine);
     const popup = page.context().waitForEvent('page');
-    await button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const generated = await popup;
     await generated.locator('main path[stroke-linejoin="round"]').waitFor({ state: 'attached' });
     await generated.close();
@@ -191,7 +196,7 @@ async function check(page, origin, engine) {
   await field('Raw SVG markup').fill('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 50"><rect width="80" height="50" fill="#ad2453"/></svg>');
   await button('Add SVG to canvas').click();
   await inspector.getByRole('button', { name: /fill\) swatch/i }).first().click();
-  const slider = inspector.getByRole('slider', { name: /opacity slider/i });
+  const slider = inspector.locator('.selection-colors-group').getByRole('slider', { name: /opacity slider/i });
   await slider.scrollIntoViewIfNeeded();
   const box = await slider.boundingBox();
   await page.mouse.move(box.x + box.width * .9, box.y + box.height / 2);
@@ -204,7 +209,7 @@ async function check(page, origin, engine) {
   assert.equal(await slider.inputValue(), '100');
   await slider.press('ArrowLeft');
   assert.equal(await slider.inputValue(), '99');
-  await slider.tap({ position: { x: box.width * .6, y: box.height / 2 } });
+  await slider.locator('..').tap({ position: { x: box.width * .6, y: box.height / 2 } });
   assert.ok(Math.abs(Number(await slider.inputValue()) - 60) <= 2);
   await button('Undo (Ctrl+Z)').click();
   assert.equal(await slider.inputValue(), '99');

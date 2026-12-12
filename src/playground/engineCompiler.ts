@@ -12,8 +12,8 @@ const cached = new WeakMap<ComponentProject, Map<string, CompiledComponent>>();
 
 // The live editor replaces the immutable project snapshot after each edit, including
 // resolved frame metrics. Font identities and external font references travel with it.
-export function compileProject(project: ComponentProject, format: Format): CompiledComponent {
-  const engine = resolveMotionEngine(project.motionEngine);
+export function compileProject(project: ComponentProject, format: Format,
+  engine = resolveMotionEngine(project.motionEngine)): CompiledComponent {
   const key = `${COMPILER_VERSION}:${engine}:${format}`;
   let formats = cached.get(project);
   if (!formats) {

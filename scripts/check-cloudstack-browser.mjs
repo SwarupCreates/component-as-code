@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -181,7 +182,7 @@ async function checkParity(browser, origin, report) {
     for (const engine of ['framer-motion', 'animejs', 'css']) {
       await chooseExportProjectEngine(page, engine);
       const newTab = context.waitForEvent('page');
-      await modalButton('Preview in New Tab').click();
+      await launchExportFixture(page);
       const tab = await newTab;
       try {
         await tab.bringToFront();

@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseField } from './material-select-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -222,7 +223,7 @@ async function checkEditor(browser, origin) {
     await click(110, 50);
     await click(160, 70);
     await button('Export code').click();
-    await page.getByRole('button', { name: 'Preview in New Tab', exact: true }).waitFor();
+    await page.locator('.export-code-box code').waitFor();
     assert.equal(await layers.count(), 2);
     await page.waitForFunction(() => {
       const activeId = localStorage.getItem('cac.active-component-id.v1');
@@ -326,7 +327,7 @@ async function checkHandwriting(browser, origin, baseline) {
     for (const engine of baseline ? ['framer-motion'] : ['framer-motion', 'animejs', 'css']) {
       if (!baseline) await chooseExportProjectEngine(page, engine);
       const popup = context.waitForEvent('page');
-      await button('Preview in New Tab').click();
+      await launchExportFixture(page);
       const tab = await popup;
       await tab.bringToFront();
       await tab.locator('main path[pathLength="1"]').waitFor({ state: 'attached' });

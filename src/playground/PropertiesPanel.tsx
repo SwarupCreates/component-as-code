@@ -5,6 +5,7 @@ import type { NativeTextRangeInspector } from './nativeTextRuns';
 import { resolveStateText } from './stateTypography';
 import { DEFAULT_TEXT_FILL, resolveTextFill } from './nativeTextModel';
 import { NumberInput, type PrecisionOptions } from '../components/PrecisionInput';
+import { PrecisionSlider } from '../components/MaterialSlider';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { TypographyPopover } from './TypographyPopover';
 import { StrokeSelector } from './StrokeSelector';
@@ -120,36 +121,10 @@ type PropertiesPanelProps = {
   onReviewSvgConversion: (id: string) => SvgConversionSummary;
   onConvertSvg: (id: string) => SvgConversionSummary;
   onUpdateSvgSlotPaint: (layerId: string, slotId: string, paint: VectorPaint) => void;
-  onResetSvgSlotPaint: (layerId: string, slotId: string) => void;
-  onResetAllSvgSlotPaints: (layerId: string) => void;
+  onRestoreSvgSlotPaint: (layerId: string, slotId: string) => void;
   onRenameState: (stateId: string, name: string) => StateNameValidation;
   onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[], historyLabel?: string) => void;
 };
-
-function OverrideTag({
-  overridden,
-  label,
-  onReset,
-}: {
-  overridden: boolean;
-  label: string;
-  onReset: () => void;
-}) {
-  if (!overridden) return null;
-  return (
-    <button
-      type="button"
-      className="override-reset"
-      title={`Reset ${label} to Default`}
-      aria-label={`Reset ${label} to Default`}
-      onClick={onReset}
-    >
-      <span className="override-dot" aria-hidden="true" />
-      <span>Edited</span>
-      <Icon name="reset" size={12} />
-    </button>
-  );
-}
 
 const precisionFields = {
   x: { label: 'X', unit: 'px', precision: { icon: 'alignCenterX', description: 'Horizontal position', decimals: 2 } },
@@ -158,15 +133,14 @@ const precisionFields = {
   height: { label: 'H', unit: 'px', min: 16, max: 640, precision: { icon: 'distributeY', description: 'Height', decimals: 2 } },
   rotation: { label: 'Rotation', unit: '°', min: -180, max: 180, precision: { icon: 'rotateCW', description: 'Rotation in degrees', decimals: 2 } },
   scale: { label: 'Scale', unit: '×', min: 0.25, max: 2.5, step: 0.01, precision: { icon: 'fitScreen', description: 'Uniform scale multiplier', decimals: 2 } },
-  opacity: { label: 'Layer opacity', unit: '%', min: 0, max: 100, precision: { icon: 'contrast', description: 'Layer opacity percentage', decimals: 0 } },
+  opacity: { label: 'Layer opacity', unit: '%', min: 0, max: 100, precision: { icon: 'contrast', description: 'Layer opacity percentage', decimals: 2 } },
 } as const satisfies Record<string, { label: string; unit: string; min?: number; max?: number; step?: number; precision: PrecisionOptions }>;
 
-function NativePaintField({ channel, paint, seed, onChange, onReset, active, onActivate, onDeactivate, pickerOpen, onPickerOpenChange }: {
+function NativePaintField({ channel, paint, seed, onChange, active, onActivate, onDeactivate, pickerOpen, onPickerOpenChange }: {
   channel: PaintChannel;
   paint: VectorPaint;
   seed: string;
   onChange: (paint: VectorPaint) => void;
-  onReset?: () => void;
   active: boolean;
   onActivate?: () => void;
   onDeactivate: () => void;
@@ -406,7 +380,6 @@ function NativePaintField({ channel, paint, seed, onChange, onReset, active, onA
         <button type="button" className={'none-paint-btn' + (isNone ? ' is-active' : '')}
           aria-label={`Set ${title} to none`} aria-pressed={isNone}
           onClick={() => isNone ? changeMode('solid') : onChange({ kind: 'none' })}>None</button>
-        {onReset && <OverrideTag overridden label={title + ' color'} onReset={onReset} />}
       </div>
     </div>
     <div className="color-hex-row paint-summary">
@@ -463,12 +436,11 @@ function ColorOpacityField({
   opacity,
   isNone = false,
   allowNone = false,
-  colorOverridden = false,
   opacityOverridden = false,
   onColorChange,
   onOpacityChange,
   onToggleNone,
-  onResetColor,
+  onRestoreColor,
   onResetOpacity,
   showOpacitySummary = true,
   mixedColor = false,
@@ -479,12 +451,11 @@ function ColorOpacityField({
   opacity: number;
   isNone?: boolean;
   allowNone?: boolean;
-  colorOverridden?: boolean;
   opacityOverridden?: boolean;
   onColorChange: (hex: string) => void;
   onOpacityChange: (alpha: number) => void;
   onToggleNone?: (makeNone: boolean) => void;
-  onResetColor?: () => void;
+  onRestoreColor?: () => void;
   onResetOpacity?: () => void;
   showOpacitySummary?: boolean;
   mixedColor?: boolean;
@@ -536,11 +507,6 @@ function ColorOpacityField({
               None
             </button>
           )}
-          {onResetColor && <OverrideTag
-            overridden={colorOverridden}
-            label={`${title} color`}
-            onReset={onResetColor}
-          />}
         </div>
       </div>
 
@@ -566,6 +532,7 @@ function ColorOpacityField({
             placeholder={mixedColor ? 'Mixed' : undefined}
             value={displayedHex}
             maxLength={7}
+            title={onRestoreColor ? 'Clear and press Enter to restore the default color' : undefined}
             onFocus={e => {
               setHexFocused(true);
               setHexDraft(isNone ? 'none' : mixedColor ? '' : safeHex);
@@ -586,6 +553,13 @@ function ColorOpacityField({
             onBlur={() => {
               setHexFocused(false);
               setHexDraft(isNone ? 'none' : safeHex);
+            }}
+            onKeyDown={event => {
+              if (onRestoreColor && event.key === 'Enter' && !hexDraft.trim()) {
+                event.preventDefault();
+                onRestoreColor();
+                event.currentTarget.blur();
+              }
             }}
           />
         </HexField>
@@ -771,8 +745,7 @@ export function PropertiesPanel({
   onReviewSvgConversion,
   onConvertSvg,
   onUpdateSvgSlotPaint,
-  onResetSvgSlotPaint,
-  onResetAllSvgSlotPaints,
+  onRestoreSvgSlotPaint,
   onRenameState,
   onUpdateStateInteractions,
 }: PropertiesPanelProps) {
@@ -1013,7 +986,6 @@ export function PropertiesPanel({
     const firstPaintableFill = firstPaintableProps
       ? resolveLayerFillPaint(firstPaintableProps)
       : { kind: 'none' as const };
-    const isMixedOpacityPct = Math.round(sharedOp.value * 100);
 
     return (
       <aside className="inspector" aria-label="Properties">
@@ -1086,13 +1058,13 @@ export function PropertiesPanel({
                 mixed={sharedScale.mixed}
                 onChange={v => onBatchPatchLayers(activeIds, { scale: v })}
               />
-              <NumberInput
-                {...precisionFields.opacity}
-                value={isMixedOpacityPct}
-                mixed={sharedOp.mixed}
-                onChange={v => onBatchPatchLayers(activeIds, { opacity: clamp(v / 100, 0, 1) })}
-              />
             </div>
+            <PrecisionSlider
+              {...precisionFields.opacity}
+              value={sharedOp.value * 100}
+              mixed={sharedOp.mixed}
+              onChange={v => onBatchPatchLayers(activeIds, { opacity: clamp(v / 100, 0, 1) })}
+            />
           </div>
 
           {hasPaintable && firstPaintableProps && (
@@ -1113,7 +1085,6 @@ export function PropertiesPanel({
                 opacity={firstPaintableProps.fillOpacity}
                 isNone={!isMixedFill && firstPaintableFill.kind === 'none'}
                 allowNone
-                colorOverridden={false}
                 opacityOverridden={false}
                 onColorChange={v =>
                   onBatchPatchLayers(paintableIds, {
@@ -1142,8 +1113,6 @@ export function PropertiesPanel({
                       : { kind: 'solid', color: normalizeHex(firstPaintableProps.fill, '#fffaf1'), opacity: 1 },
                   })
                 }
-                onResetColor={() => {}}
-                onResetOpacity={() => {}}
               />
             </div>
           )}
@@ -1180,7 +1149,7 @@ export function PropertiesPanel({
   const props = resolveShapeLayerProps(states, stateIndex, layer);
   const textFill = layer.kind === 'text' ? resolveTextFill(props) : undefined;
   const rootProps = resolveRootProps(states, stateIndex);
-  const maxCornerRadius = Math.max(40, Math.round(Math.min(props.width, props.height) / 2));
+  const cornerSliderMax = Math.max(0, Math.min(props.width, props.height) / 2);
   const svgAppearance = layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
   const isImportedSvg = Boolean(svgAppearance?.isImportedSvg);
   const importedPaint = isImportedSvg && layer.graphic?.nodes?.length && svgAppearance?.mode === 'override';
@@ -1189,7 +1158,7 @@ export function PropertiesPanel({
     !isGroup && layer.kind !== 'text' &&
     (layer.kind === 'shape' || !svgAppearance || !isImportedSvg || svgAppearance.mode === 'override');
   const layerScope = JSON.stringify([currentState.id, layer.id]);
-  const layerOpacityPct = Math.round(clamp(props.opacity ?? 1, 0, 1) * 100);
+  const layerOpacityPct = clamp(props.opacity ?? 1, 0, 1) * 100;
   const isFillNone = showUniformPaintControls && svgAppearance
     ? svgAppearance.fillPaint.kind === 'none'
     : (layer.kind === 'shape' || layer.kind === 'path') && props.fillPaint?.kind === 'none';
@@ -1297,11 +1266,6 @@ export function PropertiesPanel({
           <div className="prop-group">
             <div className="prop-group-head">
               <h5>SVG Paint Mode</h5>
-              <OverrideTag
-                overridden={isLayerOverridden(currentState, layer.id, 'svgEditMode')}
-                label="SVG paint mode"
-                onReset={() => onResetLayer(layer.id, 'svgEditMode')}
-              />
             </div>
             <label className="svg-preserve-toggle">
               <input
@@ -1410,21 +1374,22 @@ export function PropertiesPanel({
               onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'scale')}
               onChange={v => onUpdateLayer(layer.id, 'scale', v)}
             />
-            <NumberInput
-              {...precisionFields.opacity}
-              value={layerOpacityPct}
-              overridden={isLayerOverridden(currentState, layer.id, 'opacity')}
-              onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'opacity')}
-              onChange={v => onUpdateLayer(layer.id, 'opacity', clamp(v / 100, 0, 1))}
-            />
           </div>
+          <PrecisionSlider key={layerScope + 'opacity'}
+            {...precisionFields.opacity}
+            value={layerOpacityPct}
+            overridden={isLayerOverridden(currentState, layer.id, 'opacity')}
+            onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'opacity')}
+            onChange={v => onUpdateLayer(layer.id, 'opacity', clamp(v / 100, 0, 1))}
+          />
           {layer.kind === 'shape' && shapeDef.editable.cornerRadius && (
-            <NumberInput
+            <PrecisionSlider
               label="Corner radius"
               value={props.cornerRadius}
-              unit="px" precision={{ icon: 'square', description: 'Corner radius', decimals: 0 }} showLabel labelPosition="inline" liveTyping
+              unit="px" precision={{ icon: 'square', description: 'Corner radius', decimals: 2 }} liveTyping
               min={0}
-              max={maxCornerRadius}
+              max={Math.max(40, Math.round(cornerSliderMax))}
+              sliderMax={cornerSliderMax}
               step={1}
               overridden={isLayerOverridden(currentState, layer.id, 'cornerRadius')}
               onReset={() => onResetLayer(layer.id, 'cornerRadius')}
@@ -1615,16 +1580,13 @@ export function PropertiesPanel({
             slots={svgAppearance.slots}
             slotOverrides={svgAppearance.slotOverrides}
             onUpdateSlot={(slotId, paint) => onUpdateSvgSlotPaint(layer.id, slotId, paint)}
-            onResetSlot={slotId => onResetSvgSlotPaint(layer.id, slotId)}
-            onResetAll={() => onResetAllSvgSlotPaints(layer.id)}
+            onRestoreSlot={slotId => onRestoreSvgSlotPaint(layer.id, slotId)}
           />
         )}
 
         {layer.kind === 'text' && <div className="prop-group typography-group" key={layer.id}>
           <NativeTypographyControls value={stateText?.typography} font={stateText?.font} onEdit={() => onEditNativeText(layer.id)} range={nativeTextRange}
             inherited={layer.typography} overrides={currentState.isBase ? undefined : currentState.layers[layer.id]?.textTypography ?? {}}
-            onResetFont={!currentState.isBase && (currentState.layers[layer.id]?.textFont !== undefined || currentState.layers[layer.id]?.textAxes)
-              ? () => onNativeTextFontChange(layer.id, layer.font) : undefined}
             onChange={value => onNativeTextTypographyChange(layer.id, value)}
             onFontChange={font => onNativeTextFontChange(layer.id, font)} />
 
@@ -1659,18 +1621,15 @@ export function PropertiesPanel({
           : layer.kind === 'shape' && shapeDef.editable.fill)) &&
           <NativePaintField {...paintPicker(layer.id, 'fill')} key={currentState.id + layer.id + 'fill'} channel="fill" paint={resolveLayerFillPaint(props)} seed={props.fill}
             active={gradientChannel === 'fill'} onActivate={importedPaint && !importedOverlay ? undefined : () => onGradientChannel(layer.id, 'fill')} onDeactivate={() => onGradientChannel(layer.id, null)}
-            onReset={(['fillPaint', 'fill', 'fillOpacity'] as const).some(key => isLayerOverridden(currentState, layer.id, key))
-              ? () => onResetLayer(layer.id, 'fillPaint', 'fill', 'fillOpacity') : undefined}
             onChange={fillPaint => onPatchLayer(layer.id, { fillPaint, ...(fillPaint.kind === 'solid' ? { fill: fillPaint.color, fillOpacity: fillPaint.opacity } : {}) })} />}
         {importedPaint && layer.graphic && artworkPaintPlan(layer.graphic).limited && <p className="coord-hint">Gradient overrides retain original paint wherever this SVG needs shared references, a stylesheet or unsupported content.</p>}
         {textFill && <ColorOpacityField key={layerScope + '-text-fill'} title="Fill"
           color={nativeTextRange?.style.fill ?? textFill.color} opacity={nativeTextRange?.style.fillOpacity ?? textFill.opacity} showOpacitySummary={false}
           mixedColor={nativeTextRange?.mixed.fill} mixedOpacity={nativeTextRange?.mixed.fillOpacity}
-          colorOverridden={nativeTextRange ? nativeTextRange.overridden.fill : isLayerOverridden(currentState, layer.id, 'textFill')}
           opacityOverridden={nativeTextRange ? nativeTextRange.overridden.fillOpacity : isLayerOverridden(currentState, layer.id, 'textFillOpacity')}
           onColorChange={color => nativeTextRange ? nativeTextRange.onChange({ fill: color }) : onUpdateLayer(layer.id, 'textFill', color)}
           onOpacityChange={opacity => nativeTextRange ? nativeTextRange.onChange({ fillOpacity: opacity }) : onUpdateLayer(layer.id, 'textFillOpacity', opacity)}
-          onResetColor={() => nativeTextRange ? nativeTextRange.onChange({ fill: undefined }) : currentState.isBase ? onUpdateLayer(layer.id, 'textFill', DEFAULT_TEXT_FILL)
+          onRestoreColor={() => nativeTextRange ? nativeTextRange.onChange({ fill: undefined }) : currentState.isBase ? onUpdateLayer(layer.id, 'textFill', DEFAULT_TEXT_FILL)
             : onResetLayer(layer.id, 'textFill')}
           onResetOpacity={() => nativeTextRange ? nativeTextRange.onChange({ fillOpacity: undefined }) : currentState.isBase ? onUpdateLayer(layer.id, 'textFillOpacity', 1)
             : onResetLayer(layer.id, 'textFillOpacity')} />}
@@ -1681,10 +1640,6 @@ export function PropertiesPanel({
             opacity={props.fillOpacity}
             isNone={isFillNone}
             allowNone
-            colorOverridden={
-              isLayerOverridden(currentState, layer.id, 'fill') ||
-              isLayerOverridden(currentState, layer.id, 'fillPaint')
-            }
             opacityOverridden={
               isLayerOverridden(currentState, layer.id, 'fillOpacity') ||
               isLayerOverridden(currentState, layer.id, 'fillPaint')
@@ -1708,10 +1663,6 @@ export function PropertiesPanel({
                   : { kind: 'solid', color: normalizeHex(props.fill, '#fffaf1'), opacity: props.fillOpacity || 1 },
               })
             }
-            onResetColor={() => {
-              onResetLayer(layer.id, 'fill');
-              onResetLayer(layer.id, 'fillPaint');
-            }}
             onResetOpacity={() => {
               onResetLayer(layer.id, 'fillOpacity');
               onResetLayer(layer.id, 'fillPaint');
@@ -1722,28 +1673,33 @@ export function PropertiesPanel({
         {layer.kind === 'path' && (() => {
           const trim = resolveStrokeTrim(props);
           return (
-            <div className="prop-group stroke-thickness-group">
-              <h4>Stroke trim</h4>
+            <div className="prop-group">
+              <h5>Stroke trim</h5>
               {([
-                ['strokeTrimStart', 'Stroke start', trim.start, 0],
-                ['strokeTrimEnd', 'Stroke end', trim.end, 0],
-                ['strokeTrimOffset', 'Stroke offset', trim.offset, -100],
-              ] as const).map(([key, label, value, min]) => (
-                <NumberInput key={key} label={label} value={value * 100} unit="%" precision={{ icon: 'distributeX', description: label, decimals: 0 }} showLabel labelPosition="inline" liveTyping
+                ['strokeTrimStart', 'Stroke start', trim.start, 0, 'alignLeft'],
+                ['strokeTrimEnd', 'Stroke end', trim.end, 0, 'alignRight'],
+                ['strokeTrimOffset', 'Stroke offset', trim.offset, -100, 'distributeX'],
+              ] as const).map(([key, label, value, min, icon]) => (
+                <PrecisionSlider key={key} label={label} value={value * 100} unit="%" precision={{ icon, description: label, decimals: 2 }} liveTyping
                   min={min} max={100} step={1}
                   overridden={isLayerOverridden(currentState, layer.id, key)}
                   onChange={next => onUpdateLayer(layer.id, key, next / 100)}
                   onReset={() => onResetLayer(layer.id, key)} />
               ))}
-              <label className="proto-row">
+              <div className="proto-row stroke-trim-direction">
                 <span className="proto-row-label">Direction</span>
-                <MaterialSelect
-                  label="Stroke direction"
-                  value={trim.direction}
-                  onChange={next => onUpdateLayer(layer.id, 'strokeTrimDirection', next === 'reverse' ? 'reverse' : 'forward')}
-                  options={[{ value: "forward", label: "Forward" }, { value: "reverse", label: "Reverse" }]}
+                <AnimatedSegmentedControl<'forward' | 'reverse'>
+                  ariaLabel="Stroke direction"
+                  value={trim.direction === 'reverse' ? 'reverse' : 'forward'}
+                  tone="primary-container"
+                  arrowNavigation
+                  onChange={next => onUpdateLayer(layer.id, 'strokeTrimDirection', next)}
+                  options={[
+                    { value: 'forward', ariaLabel: 'Forward', title: 'Forward', label: <Icon name="arrowBack" className="stroke-direction-forward" size={16} /> },
+                    { value: 'reverse', ariaLabel: 'Reverse', title: 'Reverse', label: <Icon name="arrowBack" size={16} /> },
+                  ]}
                 />
-              </label>
+              </div>
             </div>
           );
         })()}
@@ -1753,8 +1709,6 @@ export function PropertiesPanel({
             {(layer.kind === 'path' || layer.kind === 'shape' || importedPaint) &&
               <NativePaintField {...paintPicker(layer.id, 'stroke')} key={currentState.id + layer.id + 'stroke'} channel="stroke" paint={resolveLayerStrokePaint(props)} seed={props.stroke}
                 active={gradientChannel === 'stroke'} onActivate={importedPaint && !importedOverlay ? undefined : () => onGradientChannel(layer.id, 'stroke')} onDeactivate={() => onGradientChannel(layer.id, null)}
-                onReset={(['strokePaint', 'stroke', 'strokeOpacity'] as const).some(key => isLayerOverridden(currentState, layer.id, key))
-                  ? () => onResetLayer(layer.id, 'strokePaint', 'stroke', 'strokeOpacity') : undefined}
                 onChange={strokePaint => onPatchLayer(layer.id, {
                   strokePaint,
                   ...(strokePaint.kind === 'solid' ? { stroke: strokePaint.color, strokeOpacity: strokePaint.opacity } : {}),
@@ -1766,10 +1720,6 @@ export function PropertiesPanel({
               opacity={props.strokeOpacity}
               isNone={isStrokeNone}
               allowNone
-              colorOverridden={
-                isLayerOverridden(currentState, layer.id, 'stroke') ||
-                isLayerOverridden(currentState, layer.id, 'strokePaint')
-              }
               opacityOverridden={
                 isLayerOverridden(currentState, layer.id, 'strokeOpacity') ||
                 isLayerOverridden(currentState, layer.id, 'strokePaint')
@@ -1801,23 +1751,19 @@ export function PropertiesPanel({
                       },
                 )
               }
-              onResetColor={() => {
-                onResetLayer(layer.id, 'stroke');
-                onResetLayer(layer.id, 'strokePaint');
-              }}
               onResetOpacity={() => {
                 onResetLayer(layer.id, 'strokeOpacity');
                 onResetLayer(layer.id, 'strokePaint');
               }}
             />}
 
-            <div className="prop-group stroke-thickness-group">
-              <NumberInput
+            <div className="prop-group">
+              <PrecisionSlider
                 label="Stroke thickness"
                 value={props.strokeWidth}
-                unit="px" precision={{ icon: 'distributeX', description: 'Stroke thickness', decimals: 2 }} showLabel labelPosition="inline" liveTyping
+                unit="px" precision={{ icon: 'distributeY', description: 'Stroke thickness', decimals: 2 }} liveTyping
                 min={layer.kind === 'shape' && shapeDef.isOpenPath ? 1 : 0}
-                max={24}
+                sliderMax={24}
                 step={0.5}
                 overridden={isLayerOverridden(currentState, layer.id, 'strokeWidth')}
                 onReset={() => onResetLayer(layer.id, 'strokeWidth')}
@@ -1839,8 +1785,6 @@ export function PropertiesPanel({
               {(layer.kind === 'path' || layer.kind === 'shape') && props.strokeWidth > 0 && <>
                 <StrokeSelector kind="style" value={props.strokePattern ?? 'solid'}
                   onChange={value => onUpdateLayer(layer.id, 'strokePattern', value)} />
-                {isLayerOverridden(currentState, layer.id, 'strokePattern') &&
-                  <OverrideTag overridden label="Stroke style" onReset={() => onResetLayer(layer.id, 'strokePattern')} />}
                 {(props.strokePattern === 'dashed' || props.strokePattern === 'dotted') && <div className="precision-grid stroke-style-grid">
                   {([
                     ...(props.strokePattern === 'dashed' ? [['strokeDashLength', 'Dash length', 8] as const] : []),
@@ -1866,8 +1810,6 @@ export function PropertiesPanel({
                   <>
                     <StrokeSelector kind="join" value={props.strokeLinejoin ?? (isImportedSvg || layer.kind === 'shape' && isBoxShape(shapeDef.type) ? 'miter' : 'round')}
                       onChange={value => onUpdateLayer(layer.id, 'strokeLinejoin', value)} />
-                    {isLayerOverridden(currentState, layer.id, 'strokeLinejoin') &&
-                      <OverrideTag overridden label="Stroke join" onReset={() => onResetLayer(layer.id, 'strokeLinejoin')} />}
                   </>}
               </>}
             </div>

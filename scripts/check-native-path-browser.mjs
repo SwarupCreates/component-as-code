@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -200,7 +201,8 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
       await page.locator('.proto-layer-timing summary').click();
       await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).fill('125');
       await chooseField(page.getByLabel('Child stagger order'), 'reverse');
-      await button('Reset layer timing to inherited').click();
+      await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).fill('');
+      await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).press('Enter');
       assert.equal(await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).inputValue(), '');
       await page.getByRole('spinbutton', { name: 'Child stagger ms', exact: true }).fill('100');
       await groupRows.nth(1).click();
@@ -210,7 +212,8 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
       await page.locator('.proto-layer-timing summary').click();
       const layerDelay = page.getByRole('spinbutton', { name: 'Layer motion delay ms', exact: true });
       await layerDelay.fill('650');
-      await button('Reset layer timing to inherited').click();
+      await layerDelay.fill('');
+      await layerDelay.press('Enter');
       assert.equal(await layerDelay.inputValue(), '');
       await layerDelay.fill('650');
       await chooseField(page.getByLabel('Layer motion easing'), 'linear');
@@ -271,7 +274,7 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     for (const engine of ['framer-motion', 'animejs', 'css']) {
       await chooseExportProjectEngine(page, engine);
       const popup = context.waitForEvent('page');
-      await button('Preview in New Tab').click();
+      await launchExportFixture(page);
       const tab = await popup;
       if (layerTiming) await tab.emulateMedia({ reducedMotion: 'no-preference' });
       await tab.bringToFront();

@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -138,7 +139,7 @@ async function checkGradients(context, origin) {
   for (const engine of ['framer-motion', 'animejs', 'css']) {
     await chooseExportProjectEngine(page, engine);
     const popup = context.waitForEvent('page');
-    await button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const tab = await popup;
     await tab.bringToFront();
     try {
@@ -212,15 +213,27 @@ async function checkStrokePatterns(context, origin) {
   await chooseField(field('Stroke style'), 'solid');
   assert.equal(await fieldValue(field('Stroke cap')), 'butt');
   await chooseField(field('Stroke style'), 'dashed');
-  await chooseField(field('Stroke direction'), 'reverse');
+  const direction = page.getByRole('group', { name: 'Stroke direction' });
+  await direction.getByRole('button', { name: 'Reverse' }).click();
   assert.deepEqual(await readStrokePixels(page, ink, [78, 126, 138, 150]), [false, true, false, true]);
-  await chooseField(field('Stroke direction'), 'forward');
-  await field('Stroke offset').fill('80');
+  await direction.getByRole('button', { name: 'Forward' }).click();
+  await field('Stroke offset slider').press('Home');
+  assert.equal(Number(await field('Stroke offset').inputValue()), -100);
+  await field('Stroke offset slider').press('End');
+  assert.equal(Number(await field('Stroke offset').inputValue()), 100);
+  await field('Stroke offset slider').press('PageDown');
+  await field('Stroke offset slider').press('PageDown');
   assert.deepEqual(await readStrokePixels(page, ink, [6, 18, 78, 174]), [true, false, false, true]);
-  await field('Stroke end').fill('0');
+  await field('Stroke offset').fill('-20');
+  assert.deepEqual(await readStrokePixels(page, ink, [6, 18, 78, 174]), [true, false, false, true]);
+  await field('Stroke end slider').press('Home');
   assert.deepEqual(await readStrokePixels(page, ink, [6, 30, 174]), [false, false, false]);
   await field('Stroke offset').fill('0');
   await field('Stroke end').fill('40');
+  await field('Stroke start slider').press('End');
+  assert.deepEqual(await readStrokePixels(page, ink, [6, 30, 50]), [false, false, false]);
+  await field('Stroke start slider').press('Home');
+  assert.deepEqual(await readStrokePixels(page, ink, [6, 18, 30, 102]), [true, false, true, false]);
   await button('Add state').click();
   await page.locator('.layer-item[data-layer-kind="path"] .layer-row').click();
   await field('Stroke end').fill('100');
@@ -255,7 +268,7 @@ async function checkStrokePatterns(context, origin) {
   for (const engine of ['framer-motion', 'animejs', 'css']) {
     await chooseExportProjectEngine(page, engine);
     const popup = context.waitForEvent('page');
-    await button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const tab = await popup;
     await tab.bringToFront();
     try {
@@ -447,7 +460,7 @@ async function checkOrientation(context, origin) {
   for (const engine of ['framer-motion', 'animejs', 'css']) {
     await chooseExportProjectEngine(page, engine);
     const popup = context.waitForEvent('page');
-    await button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const tab = await popup;
     await tab.bringToFront();
     try {
@@ -599,19 +612,21 @@ async function checkPrecisionInspector(context, origin) {
   const normalHeight = (await field('Rotation').locator('xpath=../..').boundingBox()).height;
   await field('Rotation').clear();
   await enter('Rotation', '-27.25');
-  await button('Reset Rotation to Default').waitFor();
-  await button('Reset Rotation to Default').click();
+  assert.equal(await button('Reset Rotation to Default').count(), 0);
+  await field('Rotation').fill('');
+  await field('Rotation').press('Enter');
   assert.equal(await button('Reset Rotation to Default').count(), 0);
   await enter('Rotation', '-45.5');
-  await button('Reset Rotation to Default').waitFor();
+  assert.equal(await button('Reset Rotation to Default').count(), 0);
   const overrideLayout = await field('Rotation').locator('xpath=../..').evaluate(wrap => ({
     height: wrap.getBoundingClientRect().height,
     order: Array.from(wrap.children, child => child.className || child.nodeName),
   }));
   assert.equal(overrideLayout.height, normalHeight);
-  assert.deepEqual(overrideLayout.order, ['precision-scrub', 'prop-mini-reset', 'precision-value', 'prop-unit', 'precision-steppers']);
+  assert.deepEqual(overrideLayout.order, ['precision-scrub', 'precision-value', 'prop-unit', 'precision-steppers']);
   await checkWidths('shape');
-  await button('Reset Rotation to Default').click();
+  await field('Rotation').fill('');
+  await field('Rotation').press('Enter');
   assert.equal(await read('Rotation'), -27.25);
   await button('Undo (Ctrl+Z)').click();
   assert.equal(await read('Rotation'), -45.5);
@@ -793,7 +808,8 @@ async function checkPrecisionScrub(context, origin) {
   await move(point, -24);
   await page.mouse.up();
   assert.equal(await read('Rotation'), inherited - 12);
-  await button('Reset Rotation to Default').click();
+  await field('Rotation').fill('');
+  await field('Rotation').press('Enter');
   assert.equal(await read('Rotation'), inherited);
   await button('Undo (Ctrl+Z)').click();
   assert.equal(await read('Rotation'), inherited - 12);
@@ -820,12 +836,13 @@ async function checkPrecisionScrub(context, origin) {
   assert.equal(await read('Y'), 0);
   point = await begin('Rotation');
   await move(point, -20);
+  const previousId = await page.evaluate(() => localStorage.getItem('cac.active-component-id.v1'));
   await button('New component').dispatchEvent('click');
   await page.mouse.up();
   await button('Create component').click();
   assert.equal(await page.locator('.layer-item').count(), 0);
-  const active = JSON.parse(await stored());
-  assert.equal(Object.values(active[0].project.states[1].layers)[0].rotation, inherited - 12);
+  const previous = JSON.parse(await stored()).find(entry => entry.id === previousId);
+  assert.equal(Object.values(previous.project.states[1].layers)[0].rotation, inherited - 12);
 }
 
 async function checkBoardBackground(context, origin) {
@@ -1088,7 +1105,7 @@ async function checkCompactInspector(context, origin) {
   assert.equal(await button('Fill gradient settings').getAttribute('aria-expanded'), 'false');
   assert.equal(await button('Fill color').getAttribute('aria-expanded'), 'true');
   const inspector = page.locator('.inspector');
-  for (const width of [240, 260, 280, 320, 375]) {
+  for (const width of [240, 260, 280, 300, 320, 375]) {
     await inspector.evaluate((node, width) => { node.style.width = width + 'px'; }, width);
     const layout = await paint.evaluate(node => {
       const { left, right } = node.getBoundingClientRect();
@@ -1240,7 +1257,8 @@ async function checkMaterialControls(context, origin) {
     await handle.scrollIntoViewIfNeeded();
     await drag(page, handle, 12, 0);
     await page.waitForFunction(label => document.querySelector(`input[aria-label="${label}"]`)?.value === '150', label);
-    await button('Reset ' + label + ' to Default').press('Enter');
+    await delay.fill('');
+    await delay.press('Enter');
     assert.equal(await delay.inputValue(), '');
   }
 

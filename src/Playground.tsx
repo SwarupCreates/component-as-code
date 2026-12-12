@@ -196,10 +196,11 @@ export default function Playground({
     ? gradientTarget.channel : null;
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('design');
   const [preview, setPreview] = useState(false);
+  const [engineDialog, setEngineDialog] = useState<'new' | 'change' | null>(null);
   // A rich-text scrub may first publish pending text as its own history entry.
   const scrubDocument = textEditLayerId ? null : authoredProject;
   const scrubScope = useMemo(() => ({}),
-    [activeId, scrubDocument, textEditLayerId, stateIndex, selection, pointEdit, inspectorTab, preview]);
+    [activeId, scrubDocument, textEditLayerId, stateIndex, selection, pointEdit, inspectorTab, preview, engineDialog]);
   const [scrubPreview, setScrubPreview] = useState<{ scope: object; project: ComponentProject } | null>(null);
   const displayProject = scrubPreview?.scope === scrubScope ? scrubPreview.project : authoredProject;
   const textLayout = useNativeTextLayout(displayProject);
@@ -216,7 +217,6 @@ export default function Playground({
   const [lastShapeType, setLastShapeType] = useState<ShapeType>('rectangle');
   const [svgModalOpen, setSvgModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
-  const [engineDialog, setEngineDialog] = useState<'new' | 'change' | null>(null);
   const [myFilesOpen, setMyFilesOpen] = useState(false);
   const myFilesRef = useRef<HTMLElement>(null);
   const fileNameButton = useRef<HTMLButtonElement>(null);
@@ -1166,7 +1166,7 @@ export default function Playground({
     }));
   }
 
-  function resetSvgSlotPaint(layerId: string, slotId: string) {
+  function restoreSvgSlotPaint(layerId: string, slotId: string) {
     commitProjectChange('Reset SVG selection color', prev => {
       const layer = prev.layers.find(l => l.id === layerId);
       const originalSlot = ensureGraphicPaintSlots(layer?.graphic).find(sl => sl.id === slotId);
@@ -1189,44 +1189,6 @@ export default function Playground({
               delete nextLayer.svgPaintOverrides;
             } else {
               nextLayer.svgPaintOverrides = nextSlots;
-            }
-            return { ...s, layers: { ...s.layers, [layerId]: nextLayer } };
-          }),
-        },
-      };
-    });
-  }
-
-  function resetAllSvgSlotPaints(layerId: string) {
-    commitProjectChange('Reset all SVG selection colors', prev => {
-      const layer = prev.layers.find(l => l.id === layerId);
-      const slots = ensureGraphicPaintSlots(layer?.graphic);
-      const baseLayer = getBaseState(prev.states).layers[layerId];
-      const baseHasOverrides = Boolean(
-        baseLayer?.svgPaintOverrides && Object.keys(baseLayer.svgPaintOverrides).length > 0,
-      );
-      return {
-        project: {
-          ...prev,
-          states: prev.states.map((s, i) => {
-            if (i !== stateIndexRef.current) return s;
-            const prevLayer = s.layers[layerId] ?? {};
-            if (s.isBase || !baseHasOverrides) {
-              const nextLayer = { ...prevLayer };
-              delete nextLayer.svgPaintOverrides;
-              return { ...s, layers: { ...s.layers, [layerId]: nextLayer } };
-            }
-            const restored: Record<string, SvgPaintOverride> = {};
-            for (const slot of slots) {
-              if (baseLayer?.svgPaintOverrides?.[slot.id]) {
-                restored[slot.id] = { paint: slot.paint };
-              }
-            }
-            const nextLayer = { ...prevLayer };
-            if (Object.keys(restored).length > 0) {
-              nextLayer.svgPaintOverrides = restored;
-            } else {
-              delete nextLayer.svgPaintOverrides;
             }
             return { ...s, layers: { ...s.layers, [layerId]: nextLayer } };
           }),
@@ -2276,8 +2238,7 @@ export default function Playground({
             onReviewSvgConversion={reviewSvgConversion}
             onConvertSvg={convertSvg}
             onUpdateSvgSlotPaint={updateSvgSlotPaint}
-            onResetSvgSlotPaint={resetSvgSlotPaint}
-            onResetAllSvgSlotPaints={resetAllSvgSlotPaints}
+            onRestoreSvgSlotPaint={restoreSvgSlotPaint}
             onRenameState={handleRenameState}
             onUpdateStateInteractions={handleUpdateStateInteractions}
           />

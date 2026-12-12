@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
-import { TechStackLogo } from './components/TechStackLogo';
 import { LibraryPreview } from './library/LibraryPreview';
 import {
-  ENGINE_LABELS,
   filterLibraryComponents,
   LIBRARY_CATEGORIES,
   localLibraryRegistry,
@@ -11,7 +9,6 @@ import {
 import type {
   LibraryCategory,
   LibraryComponentEntry,
-  LibraryOrigin,
   LibraryRegistryProvider,
 } from './library/types';
 import { ActionLink, Icon } from './ui';
@@ -57,8 +54,8 @@ export default function Library({
 }) {
   const [entries, setEntries] = useState<LibraryComponentEntry[]>([]);
   const [category, setCategory] = useState<LibraryCategory>(LIBRARY_CATEGORIES[0]);
-  const [originFilter, setOriginFilter] = useState<LibraryOrigin | 'all'>('all');
   const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -71,21 +68,13 @@ export default function Library({
     };
   }, [registry]);
 
-  const hasBothOrigins = useMemo(
-    () =>
-      entries.some(e => e.origin === 'handcrafted') &&
-      entries.some(e => e.origin === 'playground'),
-    [entries],
-  );
-
   const visible = useMemo(
     () =>
       filterLibraryComponents(entries, {
         category,
         query,
-        origin: hasBothOrigins ? originFilter : 'all',
       }),
-    [entries, category, query, originFilter, hasBothOrigins],
+    [entries, category, query],
   );
 
   function handleInspect(item: LibraryComponentEntry) {
@@ -130,16 +119,6 @@ export default function Library({
       <section className="gallery" ref={gallery} aria-labelledby="gallery-heading">
         <div className="gallery-head">
           <h2 id="gallery-heading">Component library</h2>
-          <label className="search-box">
-            <Icon name="search" />
-            <input
-              type="search"
-              aria-label="Search components"
-              placeholder="Search name, tag, engine…"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-            />
-          </label>
         </div>
 
         <div className="filter-row">
@@ -162,24 +141,27 @@ export default function Library({
               }))}
             />
 
-            {hasBothOrigins && (
-              <AnimatedSegmentedControl<LibraryOrigin | 'all'>
-                ariaLabel="Component origin"
-                wrapSafe
-                value={originFilter}
-                onChange={setOriginFilter}
-                options={[
-                  { value: 'all', label: 'All origins' },
-                  { value: 'playground', label: 'Playground' },
-                  { value: 'handcrafted', label: 'Handcrafted' },
-                ]}
-              />
-            )}
           </div>
-
-          <span className="result-count" aria-live="polite">
-            {visible.length} {visible.length === 1 ? 'component' : 'components'}
-          </span>
+          <div className="search-box">
+            <Icon name="search" />
+            <input
+              ref={search}
+              type="search"
+              aria-label="Search components"
+              placeholder="Search name, tag, engine…"
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              onKeyDown={event => {
+                if (event.key !== 'Escape' || !query) return;
+                event.preventDefault();
+                setQuery('');
+              }}
+            />
+            {query && <button type="button" className="icon-button" aria-label="Clear component search"
+              title="Clear search" onClick={() => { setQuery(''); search.current?.focus(); }}>
+              <Icon name="close" />
+            </button>}
+          </div>
         </div>
 
         {visible.length ? (
@@ -189,13 +171,7 @@ export default function Library({
                 <LibraryPreview entry={item} />
 
                 <div className="lib-card-body">
-                  <div className="lib-badge-row">
-                    <span className="lib-meta-pill">{item.category}</span>
-                    <span className={'lib-origin-badge is-' + item.origin}>
-                      {item.origin === 'handcrafted' ? 'Handcrafted' : 'Playground'}
-                    </span>
-                    <span className="lib-meta-pill">v{item.version}</span>
-                  </div>
+                  <p className="lib-card-meta">{item.category} · v{item.version}</p>
 
                   <h3>{item.name}</h3>
                   <p className="lib-card-desc">{item.description}</p>
@@ -204,25 +180,6 @@ export default function Library({
                   )}
 
                   <div className="lib-card-footer">
-                    <div className="lib-card-meta">
-                      <span className="lib-card-details">
-                        <span>{item.kind}</span>
-                        <i aria-hidden="true" />
-                        <span>
-                          {item.states.length} {item.states.length === 1 ? 'state' : 'states'}
-                        </span>
-                        <i aria-hidden="true" />
-                        <span className="lib-fw-pill">
-                          <TechStackLogo id="react" size={12} />
-                          <span>React</span>
-                        </span>
-                      </span>
-                      <span className="lib-engine-pill" title={ENGINE_LABELS[item.defaultEngine]}>
-                        <TechStackLogo id={item.defaultEngine} size={13} />
-                        <span>{ENGINE_LABELS[item.defaultEngine]}</span>
-                      </span>
-                    </div>
-
                     <div className="lib-card-actions">
                       <button
                         type="button"
@@ -241,11 +198,12 @@ export default function Library({
         ) : (
           <div className="empty">
             <Icon name="search" />
-            <h3>
-              {entries.length > 0 && !query.trim() && category !== LIBRARY_CATEGORIES[0]
+            <div role="status"><h3>
+              {!entries.length ? 'No components in the library yet'
+                : !query.trim() && category !== LIBRARY_CATEGORIES[0]
                 ? `No ${category.toLowerCase()} in the library yet`
                 : 'No matching components'}
-            </h3>
+            </h3></div>
             <p className="empty-sub">
               Explore all components or author custom interactive components in the Playground.
             </p>
@@ -255,7 +213,6 @@ export default function Library({
                 className="chip"
                 onClick={() => {
                   setCategory(LIBRARY_CATEGORIES[0]);
-                  setOriginFilter('all');
                   setQuery('');
                 }}
               >

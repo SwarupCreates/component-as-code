@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -42,7 +43,7 @@ export async function checkStrokeTrim(browser, origin) {
     await strokeRow(ids[1]).click({ modifiers: ['Shift'] });
     await page.keyboard.press('ControlOrMeta+g');
     await strokeRow(ids[1]).click();
-    await chooseField(page.getByLabel('Stroke direction'), 'reverse');
+    await page.getByRole('group', { name: 'Stroke direction' }).getByRole('button', { name: 'Reverse' }).click();
     await button('Add state').click();
     for (const id of ids) {
       await strokeRow(id).click();
@@ -101,7 +102,7 @@ export async function checkStrokeTrim(browser, origin) {
     for (const engine of ['framer-motion', 'animejs', 'css']) {
       await chooseExportProjectEngine(page, engine);
       const popup = context.waitForEvent('page');
-      await button('Preview in New Tab').click();
+      await launchExportFixture(page);
       const tab = await popup;
       await tab.bringToFront();
       await expectTrim(tab, 'hidden');

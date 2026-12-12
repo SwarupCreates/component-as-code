@@ -1,5 +1,5 @@
 import { AnimatePresence, m, useIsPresent } from 'motion/react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { selectionSpring, useLayoutMotion } from '../motion';
 import { Icon } from './Icon';
@@ -9,6 +9,7 @@ export type MaterialOption<T extends string> = {
   label: string;
   disabled?: boolean;
   group?: string;
+  icon?: ReactNode;
 };
 
 function SelectOverlay({ children, ...props }: ComponentProps<typeof m.div>) {
@@ -158,7 +159,12 @@ export function MaterialSelect<T extends string>({
       aria-activedescendant={expanded && active >= 0 ? `${id}-${active}` : undefined}
       data-select-value={value} disabled={disabled || !enabled.length}
       onClick={() => expanded ? setOpen(false) : show()} onKeyDown={onKeyDown} onBlur={() => setOpen(false)}>
-      <span className="material-select-value" title={options[selected]?.label}>{options[selected]?.label ?? placeholder}</span>
+      {options[selected]?.icon
+        ? <span className="material-select-option-content">
+            <span className="material-select-icon" aria-hidden="true">{options[selected].icon}</span>
+            <span className="material-select-value" title={options[selected].label}>{options[selected].label}</span>
+          </span>
+        : <span className="material-select-value" title={options[selected]?.label}>{options[selected]?.label ?? placeholder}</span>}
       <m.span aria-hidden="true" animate={{ rotate: expanded ? 180 : 0 }} initial={false} transition={transition}>
         <Icon name="chevronDown" size={16} />
       </m.span>
@@ -177,7 +183,10 @@ export function MaterialSelect<T extends string>({
             onPointerMove={event => { if (event.pointerType === 'mouse' && !option.disabled) setActive(index); }}
             onMouseDown={event => event.preventDefault()}
             onClick={() => choose(index)}>
-            <span>{option.label}</span>{index === selected && <Icon name="check" size={15} />}
+            <span className={option.icon ? 'material-select-option-content' : undefined}>
+              {option.icon && <span className="material-select-icon" aria-hidden="true">{option.icon}</span>}
+              {option.label}
+            </span>{index === selected && <Icon name="check" size={15} />}
           </div>
         </div>)}
       </SelectOverlay>}

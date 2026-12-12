@@ -4,8 +4,36 @@
 
 ## ENG-01 project animation engine
 
-- [ ] **PENDING** Create separate Framer Motion, Anime.js and CSS projects. Confirm their engines survive project switches and reload.
-- [ ] **PENDING** Change the active engine from My Files. Cancel, then apply and undo a conversion. Check that the canvas and authored data survive and the next export uses the selected engine.
+The user manually accepted ENG-01 with **33/33 passed**.
+
+| Area | Passed |
+| --- | ---: |
+| Project creation and engine selection | 5/5 |
+| Design and Prototype | 5/5 |
+| Animation Preview | 5/5 |
+| Engine conversion | 6/6 |
+| Code export | 6/6 |
+| General regression | 6/6 |
+
+## UI-QA-R4 interface and export
+
+User manual acceptance passed **31/31**.
+
+- [x] Search and clear Library, inspect card artwork and interactions, and open Inspect & code.
+- [x] Review Export filename, language, syntax, line numbers, Find, source and ZIP actions, local-font inclusion, narrow layouts, themes and Playground Preview.
+
+## UI-QA-R5 export target and polish
+
+- [ ] **PENDING** Switch all three Export targets while in JSX and with an active search. Confirm generation feedback, retained search, and unchanged saved engine and Playground Preview.
+- [ ] **PENDING** Review the filename, React and language marks, match navigation and ZIP/source output in light, dark and custom themes, including on touch.
+
+## UI-QA-R5B inspector sliders and gradient stops
+
+R5B-R1 awaits visual acceptance. The separate precision layout fixture flagged the pre-existing W and H fields at 240 px in Chromium. See the [handoff](../handoff.md#ui-qa-r5b-r1-compact-inspector-controls) for evidence.
+
+- [ ] **PENDING** Review all six inline rows and the compact Direction selector. Drag radius, opacity and trim with mouse, physical touch and pen. Cancel a gesture, check Shift and Alt, and confirm one Undo/Redo step. Clear an overridden numeric value and press Enter to restore inheritance.
+- [ ] **PENDING** Inspect both trim directions and a negative offset in Design and Preview. Type a decimal stroke thickness above 24 px and reload to confirm the exact value.
+- [ ] **PENDING** Review linear Fill and radial Stroke stops with both percentages at 100% in light, dark and custom themes. Check full HEX, Copy and Remove at 240 px and 375 px.
 
 ## 7R.4-0 deployment updates
 

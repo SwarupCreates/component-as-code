@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -89,7 +90,8 @@ try {
       await fill.fill('#bd3020');
       await fill.blur();
       assert.equal(await renderedColor(artwork), 'rgba(189, 48, 32, 0.65)');
-      await button('Reset Fill color to Default').click();
+      await fill.fill('');
+      await fill.press('Enter');
       assert.equal(await renderedColor(artwork), 'rgba(20, 88, 172, 0.65)');
       await button('Undo (Ctrl+Z)').click();
       assert.equal(await renderedColor(artwork), 'rgba(189, 48, 32, 0.65)');
@@ -161,7 +163,7 @@ try {
       await capture(page.locator('.artboard'), 'text-playground-preview');
       await button('Export code').click();
       const generated = page.context().waitForEvent('page');
-      await button('Preview in New Tab').click();
+      await launchExportFixture(page);
       const tab = await generated;
       const output = tab.locator('main span[dir="auto"]:not([aria-hidden])');
       await output.waitFor();

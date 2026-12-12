@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 for (const engine of [chromium,webkit]) {
@@ -27,7 +28,7 @@ for (const engine of [chromium,webkit]) {
   await page.reload();await layer.waitFor();assert.equal(await layer.evaluate(x=>x.style.fontStyle),'italic');assert.match(await layer.evaluate(x=>x.style.fontFamily),/Inter/);
   await button('Export code').click();const src=await page.getByRole('dialog').locator('.export-code-box code').textContent();
   assert.ok(src.includes('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@1,14..32,100..900'));assert.ok(src.includes('Local design sample'));
-  const nav=context.waitForEvent('page');await button('Preview in New Tab').click();const tab=await nav;
+  const nav=context.waitForEvent('page');await launchExportFixture(page);const tab=await nav;
   const generated=tab.locator('main span[dir="auto"]');await generated.waitFor();assert.match(await generated.evaluate(el=>el.style.fontFamily),/Inter/);await tab.close();
   await page.keyboard.press('Escape');
   await button('Font family').click();

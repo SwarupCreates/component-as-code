@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -67,7 +68,7 @@ try {
         const standalone = async (stem, label) => {
           await button('Export code').click();
           const tabReady = page.context().waitForEvent('page');
-          await button('Preview in New Tab').click();
+          await launchExportFixture(page);
           const tab = await tabReady;
           try {
             const text = tab.locator('main span[dir="auto"]').first();

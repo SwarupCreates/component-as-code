@@ -1,3 +1,4 @@
+import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine, chooseProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -333,7 +334,7 @@ try {
   await button('Export code').click();
   const shown = await page.locator('.export-code-box code').textContent();
   const download = page.waitForEvent('download');
-  await button('Download .tsx').click();
+  await button('Download TSX').click();
   assert.equal(await readFile(await (await download).path(), 'utf8'), shown);
   const zip = page.waitForEvent('download');
   await button('Download ZIP').click();
@@ -347,7 +348,7 @@ try {
   assert.equal(await page.evaluate(() => window.copiedForTest), shown);
   async function openPreview() {
     const next = context.waitForEvent('page');
-    await button('Preview in New Tab').click();
+    await launchExportFixture(page);
     const tab = await next;
     await tab.waitForLoadState();
     return tab;
@@ -424,7 +425,7 @@ try {
   await unsafe.close();
   await context.unroute('**/export-preview.html*');
   await page.setViewportSize({ width: 375, height: 667 });
-  await button('Preview in New Tab').waitFor();
+  await page.locator('.export-code-box code').waitFor();
   await page.keyboard.press('Escape');
   const mobileOverflow = await page.evaluate(() => {
     const bar = document.querySelector('.workbar');
@@ -569,10 +570,10 @@ try {
 
   await button('Export code').click();
   const dialog = page.getByRole('dialog');
-  assert.equal(await dialog.locator('[data-tech-id="react"] svg').count(), 2);
+  assert.equal(await dialog.locator('[data-tech-id="react"] svg').count(), 1);
   assert.equal(await dialog.locator('[data-tech-id="typescript"] svg').count(), 1);
   assert.equal(await dialog.getByRole('button', { name: 'Export animation engine', exact: true }).count(), 0);
-  assert.match(await dialog.locator('.icons-modal-subtitle').textContent(), /Anime\.js/);
+  assert.equal(await dialog.getByRole('combobox', { name: 'Export engine' }).getAttribute('data-select-value'), 'animejs');
 
   const animeCode = await dialog.locator('.export-code-box code').textContent();
   assert.ok(animeCode.includes("from 'animejs'"), 'Expected Anime.js import when engine=animejs');
@@ -596,7 +597,7 @@ try {
   await chooseExportProjectEngine(page, 'css');
   const cssCode = await dialog.locator('.export-code-box code').textContent();
   assert.ok(!cssCode.includes('framer-motion') && !cssCode.includes('animejs'), 'Expected zero-dep CSS export');
-  assert.match(await dialog.locator('.icons-modal-subtitle').innerText(), /CSS/);
+  assert.equal(await dialog.getByRole('combobox', { name: 'Export engine' }).getAttribute('data-select-value'), 'css');
   await page.keyboard.press('Escape');
 
   // Verify Batch 3 + Batch 5.1: seamless translucent capsule mobile nav inside topbar, natural-height spring & rapid reversal, sticky header & reduced motion.
@@ -1227,7 +1228,7 @@ try {
   // 4) Standalone Preview tab parity for independent 140ms forward / 240ms reverse delays.
   await b2Button('Export code').click();
   const b2TabPromise = b2Ctx.waitForEvent('page');
-  await b2Button('Preview in New Tab').click();
+  await launchExportFixture(b2Page);
   const b2Tab = await b2TabPromise;
   await b2Tab.waitForLoadState();
   const b2StandaloneBtn = b2Tab.getByRole('button', { name: 'Untitled' });
@@ -1353,14 +1354,8 @@ try {
   assert.equal(await cardHit.getAttribute('aria-pressed'), 'true');
   await cardHit.click();
 
-  // Origin, category & search filters + recovery.
-  const originGroup = libPage.getByRole('group', { name: 'Component origin' });
-  await originGroup.getByRole('button', { name: 'Handcrafted' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 2);
-  await originGroup.getByRole('button', { name: 'Playground' }).click();
-  assert.equal(await libPage.locator('.lib-card').count(), 1);
-  await originGroup.locator('button').first().click();
-  assert.equal(await libPage.locator('.lib-card').count(), 3);
+  // Public Library filtering uses category and search.
+  assert.equal(await libPage.getByRole('group', { name: 'Component origin' }).count(), 0);
 
   await libPage.getByRole('group', { name: 'Component category' }).getByRole('button', { name: 'Toggles' }).click();
   assert.equal(await libPage.locator('.lib-card').count(), 1);
@@ -1461,7 +1456,7 @@ try {
   const cloudTsx = await pgExportDialog.locator('.export-code-box code').textContent();
   assert.ok(cloudTsx.includes('useId()') && cloudTsx.includes('<linearGradient') && cloudTsx.includes('motion.span'));
   const cloudTsxDl = libPage.waitForEvent('download');
-  await libButton('Download .tsx').click();
+  await libButton('Download TSX').click();
   assert.equal((await cloudTsxDl).suggestedFilename(), 'CloudStack.tsx');
   const cloudZipDl = libPage.waitForEvent('download');
   await libButton('Download ZIP').click();
@@ -1550,13 +1545,13 @@ try {
   await b5Page.goto(origin + '/#library');
   await b5Page.locator('.lib-card').first().waitFor();
 
-  // Sliding pill physics on Component origin control & isolation against simultaneous Appearance control in Personalize.
+  // Sliding pill physics on the Component category control and isolation from Personalize.
   await b5Page.getByRole('button', { name: 'Personalize theme', exact: true }).click();
   await b5Page.locator('.appearance-segmented .segmented-active-pill').waitFor();
-  const originSamples = await b5Page.evaluate(async () => {
-    const group = document.querySelector('[aria-label="Component origin"]');
+  const categorySamples = await b5Page.evaluate(async () => {
+    const group = document.querySelector('[aria-label="Component category"]');
     const samples = [];
-    const targetBtn = [...group.querySelectorAll('button')].find(b => b.textContent.trim() === 'Handcrafted');
+    const targetBtn = [...group.querySelectorAll('button')].find(b => b.textContent.trim() === 'Toggles');
     targetBtn.click();
     const start = performance.now();
     while (performance.now() - start < 420) {
@@ -1569,11 +1564,11 @@ try {
     }
     return samples;
   });
-  const minLeft = Math.min(...originSamples.map(s => s.left));
-  const maxLeft = Math.max(...originSamples.map(s => s.left));
+  const minLeft = Math.min(...categorySamples.map(s => s.left));
+  const maxLeft = Math.max(...categorySamples.map(s => s.left));
   assert.ok(
-    originSamples.some(s => s.left > minLeft + 2 && s.left < maxLeft - 2),
-    `Expected continuous intermediate sliding positions on AnimatedSegmentedControl: ${JSON.stringify(originSamples.slice(0, 10))}`,
+    categorySamples.some(s => s.left > minLeft + 2 && s.left < maxLeft - 2),
+    `Expected continuous intermediate sliding positions on AnimatedSegmentedControl: ${JSON.stringify(categorySamples.slice(0, 10))}`,
   );
   // Simultaneous control keeps its own indicator inside Personalize container without cross-group jumping.
   const appearanceBox = await b5Page.locator('.appearance-segmented').boundingBox();
@@ -1583,22 +1578,23 @@ try {
       appearancePillBox.x + appearancePillBox.width <= appearanceBox.x + appearanceBox.width + 1,
   );
   // Rapid selection preemption cleanly settles on final click.
-  const handBtn = b5Page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Handcrafted', exact: true });
-  const pgBtn = b5Page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Playground', exact: true });
-  const allOrigBtn = b5Page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'All origins', exact: true });
-  await pgBtn.click();
-  await handBtn.click();
-  await allOrigBtn.click();
+  const categoryGroup = b5Page.getByRole('group', { name: 'Component category' });
+  const toggles = categoryGroup.getByRole('button', { name: 'Toggles', exact: true });
+  const cards = categoryGroup.getByRole('button', { name: 'Cards', exact: true });
+  const allCategories = categoryGroup.getByRole('button', { name: 'All components', exact: true });
+  await cards.click();
+  await toggles.click();
+  await allCategories.click();
   await b5Page.waitForTimeout(220);
-  assert.equal(await allOrigBtn.getAttribute('aria-pressed'), 'true');
-  assert.equal(await b5Page.locator('[aria-label="Component origin"] .segmented-active-pill').count(), 1);
+  assert.equal(await allCategories.getAttribute('aria-pressed'), 'true');
+  assert.equal(await categoryGroup.locator('.segmented-active-pill').count(), 1);
   await b5Page.keyboard.press('Escape');
 
   // Reduced motion jumps synchronously without intermediate pill frames.
   await b5Page.emulateMedia({ reducedMotion: 'reduce' });
-  await handBtn.click();
-  assert.equal(await handBtn.getAttribute('aria-pressed'), 'true');
-  await allOrigBtn.click();
+  await toggles.click();
+  assert.equal(await toggles.getAttribute('aria-pressed'), 'true');
+  await allCategories.click();
   await b5Page.emulateMedia({ reducedMotion: 'no-preference' });
 
   // Open Tilt Card into Playground and verify Batch 5.1 minimal Prototype-only State Renaming + Global Eyedropper.
@@ -1973,7 +1969,8 @@ try {
   await vecPage.getByRole('button', { name: 'Design', exact: true }).click();
   await vecPage.getByRole('button', { name: 'Expanded', exact: true }).click();
   await vecPage.locator('.layer-item').filter({ hasText: 'AWS Icon' }).locator('.layer-row').click();
-  await vecPage.getByRole('button', { name: 'Reset all', exact: true }).click();
+  await awsMultiHex.fill('');
+  await awsMultiHex.press('Enter');
   await vecPage.waitForFunction(
     () => document.querySelectorAll('.artboard .canvas-layer svg path[fill="#434343"]').length === 3,
   );

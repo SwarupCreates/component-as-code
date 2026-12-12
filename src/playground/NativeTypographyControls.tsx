@@ -101,7 +101,7 @@ function VariableFontSettings({ font, onChange, range }: {
 }
 
 export function NativeTypographyControls({ value, font: layerFont, onChange, onFontChange: changeLayerFont, onEdit, range,
-  inherited, overrides, onResetFont }: {
+  inherited, overrides }: {
   value?: NativeTextTypography;
   font?: NativeTextFont;
   onChange: (next: NativeTextTypography) => void;
@@ -110,7 +110,6 @@ export function NativeTypographyControls({ value, font: layerFont, onChange, onF
   range?: NativeTextRangeInspector;
   inherited?: NativeTextTypography;
   overrides?: Partial<NativeTextTypography>;
-  onResetFont?: () => void;
 }) {
   const t = normalizeNativeTypography(value);
   const resetTypography = overrides ? normalizeNativeTypography(inherited) : DEFAULT_NATIVE_TYPOGRAPHY;
@@ -196,10 +195,6 @@ export function NativeTypographyControls({ value, font: layerFont, onChange, onF
           <button type="button" className="layer-mini-btn" aria-label="Edit text" title="Edit text" onClick={onEdit}>
             <Icon name="edit" size={16} />
           </button>
-          {range?.overridden.font && <button type="button" className="layer-mini-btn" aria-label="Reset selected font"
-            title="Reset selected font" onClick={() => range.onChange({ font: undefined })}><Icon name="reset" size={16} /></button>}
-          {!range && onResetFont && <button type="button" className="layer-mini-btn" aria-label="Reset state font"
-            title="Reset state font" onClick={onResetFont}><Icon name="reset" size={16} /></button>}
           <button ref={settingsAnchor} type="button" className="layer-mini-btn" aria-label="Type settings" title="Type settings"
             aria-haspopup="dialog" aria-expanded={panel === 'settings'} aria-controls={panel === 'settings' ? settingsPopup : undefined}
             onClick={event => {
@@ -320,8 +315,6 @@ export function NativeTypographyControls({ value, font: layerFont, onChange, onF
                         style={{ textDecoration: key === 'underline' ? 'underline' : 'line-through' }}
                         onClick={() => range ? range.onChange({ [key]: range.mixed[key] || !enabled }) : onChange({ ...t, [key]: !enabled })}>
                         {label[0]}</button>
-                      {range?.overridden[key] && <button type="button" className="layer-mini-btn" aria-label={`Reset ${label.toLowerCase()}`}
-                        title={`Reset ${label.toLowerCase()}`} onClick={() => range.onChange({ [key]: undefined })}><Icon name="reset" size={16} /></button>}
                     </div>;
                   })}
                 </div>

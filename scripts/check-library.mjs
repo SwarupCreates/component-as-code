@@ -431,8 +431,9 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  await page.getByRole('group', { name: 'Component origin' }).getByRole('button', { name: 'Handcrafted' }).click();
-  assert.equal(await page.locator('.lib-card').count(), 2);
+  assert.equal(await page.getByRole('group', { name: 'Component origin' }).count(), 0);
+  await page.getByRole('searchbox', { name: 'Search components' }).fill('lantern');
+  assert.equal(await page.locator('.lib-card').count(), 1);
   await page.locator('.lib-card').filter({ hasText: 'Pull-Cord Lantern' }).getByRole('button', { name: /Inspect & code/i }).click();
 
   // Direct Playground handoff: no detail modal dialog must open.

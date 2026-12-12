@@ -12,7 +12,11 @@ Design and thumbnails render through the shared native canvas. The Playground st
 
 Opening Export loads the compiler module. The selected project, resolved frame snapshots, format and compiler version determine the result. `compileProject` caches by immutable snapshot identity, engine, TSX/JSX and compiler version. Layer, state, engine, referenced asset or measured frame changes produce a new snapshot, and the cache releases old entries with their snapshot. Reopening an unchanged code view reuses its result. SVG-only source display generates its own module. Export and isolated Preview can explicitly request a component compilation from that view. Local asset binaries remain content-addressed and are fetched at the time of ZIP or Preview creation, so a cached source result does not cache license or availability decisions.
 
-The compiler uses the existing single-engine lowering, declares the driver dependency for Starter ZIPs, and attaches capability diagnostics. Standalone Preview launches the selected generated module in the existing CSP-isolated tab. Its sealed loader still packages the supported runtimes together so the page can run without runtime CDN imports. This change makes no claim of excluding unused engines from that document.
+The compiler uses the existing single-engine lowering, declares the driver dependency for Starter ZIPs, and attaches capability diagnostics. Playground Preview is the public playback surface. The isolated page remains an internal export-verification harness with the original HTTP sandbox, CSP, opaque origin, checked message channel, compiler, and font asset validation. Its sealed loader bundles supported runtimes for offline test execution. Export no longer ships its former launcher.
+
+The export-only chunk includes Prism's TSX and JSX grammars. The viewer tokenizes cached source and renders React text nodes. A separate literal search on source offsets works across token boundaries. Display markup, the gutter, focus, search and theme selection are independent of compilation, copy and file packaging.
+
+UI-QA-R5 adds a temporary Export engine target that starts with the project's saved engine each time Export opens. The selector supplies the effective compiler/cache key without editing the canonical project or its Preview driver. Changing target keeps the language and search query, paints a pending state before generating or retrieving the artifact, then enables the source and ZIP actions together. A newer request supersedes queued work. SVG component source is engine-independent, and the selected target still governs its companion React Starter ZIP.
 
 ## Capabilities
 
@@ -41,3 +45,14 @@ The focused Chromium and WebKit fixture observed zero compilations during both o
 The main production script is 958,469 bytes raw, down 123,678 bytes from A3. The separate export compiler chunk is 90,119 bytes raw and the Anime.js chunk is 120,357 bytes raw. Vite reported approximately 297.05, 25.34 and 42.80 kB gzip for those three chunks. The browser fixture observed Anime.js loading on Anime Preview and absent during Framer Preview. The standalone HTML remains 743,049 bytes raw. Residency still depends on which features the user opens.
 
 The [approved roadmap](roadmap.md) puts the directed graph after ENG-01. GSAP and a separate Three.js 3D contract remain future work.
+
+## EXPORT-03 multiple target frameworks
+
+Angular is the planned second output target. CAC itself remains React and TypeScript. One canonical component document feeds a framework-independent animation intent, an engine execution adapter, a framework-specific emitter, packaging, dependency resolution and diagnostics. Target framework, project engine and output format are separate inputs. Preserve React TSX, JSX and Starter ZIP. Plan standalone Angular components with TypeScript classes, HTML templates, styles, inputs, outputs, lifecycle-aware playback and cleanup, and a dependency-correct Angular Starter ZIP.
+
+| Target | Framer Motion | Anime.js | CSS |
+| --- | --- | --- | --- |
+| React | Existing | Existing | Existing |
+| Angular | React-specific API requires a distinct adapter | Initial research candidate | Initial research candidate |
+
+Show unsupported combinations and alternatives without changing the project engine. Load only requested framework and engine compiler modules where practical. Extend the existing cache key with target framework and keep source emission and packages on demand. Avoid bundling Angular's application runtime into ordinary CAC editing. Verify emitted dependencies, bundle size and latency during implementation. Preserve room for Vue, Svelte and vanilla JavaScript.

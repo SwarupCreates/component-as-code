@@ -1,5 +1,15 @@
 # CAC Native Vector, Grouping & Animation Architecture
 
+Historical references below to **Preview in New Tab** describe the former public workflow. UI-QA-R4 uses Playground Preview for manual playback and the isolated harness for automated generated-code checks.
+
+## Unified Motion and Morphing
+
+Use one semantic timing model across position, rotation, scale, opacity, Fill and stroke, vector and SVG/icon geometry, and typography. Keep authored source and destination values, property-specific interpolation, common progress/timing, and engine execution separate. Quick, Gentle, Bounce, Spring, custom cubic Bézier, duration, delay, stagger and per-layer overrides apply through the same controls. A single transition can animate multiple compatible properties. Preserve interruption, reversal and reduced motion. Clamp spring overshoot where the property requires it, including verified font bounds and opacity. Keep intermediate geometry valid and restore exact authored endpoints. Surface engine-specific physics and fallbacks explicitly.
+
+Compatible variable fonts interpolate verified axes on editable whole layers or selected ranges. 7R.4M-C reuses transition endpoints and common timing for whole-text, character, word and proximity scopes. See the [interaction scope roadmap](roadmap.md#7r4m-c-interaction-scopes).
+
+Static glyph morphing is research-dependent. Evaluate Thin ↔ Bold and Regular ↔ Italic using derived outlines from authorized font assets. Study shaping before extraction, contour correspondence, topology checks, normalization, holes and counters, baseline and advance alignment, valid intermediate geometry, interruption, licensing and export cost. Keep native text editable and derive outlines only for compatible playback. Provide explicit discrete or crossfade fallbacks and retain native shaping for complex scripts including Bengali. Coordinate ENG, INT-01, 7R.4M and GEO-01–04 before an implementation decision.
+
 Native text layers can reference on-device font assets without storing binaries in component documents. Local face selection uses the shared authored font renderer across Design, Playground Preview and exports. It has no effect on layer transforms or path geometry. See [local font storage and export](font-catalog.md#local-fonts).
 
 Native text typography stores optional sizing, line-height units, percentage tracking, alignment and CSS-backed Details. Legacy text defaults to the authored fixed frame and preserves its wrapping. Text-specific state Fill and Fill opacity preserve the former default ink for old layers, even if a legacy icon-derived paint exists in the document model.
