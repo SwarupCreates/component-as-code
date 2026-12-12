@@ -4,6 +4,10 @@ Swarup wants the freedom to design a small interaction visually and then use tha
 
 Published browser builds check for a new deployment and offer to save and reload. If the current project cannot be saved, reload stays blocked. Updates preserve the browser's project, theme and imported font storage.
 
+Native text can grow to fit a short label, wrap within a resizable paragraph width, or stay in a fixed frame. Typography and independently adjustable text Fill are editable in Playground and represented in generated components. Library previews fit each component's artwork across representative states, with controls such as Lantern sound kept at interface scale.
+
+Rich text supports individual letters and words within one editable layer. Playground Preview can animate compatible axes of a verified variable font. Animated typography in generated code and Standalone Preview remains scheduled for A4. See [Text Motion](text-motion.md).
+
 ## Sam's journey
 
 | Step | Intended experience |
@@ -29,10 +33,12 @@ Published browser builds check for a new deployment and offer to save and reload
 - **Established direction.** Start with a beautiful editor before implementing interactions. Use Material Design 3, Google Sans Flex, and Material Symbols Outlined with animated fill on button hover. React is the first export target. Other frameworks are a later possibility.
 - **Current editing and library model.** Component Library presents interactive, searchable, filterable components backed by a typed local registry supporting both handcrafted React components (`Cloud Stack` reference preview) and Playground-generated components (`Tilt Card`), complete with lazy isolated previews, error boundaries, and direct one-click opening into **Playground** (`Inspect & code` -> `#playground`) as isolated cloned copies (with a confirmation guard when browser storage is blocked). Playground handles all visual editing, live multi-engine preview, TSX/JSX export inspection, starter ZIP downloads, and sandboxed new-tab previews without duplicating those controls in the Library. Playground opens to a blank drawing board (`layers: []`, single `Default` base state), persists work-in-progress and exported components locally in browser `localStorage`, and supports 27 predefined shapes/curves plus imported SVGs. Layers retain IDs across states while Default supplies fallback values and variants store overrides. Each interaction configures trigger, action, destination, animation type, interactive Cubic Bézier or spring physics curves, duration, and a single `Delay` across 11 triggers, 5 actions, 8 animation types, and `stateOverride`.
 - **Proposed first import scope.** Treat an SVG as one movable layer and preserve its internal artwork. Path editing can be reconsidered after the card workflow works.
-- **Motion ownership.** Motion for React drives CAC application shell layout motion. Authored Playground components and exports support selectable **Framer Motion (`motion/react`)** (default), **Anime.js (`animejs`)**, or **zero-dependency CSS** physics and curve execution across Live Preview, standalone exports, starter ZIPs, and the isolated preview tab.
+- **Motion ownership.** Choose Framer Motion, Anime.js or CSS when creating a project. Existing projects keep their saved choice, and projects without one use Framer Motion. The project engine drives Preview and derived exports. The Design canvas and CAC interface motion remain shared. Change engines through My Files and confirm the compatibility review. [Engine architecture](engines.md).
 - **Standalone preview.** A new tab receives one in-memory export snapshot per launch. The generated component runs in an isolated document. Opening a new snapshot carries over the latest design edits. See the [hosting instructions](../README.md#host-the-standalone-preview).
 
 ## Delivery sequence
+
+The [approved roadmap](roadmap.md#execution-order) places the directed interaction graph and visual Prototype workspace after ENG-01 and ahead of animated typography export parity. The roadmap also records the homepage and Components experience, responsive layout, exports, performance, portability, cloud and registry work.
 
 | Stage | Review outcome |
 | --- | --- |

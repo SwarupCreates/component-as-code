@@ -159,13 +159,25 @@ try {
       await page.reload();
       await page.waitForFunction(() => [...document.fonts].some(face => face.family.includes('CAC Local') && face.status === 'loaded'));
       assert.deepEqual(await capture(art, 'reload'), heavy);
+      const frameGeometry = () => art.evaluate(el => {
+        const frame = el.closest('[data-layer-id]');
+        return { width: frame.offsetWidth, transform: frame.style.transform };
+      });
+      await button('Type settings').click();
+      const width = panel.getByRole('slider', { name: 'Width slider' });
+      await width.press('Home');
+      const narrow = await frameGeometry();
+      await width.press('End');
+      await page.waitForFunction(min => document.querySelector('.artboard [data-native-text]')?.offsetWidth > min, narrow.width);
+      assert.equal((await frameGeometry()).transform, narrow.transform, 'Width axis must leave geometric transforms intact');
+      await button('Close type settings').click();
       await button('Preview').click();
       await capture(page.locator('.preview-hit [data-native-text]'), 'playground-preview');
       await button('Export code').click();
       const standalone = context.waitForEvent('page');
       await button('Preview in New Tab').click();
       const tab = await standalone;
-      const generated = tab.locator('main span[dir="auto"]');
+      const generated = tab.locator('main span[dir="auto"]:not([aria-hidden])');
       await generated.waitFor();
       assert.equal(await tab.evaluate(() => window.origin), 'null');
       assert.ok(await tab.evaluate(() => [...document.fonts].some(face => face.family.includes('CAC Local') && face.status === 'loaded')));
@@ -230,6 +242,7 @@ try {
       await picker.waitFor({ state: 'hidden' });
       const oldActive = await page.evaluate(() => localStorage.getItem('cac.active-component-id.v1'));
       await button('New component').click();
+      await button('Create component').click();
       await page.waitForFunction(id => localStorage.getItem('cac.active-component-id.v1') !== id, oldActive);
       assert.equal(await art.count(), 0);
       assert.deepEqual(uploaded, [], 'Local font use must not send request bodies');

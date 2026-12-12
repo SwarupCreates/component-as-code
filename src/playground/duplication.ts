@@ -1,4 +1,6 @@
 import { createVectorGeometryRekeyer } from './vectorPath';
+import { normalizeNativeText } from './nativeTextModel';
+import { normalizeNativeTextRuns } from './nativeTextRuns';
 import {
   expandIdsWithDescendants,
   getLayerMap,
@@ -356,6 +358,10 @@ export function pasteClipboardIntoProject(
   }
   const pastedLayers: LayerBase[] = allSrcIds.map(oldId => {
     const src = deepCloneValue(srcMap.get(oldId)!);
+    if (src.kind === 'text') {
+      src.text = normalizeNativeText(src.text);
+      src.runs = normalizeNativeTextRuns(src.text, src.runs);
+    }
     const newId = idMap.get(oldId)!;
     const mappedParent = rootSet.has(oldId)
       ? targetParentId

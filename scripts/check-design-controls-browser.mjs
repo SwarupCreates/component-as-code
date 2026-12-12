@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -135,8 +136,7 @@ async function checkGradients(context, origin) {
   await board.locator('.preview-hit linearGradient').waitFor({ state: 'attached' });
   await button('Export code').click();
   for (const engine of ['framer-motion', 'animejs', 'css']) {
-    await button('Export animation engine').click();
-    await page.locator('[data-engine-option="' + engine + '"]').click();
+    await chooseExportProjectEngine(page, engine);
     const popup = context.waitForEvent('page');
     await button('Preview in New Tab').click();
     const tab = await popup;
@@ -253,8 +253,7 @@ async function checkStrokePatterns(context, origin) {
   await verifyAnimatedPattern(page, board.locator('.preview-hit'), '.artboard .preview-hit', 'Live Preview');
   await button('Export code').click();
   for (const engine of ['framer-motion', 'animejs', 'css']) {
-    await button('Export animation engine').click();
-    await page.locator('[data-engine-option="' + engine + '"]').click();
+    await chooseExportProjectEngine(page, engine);
     const popup = context.waitForEvent('page');
     await button('Preview in New Tab').click();
     const tab = await popup;
@@ -446,8 +445,7 @@ async function checkOrientation(context, origin) {
   await verifyReflection(page, board.locator('.preview-hit'), '.artboard .preview-hit');
   await button('Export code').click();
   for (const engine of ['framer-motion', 'animejs', 'css']) {
-    await button('Export animation engine').click();
-    await page.locator('[data-engine-option="' + engine + '"]').click();
+    await chooseExportProjectEngine(page, engine);
     const popup = context.waitForEvent('page');
     await button('Preview in New Tab').click();
     const tab = await popup;
@@ -660,6 +658,7 @@ async function checkPrecisionInspector(context, origin) {
   await row('group').first().click();
   await field('Scale').fill('1.26');
   await button('New component').click();
+  await button('Create component').click();
   await button('My Files').click();
   await button('Open Precision fixture').click();
   await row('group').first().click();
@@ -823,6 +822,7 @@ async function checkPrecisionScrub(context, origin) {
   await move(point, -20);
   await button('New component').dispatchEvent('click');
   await page.mouse.up();
+  await button('Create component').click();
   assert.equal(await page.locator('.layer-item').count(), 0);
   const active = JSON.parse(await stored());
   assert.equal(Object.values(active[0].project.states[1].layers)[0].rotation, inherited - 12);
@@ -934,6 +934,7 @@ async function checkBoardBackground(context, origin) {
   await page.getByLabel('Component file name').fill('Dark board fixture');
   await page.getByLabel('Component file name').press('Enter');
   await button('New component').click();
+  await button('Create component').click();
   assert.equal(await background(), initial);
   await clearSelection();
   await edit('#efd9a7');
@@ -1293,7 +1294,8 @@ const site = await preview({ build: { outDir: process.env.CAC_QA_BUILD_DIR || 'd
 try {
   const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await engine.launch(engine === chromium && process.env.CAC_QA_CHROMIUM_CHANNEL
+      ? { channel: process.env.CAC_QA_CHROMIUM_CHANNEL } : {});
     try {
       const fixtures = [
         [checkGradients, 'shape gradient authoring, nested canvas editing, undo/redo, persistence and three-engine export'],

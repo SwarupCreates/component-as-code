@@ -125,6 +125,12 @@ export type LayerProps = {
   fill: string;
   fillOpacity: number;
   fillPaint?: VectorPaint;
+  textFill?: string;
+  textFillOpacity?: number;
+  textTypography?: Partial<NativeTextTypography>;
+  textFont?: NativeTextFont | null;
+  textAxes?: NativeTextAxes;
+  textRuns?: NativeTextRun[];
   stroke: string;
   strokeOpacity: number;
   strokePaint?: VectorPaint;
@@ -188,6 +194,7 @@ export type LocalFontReference = { id: string; format: 'ttf' | 'otf' | 'woff' | 
 export type NativeTextFont = NativeFontVariant & {
   family: string; axes?: NativeTextAxes; metadata?: NativeFontMetadata; localAsset?: LocalFontReference;
 };
+export type NativeTextSizing = 'auto-width' | 'auto-height' | 'fixed';
 export type NativeTextTypography = {
   size: number;
   lineHeight: number;
@@ -196,10 +203,31 @@ export type NativeTextTypography = {
   letterSpacingUnit?: 'percent';
   align: 'start' | 'center' | 'end' | 'left' | 'right' | 'justify';
   verticalAlign?: 'middle' | 'bottom';
+  sizing?: NativeTextSizing;
+  kerning?: 'normal' | 'none';
+  commonLigatures?: 'normal' | 'none';
+  underline?: boolean;
+  strikethrough?: boolean;
+  textCase?: 'uppercase' | 'lowercase' | 'capitalize';
   wrap: boolean;
 };
 export type NativeTextAnimation = { effect: 'none' | 'stagger' | 'typewriter' | 'scramble'; unit: 'character' | 'word' | 'line'; delay: number };
-export type NativeTextLayer = LayerFields & { kind: 'text'; text: string; font?: NativeTextFont; typography?: NativeTextTypography; animation?: NativeTextAnimation };
+export type NativeTextRangeStyle = {
+  font?: NativeTextFont;
+  axes?: NativeTextAxes;
+  size?: number;
+  tracking?: { value: number; unit: 'px' | 'percent' };
+  fill?: string;
+  fillOpacity?: number;
+  underline?: boolean;
+  strikethrough?: boolean;
+};
+/** Sparse style overrides, using half-open UTF-16 offsets at grapheme boundaries. IDs are local to the text layer. */
+export type NativeTextRun = { id: string; start: number; end: number; style: NativeTextRangeStyle };
+export type NativeTextLayer = LayerFields & {
+  kind: 'text'; text: string; font?: NativeTextFont; typography?: NativeTextTypography;
+  animation?: NativeTextAnimation; runs?: NativeTextRun[];
+};
 export type LayerBase = VectorPathLayer | NativeTextLayer | (LayerFields & { kind: Exclude<LayerKind, 'path' | 'text'> });
 
 export type MotionEngine = 'framer-motion' | 'animejs' | 'css';

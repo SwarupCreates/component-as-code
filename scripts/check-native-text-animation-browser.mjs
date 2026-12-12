@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 const latin='e\u0301 👩‍💻 AB';
@@ -37,7 +38,7 @@ for(const engine of [chromium,webkit]){
   await btn('Preview').click();await stage.waitFor();
   assert.ok(await stage.locator('.cac-native-text-decoy').count()>0);
   for(const id of ['framer-motion','animejs','css']){
-    await btn('Export code').click();await btn('Export animation engine').click();await p.locator('[data-engine-option="'+id+'"]').click();
+    await btn('Export code').click();await chooseExportProjectEngine(p, id);
     const pending=ctx.waitForEvent('page');await btn('Preview in New Tab').click();const tab=await pending;
     const generated=tab.locator('[data-text-animation="scramble"]');await generated.waitFor();
     assert.equal(await generated.getAttribute('aria-label'),latin);

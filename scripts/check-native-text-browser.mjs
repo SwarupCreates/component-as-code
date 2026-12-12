@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright-core';
 // Reuse the running dev server; this fixture never starts or restarts it.
@@ -29,7 +30,7 @@ for (const engine of [chromium,webkit]) {
  await layer.waitFor();assert.equal(await editable().textContent(),value);assert.equal(await page.locator('.layer-panel [data-layer-kind="text"]').count(),1);
  await button('Undo (Ctrl+Z)').click();assert.equal(await layer.count(),0);
  await button('Redo (Ctrl+Shift+Z)').click();await layer.waitFor();
- await layer.dblclick({position:{x:10,y:10}});await editor.waitFor();assert.equal(await editor.inputValue(),value);
+ await layer.dblclick({position:{x:10,y:10}});await editor.waitFor();assert.equal(await editor.textContent(),value);
  await editor.fill('Escape commits text');
  await editor.dispatchEvent('compositionstart');
  await editor.press('Escape');assert.ok(await editor.isVisible());
@@ -42,8 +43,7 @@ for (const engine of [chromium,webkit]) {
  await page.reload();await editable().waitFor();assert.equal(await editable().textContent(),edited);
  for(const id of ['framer-motion','animejs','css']){
    await button('Export code').click();
-   await button('Export animation engine').click();
-   await page.locator('[data-engine-option="'+id+'"]').click();
+   await chooseExportProjectEngine(page, id);
    const popup=context.waitForEvent('page');
    await button('Preview in New Tab').click(); const tab=await popup;
    const span=tab.locator('main span[dir="auto"]');

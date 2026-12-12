@@ -14,7 +14,12 @@ for(const engine of [chromium,webkit]){
  const field=name=>page.getByRole('spinbutton',{name,exact:true});
  const set=async(name,value)=>{const f=field(name);await f.fill(value);await f.press('Enter');};
  await page.goto((process.env.CAC_TYPOGRAPHY_ORIGIN ?? 'http://127.0.0.1:4317')+'/#playground');await btn('Text Tool (T)').click();
- const b=await page.locator('.artboard').boundingBox();await page.mouse.click(b.x+b.width*.3,b.y+b.height*.35);
+ const b=await page.locator('.artboard').boundingBox();
+ const origin={x:b.x+b.width*.3,y:b.y+b.height*.35};
+ await page.mouse.move(origin.x,origin.y);
+ await page.mouse.down();
+ await page.mouse.move(origin.x+240,origin.y+90,{steps:5});
+ await page.mouse.up();
  const editor=page.getByRole('textbox',{name:'Canvas text'});await editor.fill('Typography\nTest');await editor.press('Control+Enter');
  const layer=page.locator('.artboard [data-native-text]');
  await set('Font size','36');await set('Line height','160');await set('Letter spacing','-0.4');
@@ -203,6 +208,21 @@ for(const engine of [chromium,webkit]){
  assert.deepEqual(await nestedLayer.evaluate(el=>[el.offsetWidth, el.offsetHeight]), nestedSize);
  await btn('Redo (Ctrl+Shift+Z)').click();
  assert.deepEqual(await nestedLayer.evaluate(el=>[el.offsetWidth, el.offsetHeight]), resized);
+ await btn('Text Tool (T)').click();
+ await page.mouse.click(start.x, start.y);
+ await editor.fill('Native nested text');
+ await editor.press('Control+Enter');
+ const nestedAuto = group.locator('[data-layer-kind="text"]').filter({ hasText: 'Native nested text' });
+ await nestedAuto.waitFor();
+ assert.equal(await btn('Auto width').getAttribute('aria-pressed'), 'true');
+ await btn('Edit text').click();
+ await editor.fill('বাংলা हिन्दी العربية\nNative nested text');
+ await editor.press('Escape');
+ await btn('Auto height').click();
+ await set('W', '90');
+ const reflowed = await nestedAuto.evaluate(el=>[el.offsetWidth, el.offsetHeight]);
+ assert.equal(reflowed[0], 90);
+ assert.ok(reflowed[1] > 60);
  assert.deepEqual(errors,[]);
  console.log('Passed typography settings, supported optical axis, undo/redo, reload, live Preview and generated Preview in '+engine.name());
  } finally{await browser.close();}

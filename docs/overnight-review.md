@@ -2,6 +2,11 @@
 
 7R.3B passed the user's 26 checks. The user also confirmed the physical iPad rotation is no longer reproducible. The original rotation cause remains unconfirmed. New milestones below remain pending manual acceptance even when automated checks pass.
 
+## ENG-01 project animation engine
+
+- [ ] **PENDING** Create separate Framer Motion, Anime.js and CSS projects. Confirm their engines survive project switches and reload.
+- [ ] **PENDING** Change the active engine from My Files. Cancel, then apply and undo a conversion. Check that the canvas and authored data survive and the next export uses the selected engine.
+
 ## 7R.4-0 deployment updates
 
 - [ ] **PENDING** Open the app before publishing an update. Return to the tab after the new manifest is available and check that the notice appears without reloading.
@@ -23,4 +28,22 @@
 - [ ] **PENDING** Resize a scaled fixed text frame inside a transformed group. Confirm the opposite corner stays anchored and the font size and scale stay constant. Undo and redo once.
 - [ ] **PENDING** Set top, middle and bottom alignment. Compare the Design text and inline caret with Playground Preview and a generated preview. With overflowing text, confirm the first line stays at the top.
 
-Auto-width and auto-height frames, mode-specific resizing, dedicated text Fill, additional typography details, and the complete 7R.4 parity run are still outstanding.
+- [ ] **PENDING** Click with T for Auto width. Type and remove multilingual lines and change font, axes, size and spacing. Confirm the editor grows from the placement point and the committed frame retains its center during reflow.
+- [ ] **PENDING** Resize an Auto width frame horizontally to establish Auto height. Confirm the opposite horizontal edge holds and the paragraph height follows wrapping. Switch to Fixed size and verify two-axis resizing.
+- [ ] **PENDING** Set a solid Fill, copy HEX, adjust Fill opacity independently of Layer opacity, then override and reset each property in another state.
+- [ ] **PENDING** Compare Fill and Details across inline editing, thumbnails, Playground and Standalone Preview, including text that uses local fonts.
+- [ ] **PENDING** Inspect the official Format Align indicators at narrow widths with mouse, keyboard and touch. Check that the Position section still uses object-alignment icons.
+
+## UI-QA-R3 Library previews
+
+- The user confirmed six Library checks passed. Remaining 7R.4 and UI-QA-R3 manual checks carry forward to 7R.5. 7R.3B manual acceptance passed 26/26.
+- [ ] **PENDING** Review Cloud Stack collapsed and expanded, Tilt Card hover and selection, and the Lantern in both states at desktop and narrow widths. Interactions should keep preview scale stable.
+- [ ] **PENDING** Press and release the Lantern, verify its cord returns, toggle sound separately, and confirm Inspect & code still opens an editable copy.
+- [ ] **PENDING** Repeat rotated/nested caret and mixed-script editing on the physical device. Native pen and OS IME acceptance remain pending.
+
+## 7R.4M-A rich text
+
+- [ ] **PENDING** Style separate characters and words within one layer. Check mixed values, reset, insertion, deletion, undo/redo and reload. Move between Fonts, Type settings and Fill without losing the selected range.
+- [ ] **PENDING** Compare mixed-script and variable lettering in Design, Playground Preview and Standalone Preview. Check text selection on touch and composition with an OS-level IME.
+- [ ] **PENDING** After A4, compare variable glyphs and layout during interrupted transitions across Playground, Standalone Preview and generated exports.
+- [ ] **PENDING** In Playground, author a different verified axis on each letter of one CAC layer in Hover and Pressed. Check Default isolation, range and whole-layer Reset, rapid reversal, and the difference between Auto width, Auto height and Fixed size. The export check for state typography belongs to A4.

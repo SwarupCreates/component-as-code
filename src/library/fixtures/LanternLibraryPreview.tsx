@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import { LanternToggle } from './LanternToggle';
+import { AdaptivePreviewArt } from '../AdaptivePreviewArt';
+
+// Lantern body, base and cord over the complete pull. Glow can extend beyond this
+// optical envelope and is clipped only at the card edge.
+const lanternBounds = { x: 93, y: 133, width: 64, height: 116 };
 
 function SpeakerIcon({ muted }: { muted: boolean }) {
   return (
@@ -62,14 +67,18 @@ export function LanternLibraryPreview({ size = 'card' }: { size?: 'card' | 'deta
         </button>
       </div>
 
-      <LanternToggle
-        isDark={committedDark}
-        onDarkChange={setCommittedDark}
-        previewOnHover={false}
-        sound={soundEnabled}
-        aria-label="Pull-Cord Lantern preview toggle"
-        style={{ width: size === 'detail' ? 'min(210px, 52%)' : 'min(154px, 40%)' }}
-      />
+      <AdaptivePreviewArt bounds={lanternBounds}>
+        <LanternToggle
+          isDark={committedDark}
+          onDarkChange={setCommittedDark}
+          previewOnHover={false}
+          sound={soundEnabled}
+          aria-label="Pull-Cord Lantern preview toggle"
+          className="lib-lantern-art"
+          style={{ position: 'absolute', left: lanternBounds.x, top: lanternBounds.y,
+            width: lanternBounds.width, height: lanternBounds.height, maxWidth: 'none' }}
+        />
+      </AdaptivePreviewArt>
     </div>
   );
 }

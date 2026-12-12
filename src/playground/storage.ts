@@ -1,5 +1,6 @@
 import { normalizeNativeTextAnimation } from './nativeTextAnimation';
 import { normalizeNativeText, normalizeNativeTypography } from './nativeTextModel';
+import { normalizeNativeTextRuns, normalizeTextAxes } from './nativeTextRuns';
 import { normalizeNativeTextFont } from './googleFonts';
 import { createInitialProject } from './defaults';
 import { normalizeHierarchy } from './hierarchy';
@@ -9,6 +10,7 @@ import { isShapeType } from './shapes';
 import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './svgPaint';
 import { isImportedSvgGraphic, type ComponentProject } from './types';
 import { parseHexInput } from '../personalization/colorMath';
+import { resolveMotionEngine } from './engines';
 
 const SAVED_COMPONENTS_KEY = 'cac.saved-components.v1';
 const ACTIVE_COMPONENT_KEY = 'cac.active-component-id.v1';
@@ -64,7 +66,8 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
         return { ...layer, geometry: normalizeVectorGeometry(layer.geometry) };
       }
       if (layer.kind === 'text') {
-        return { ...layer, text: normalizeNativeText(layer.text), font: normalizeNativeTextFont(layer.font),
+        const text = normalizeNativeText(layer.text);
+        return { ...layer, text, font: normalizeNativeTextFont(layer.font), runs: normalizeNativeTextRuns(text, layer.runs),
           typography: layer.typography ? normalizeNativeTypography(layer.typography) : undefined,
           animation: layer.animation ? normalizeNativeTextAnimation(layer.animation) : undefined };
       }
@@ -87,8 +90,15 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
   const layers = normalizeHierarchy(rawLayers);
   for (const state of states) {
     for (const layer of layers) {
-      if (layer.kind !== 'path') continue;
       const props = state.layers[layer.id];
+      if (layer.kind === 'text' && props && (props.textRuns || props.textFont !== undefined || props.textAxes)) {
+        state.layers[layer.id] = { ...props,
+          textRuns: normalizeNativeTextRuns(layer.text, props.textRuns),
+          textFont: props.textFont === null ? null : normalizeNativeTextFont(props.textFont),
+          textAxes: normalizeTextAxes(props.textAxes),
+        };
+      }
+      if (layer.kind !== 'path') continue;
       if (!props?.pathGeometry) continue;
       const geometry = normalizeVectorGeometry(props.pathGeometry);
       state.layers[layer.id] = { ...props, pathGeometry: geometry.subpaths.length ? geometry : undefined };
@@ -154,12 +164,7 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
     schemaVersion: 2,
     ...(boardBackground ? { boardBackground } : {}),
     fileName: typeof candidate.fileName === 'string' && candidate.fileName.trim() ? candidate.fileName : 'Untitled',
-    motionEngine:
-      candidate.motionEngine === 'framer-motion' ||
-      candidate.motionEngine === 'animejs' ||
-      candidate.motionEngine === 'css'
-        ? candidate.motionEngine
-        : 'framer-motion',
+    motionEngine: resolveMotionEngine(candidate.motionEngine),
     layers,
     states,
   };
@@ -229,7 +234,7 @@ export function loadSavedComponent(id: string): SavedComponentEntry | undefined 
 }
 
 export function hasProjectProgress(project: ComponentProject): boolean {
-  if (project.boardBackground) return true;
+  if (project.boardBackground || resolveMotionEngine(project.motionEngine) !== 'framer-motion') return true;
   if (project.layers.length > 0 || project.states.length > 1) return true;
   if ((project.fileName || 'Untitled').trim() !== 'Untitled') return true;
   const base = project.states[0];

@@ -156,7 +156,7 @@ export default function CloudStack() {
             onBlur={() => setFocused(false)}
             onClick={() => setToggled(value => !value)}
             onKeyDown={event => { if (event.key === 'Escape') { setToggled(false); setFocused(false); setHovered(false); } }}
-            style={{ display: 'inline-flex', width: '100%', maxWidth: 280, aspectRatio: '280 / 160', padding: 18, border: 0, background: 'transparent', cursor: 'pointer', boxSizing: 'border-box' }}
+            style={{ display: 'inline-flex', width: 'var(--cloud-stack-width, 100%)', maxWidth: 'var(--cloud-stack-max-width, 280px)', aspectRatio: 'var(--cloud-stack-aspect, 280 / 160)', padding: 'var(--cloud-stack-gutter, 18px)', border: 0, background: 'transparent', cursor: 'pointer', boxSizing: 'border-box' }}
         >
             <CloudSelectorAnimation cardVariants={cardVariants} iconVariants={iconVariants} reducedMotion={Boolean(reducedMotion)} />
         </motion.button>

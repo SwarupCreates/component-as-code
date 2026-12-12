@@ -3,6 +3,7 @@ import { LazyMotion, domMax } from 'motion/react';
 import type { MotionEngine } from '../playground/types';
 import { PreviewErrorBoundary } from './PreviewBoundary';
 import type { LibraryComponentEntry } from './types';
+import { AdaptivePreviewArt } from './AdaptivePreviewArt';
 
 const LazyPlaygroundPreview = React.lazy(() => import('./PlaygroundPreviewAdapter'));
 
@@ -64,7 +65,11 @@ export function LibraryPreview({
             }
           >
             {entry.handcrafted ? (
-              <HandcraftedRenderer entry={entry} />
+              entry.preview?.handcraftedBounds
+                ? <AdaptivePreviewArt bounds={entry.preview.handcraftedBounds} className="lib-cloud-art">
+                  <HandcraftedRenderer entry={entry} />
+                </AdaptivePreviewArt>
+                : <HandcraftedRenderer entry={entry} />
             ) : (
               project && (
                 <LazyPlaygroundPreview

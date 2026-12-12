@@ -43,8 +43,10 @@ import {
   type Srt2D,
 } from './transforms';
 import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
-import { NATIVE_TEXT_HEIGHT, NATIVE_TEXT_WIDTH, type TextPlacement } from './nativeTextModel';
+import { DEFAULT_NATIVE_TYPOGRAPHY, resolveTextFill, type TextDimensions, type TextPlacement } from './nativeTextModel';
 import { NativeText, NativeTextEditor } from './NativeText';
+import { resolveStateText, type TextEditStep } from './stateTypography';
+import { NativeRichTextEditor, type RichTextDraft } from './NativeRichTextEditor';
 import { clientToCanvasCartesian, INITIAL_VIEWPORT, zoomViewportAtCenter, zoomViewportAtClientPoint, type ViewportState } from './viewport';
 import {
   clamp,
@@ -59,6 +61,7 @@ import {
   type ComponentState,
   type LayerBase,
   type LayerProps,
+  type NativeTextRun,
   type MotionEngine,
   type NativeGradient,
   type RootProps,
@@ -111,6 +114,7 @@ type DragSession =
       layerId: string;
       isGroup: boolean;
       isText: boolean;
+      textSizing?: TextPlacement['sizing'];
       corner: HandleCorner;
       startClientX: number;
       startClientY: number;
@@ -169,7 +173,9 @@ type CanvasStageProps = {
   onCreateVectorPath: (path: VectorSubpath) => void;
   textEditLayerId: string | null;
   onBeginTextEdit: (id: string) => void;
-  onFinishTextEdit: (id: string, content: string | null) => void;
+  onFinishTextEdit: (id: string, content: string | null, runs?: NativeTextRun[], edits?: TextEditStep[]) => void;
+  onRichTextDraft: (id: string, draft: RichTextDraft) => void;
+  onRichTextHistory: (forward: boolean) => void;
   onFinishTextPlacement: (placement: TextPlacement, content: string | null) => void;
   pointEdit: PointEditSelection | null;
   onStartPointEdit: (id: string) => void;
@@ -198,7 +204,7 @@ type CanvasStageProps = {
   onBeginGesture: (label: string) => void;
   onEndGesture: (committed: boolean) => void;
   onMoveRoot: (patch: Partial<RootProps>) => void;
-  onTransformLayer: (layerId: string, patch: Partial<LayerProps>) => void;
+  onTransformLayer: (layerId: string, patch: Partial<LayerProps>, textSizing?: TextPlacement['sizing']) => void;
   onBatchMoveLayers: (updates: Array<{ id: string; patch: Partial<LayerProps> }>) => void;
   onAltDuplicate: (targetIds: string[]) => string[];
   onRecordDuplicationDisplacement: (dx: number, dy: number) => void;
@@ -221,6 +227,8 @@ export function ComponentComposition({
   onClickLayer,
   textEditLayerId,
   onFinishTextEdit,
+  onRichTextDraft,
+  onRichTextHistory,
   textPlacement,
   textSketch,
   onFinishTextPlacement,
@@ -242,10 +250,12 @@ export function ComponentComposition({
   onPointerDownLayer?: (layerId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onClickLayer?: (layerId: string, e: React.MouseEvent<HTMLDivElement>) => void;
   textEditLayerId?: string | null;
-  onFinishTextEdit?: (id: string, content: string | null) => void;
+  onFinishTextEdit?: CanvasStageProps['onFinishTextEdit'];
+  onRichTextDraft?: CanvasStageProps['onRichTextDraft'];
+  onRichTextHistory?: CanvasStageProps['onRichTextHistory'];
   textPlacement?: TextPlacement | null;
   textSketch?: TextPlacement | null;
-  onFinishTextPlacement?: (content: string | null) => void;
+  onFinishTextPlacement?: (content: string | null, size?: TextDimensions) => void;
   onPointerDownHandle?: (
     layerId: string,
     corner: HandleCorner,
@@ -272,23 +282,32 @@ export function ComponentComposition({
       : null;
 
   const showHandlesForId = interactive && selectedIds.length === 1 ? selectedIds[0] : null;
+  const [draftSize, setDraftSize] = useState<TextDimensions>();
+  const [editingSize, setEditingSize] = useState<(TextDimensions & { layerId: string }) | null>(null);
+  useEffect(() => { setEditingSize(null); }, [textEditLayerId]);
   function renderTextDraft(parentId?: string) {
     const draft = textPlacement ?? textSketch;
     if (!draft || draft.parentId !== parentId) return null;
-    const style = {
-      left: draft.x - draft.width / 2, top: -draft.y - draft.height / 2,
-      width: draft.width, height: draft.height,
-    };
+    const auto = draft.sizing === 'auto-width';
+    const style = auto ? {
+      left: draft.x, top: -draft.y, width: draftSize?.width ?? 90, height: draftSize?.height ?? 30,
+    } : { left: draft.x - draft.width / 2, top: -draft.y - draft.height / 2, width: draft.width, height: draft.height };
     return textPlacement && onFinishTextPlacement
       ? <div className="native-text-draft" style={style}>
-        <NativeTextEditor initial="" onFinish={onFinishTextPlacement} />
+        <NativeTextEditor initial="" typography={{ ...DEFAULT_NATIVE_TYPOGRAPHY, sizing: draft.sizing }}
+          width={style.width} height={auto ? undefined : style.height}
+          onMeasure={size => setDraftSize(previous => previous?.width === size.width && previous.height === size.height ? previous : size)}
+          onFinish={(content, size) => { setDraftSize(undefined); onFinishTextPlacement(content, size); }} />
       </div>
       : <div className="shape-draw-box" aria-hidden="true" style={style} />;
   }
 
   const renderNode = (layer: LayerBase): React.ReactNode => {
     if (!layer.visible) return null;
-    const props = resolveShapeLayerProps(states, stateIndex, layer);
+    const resolvedProps = resolveShapeLayerProps(states, stateIndex, layer);
+    const stateText = layer.kind === 'text' ? resolveStateText(layer, states, stateIndex) : undefined;
+    const props = textEditLayerId === layer.id && editingSize?.layerId === layer.id
+      ? { ...resolvedProps, width: editingSize.width, height: editingSize.height } : resolvedProps;
     const isSelected = interactive && selectedIds.includes(layer.id);
     const showHandles = showHandlesForId === layer.id;
     const isEntered = interactive && enteredGroupId === layer.id;
@@ -381,10 +400,16 @@ export function ComponentComposition({
         onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
       >
         {reflectArtwork(states, layer.id, props, <>
-        {layer.kind === 'text' ? (
+        {layer.kind === 'text' && stateText ? (
           textEditLayerId === layer.id && onFinishTextEdit
-            ? <NativeTextEditor key={layer.id} initial={layer.text} font={layer.font} typography={layer.typography} onFinish={content => onFinishTextEdit(layer.id, content)} />
-            : <NativeText text={layer.text} font={layer.font} typography={layer.typography} />
+            ? <NativeRichTextEditor key={layer.id} layer={{ ...stateText, runs: layer.runs }}
+              stateRuns={states[stateIndex]?.isBase ? undefined : states[stateIndex]?.layers[layer.id]?.textRuns} paint={resolveTextFill(props)}
+              width={props.width} height={props.height} onDraft={draft => onRichTextDraft?.(layer.id, draft)}
+              onHistory={onRichTextHistory}
+              onMeasure={size => setEditingSize(previous => previous?.layerId === layer.id && previous.width === size.width && previous.height === size.height
+                ? previous : { ...size, layerId: layer.id })}
+              onFinish={draft => onFinishTextEdit(layer.id, draft.text, draft.runs, draft.edits)} />
+            : <NativeText text={layer.text} font={stateText.font} typography={stateText.typography} runs={stateText.runs} paint={resolveTextFill(props)} />
         ) : (layer.kind === 'shape' || layer.kind === 'path') ? (() => {
           const frames = nativePaintFrames(states, layer);
           const patterned = hasStrokePattern(states, layer.id);
@@ -617,6 +642,8 @@ export function CanvasStage({
   textEditLayerId,
   onBeginTextEdit,
   onFinishTextEdit,
+  onRichTextDraft,
+  onRichTextHistory,
   onFinishTextPlacement,
   pointEdit,
   onStartPointEdit,
@@ -1002,6 +1029,7 @@ export function CanvasStage({
       layerId,
       isGroup: layer?.kind === 'group',
       isText: layer?.kind === 'text',
+      textSizing: layer?.kind === 'text' ? layer.typography?.sizing : undefined,
       corner,
       startClientX: e.clientX,
       startClientY: e.clientY,
@@ -1109,7 +1137,7 @@ export function CanvasStage({
     const height = Math.max(16, Math.round(Math.abs(local.y - startLocal.y)));
     return { x: cleanNumber(Math.min(startLocal.x, local.x) + width / 2),
       y: cleanNumber(Math.max(startLocal.y, local.y) - height / 2),
-      width, height, parentId };
+      width, height, parentId, sizing: 'fixed' };
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -1270,6 +1298,19 @@ export function CanvasStage({
       const signX = session.corner === 'ne' || session.corner === 'se' ? 1 : -1;
       const signY = session.corner === 'sw' || session.corner === 'se' ? 1 : -1;
 
+      if (session.textSizing === 'auto-width' || session.textSizing === 'auto-height') {
+        // Auto frames resize along the local X axis. Reflow determines height.
+        if (Math.abs(ldx) < 1 && !gestureDidMutateRef.current) return;
+        gestureDidMutateRef.current = true;
+        const width = Math.max(16, Math.round(session.startWidth + signX * ldx * (e.altKey ? 2 : 1)));
+        const shift = applySrtToPoint(session.local, { x: signX * (width - session.startWidth) / 2, y: 0 });
+        onTransformLayer(session.layerId, { width,
+          x: e.altKey ? session.startX : cleanNumber(session.startX + shift.x),
+          y: e.altKey ? session.startY : cleanNumber(session.startY + shift.y),
+        }, width === session.startWidth ? session.textSizing : 'auto-height');
+        return;
+      }
+
       gestureDidMutateRef.current = true;
 
       if (session.isGroup) {
@@ -1395,8 +1436,8 @@ export function CanvasStage({
         const { startLocal, parentId } = session;
         const isDrag = Math.hypot(e.clientX - session.startClientX, e.clientY - session.startClientY) >= 4;
         setTextPlacement({ ...(isDrag ? textFrameAt(session, e) : {
-          x: cleanNumber(startLocal.x + NATIVE_TEXT_WIDTH / 2), y: cleanNumber(startLocal.y - NATIVE_TEXT_HEIGHT / 2),
-          width: NATIVE_TEXT_WIDTH, height: NATIVE_TEXT_HEIGHT, parentId,
+          x: startLocal.x, y: startLocal.y,
+          width: 1, height: 1, parentId, sizing: 'auto-width' as const,
         }), stateIndex });
       }
       return;
@@ -1675,6 +1716,7 @@ export function CanvasStage({
           <button
             type="button"
             className={'preview-hit' + (motionEngine !== 'css' ? ' is-js-engine' : '')}
+            data-preview-engine={motionEngine}
             style={{ ...computeStageBounds({ layers, states }), maxWidth: '100%', touchAction: 'none' }}
             aria-label="Interact with component preview"
             aria-pressed={selectedInPreview}
@@ -1711,12 +1753,17 @@ export function CanvasStage({
               onClickLayer={handleClickLayer}
               textEditLayerId={textEditLayerId}
               onFinishTextEdit={onFinishTextEdit}
+              onRichTextDraft={onRichTextDraft}
+              onRichTextHistory={onRichTextHistory}
               textPlacement={textPlacement}
               textSketch={textSketch}
-              onFinishTextPlacement={content => {
+              onFinishTextPlacement={(content, size) => {
                 if (!textPlacement) return;
                 setTextPlacement(null);
-                onFinishTextPlacement(textPlacement, content);
+                if (textPlacement.sizing !== 'auto-width') onFinishTextPlacement(textPlacement, content);
+                else if (size) onFinishTextPlacement({ ...textPlacement, ...size,
+                  x: cleanNumber(textPlacement.x + size.width / 2),
+                  y: cleanNumber(textPlacement.y - size.height / 2) }, content);
               }}
               onPointerDownHandle={handlePointerDownHandle}
             />

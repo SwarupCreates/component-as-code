@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -176,6 +177,7 @@ async function checkLogo(context, origin, takeComparison) {
   await title.press('Enter');
   await c.saved();
   await c.button('New component').click();
+  await c.button('Create component').click();
   await c.button('My Files').click();
   await c.button('Open Converted logo').click();
   await c.layer(logoId).waitFor();
@@ -219,8 +221,7 @@ async function checkMixed(context, origin, capture) {
   assert.ok(delta < 0.065, 'mixed raster difference ' + delta);
   await c.button('Export code').click();
   for (const engine of ['framer-motion', 'animejs', 'css']) {
-    await c.button('Export animation engine').click();
-    await page.locator('[data-engine-option=' + JSON.stringify(engine) + ']').click();
+    await chooseExportProjectEngine(page, engine);
     const popup = context.waitForEvent('page');
     await c.button('Preview in New Tab').click();
     const tab = await popup;

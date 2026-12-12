@@ -1,32 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
-import { AnimationEngineSelector } from '../components/AnimationEngineSelector';
 import { TechStackLogo } from '../components/TechStackLogo';
 import { Icon } from '../components/Icon';
 import { isLayerEffectivelyVisible } from './hierarchy';
-import { generateComponentCode, generateSvgLayerModule } from './codegen';
-import type { ComponentProject, MotionEngine } from './types';
-import { hasStatePathGeometry } from './vectorPath';
+import { generateSvgLayerModule } from './codegen';
+import { compileProject } from './engineCompiler';
+import { resolveMotionEngine, getMotionEngineMeta } from './engines';
+import type { ComponentProject } from './types';
 import { createStarterZip, triggerBlobDownload } from './starterZip';
 import { launchPreview } from '../preview/launch';
 import { getLocalFont } from './localFontStore';
 import type { LocalFontPayload } from './localFontExport';
+import { sanitizeIdentifier } from './svgToReact';
 
 type ExportModalProps = {
   open: boolean;
   project: ComponentProject;
-  onChangeMotionEngine?: (engine: MotionEngine) => void;
   onExport?: (format: 'tsx' | 'jsx') => void;
   onClose: () => void;
 };
 
-export function ExportModal({ open, project, onChangeMotionEngine, onExport, onClose }: ExportModalProps) {
+export function ExportModal({ open, project, onExport, onClose }: ExportModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [format, setFormat] = useState<'tsx' | 'jsx'>('tsx');
   const [tab, setTab] = useState<'component' | 'svgr'>('component');
   const [copied, setCopied] = useState(false);
   const [includeLocalFonts, setIncludeLocalFonts] = useState(false);
-  const engine: MotionEngine = project.motionEngine ?? 'framer-motion';
+  const engine = getMotionEngineMeta(resolveMotionEngine(project.motionEngine));
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -39,17 +39,14 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
   }, [open]);
   useEffect(() => { if (!open) setIncludeLocalFonts(false); }, [open]);
 
-  const exported = useMemo(
-    () => generateComponentCode(project, format),
-    [project, format],
-  );
-
   const svgLayers = useMemo(() => project.layers.filter(layer =>
     isLayerEffectivelyVisible(project.layers, layer.id) && layer.kind === 'icon' && layer.graphic), [project.layers]);
   const showSvg = tab === 'svgr' && svgLayers.length > 0;
+  const fileName = sanitizeIdentifier(project.fileName, 'Untitled') + '.' + format;
+  const exported = useMemo(() => showSvg ? undefined : compileProject(project, format), [showSvg, project, format]);
   const activeCode = useMemo(
-    () => (showSvg ? generateSvgLayerModule(svgLayers, format, project.states) : exported.code),
-    [showSvg, svgLayers, format, project.states, exported.code],
+    () => exported?.code ?? generateSvgLayerModule(svgLayers, format, project.states),
+    [svgLayers, format, project.states, exported],
   );
   const [actionError, setActionError] = useState('');
   const copyTimer = useRef<number | undefined>(undefined);
@@ -75,15 +72,15 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
   function handleDownloadFile() {
     triggerBlobDownload(
       new Blob([activeCode], { type: 'text/plain;charset=utf-8' }),
-      !showSvg ? exported.fileName : `${exported.componentName}Icons.${format}`,
+      !showSvg ? fileName : `${sanitizeIdentifier(project.fileName, 'Untitled')}Icons.${format}`,
     );
     onExport?.(format);
   }
 
-  async function collectLocalFonts(forZip: boolean): Promise<LocalFontPayload[]> {
+  async function collectLocalFonts(source: ReturnType<typeof compileProject>, forZip: boolean): Promise<LocalFontPayload[]> {
     const assets: LocalFontPayload[] = [];
     let bytes = 0;
-    for (const font of exported.localFonts.slice(0, 8)) {
+    for (const font of source.localFonts.slice(0, 8)) {
       const asset = await getLocalFont(font.id).catch(() => undefined);
       if (!asset || (forZip && asset.embeddingRestricted) || bytes + asset.bytes.byteLength > 32 * 1024 * 1024) continue;
       bytes += asset.bytes.byteLength;
@@ -93,14 +90,15 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
   }
 
   async function handleDownloadStarterZip() {
-    const assets = includeLocalFonts ? await collectLocalFonts(true) : [];
-    const zipBytes = createStarterZip(exported, format, { licensedFontBytes: new Map(assets.map(({ font, bytes }) => [font.id, bytes])) });
-    if (includeLocalFonts && assets.length !== exported.localFonts.length) {
+    const source = compileProject(project, format);
+    const assets = includeLocalFonts ? await collectLocalFonts(source, true) : [];
+    const zipBytes = createStarterZip(source, format, { licensedFontBytes: new Map(assets.map(({ font, bytes }) => [font.id, bytes])) });
+    if (includeLocalFonts && assets.length !== source.localFonts.length) {
       setActionError('Some font files were unavailable, restricted, or over the bundle limit. Supply those licensed files using the ZIP manifest.');
     }
     triggerBlobDownload(
       new Blob([zipBytes], { type: 'application/zip' }),
-      `${exported.componentName}-starter.zip`,
+      `${source.componentName}-starter.zip`,
     );
     onExport?.(format);
   }
@@ -126,7 +124,7 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
               <span>Export React Code</span>
             </h2>
             <p className="icons-modal-subtitle">
-              Self-contained {format.toUpperCase()} component matching your current layers, Cartesian layout, and states.
+              {format.toUpperCase()} · {engine.label}
             </p>
           </div>
           <button
@@ -148,25 +146,12 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
             options={
               svgLayers.length > 0
                 ? [
-                    { value: 'component', label: exported.fileName },
+                    { value: 'component', label: fileName },
                     { value: 'svgr', label: `SVG Components (${svgLayers.length})` },
                   ]
-                : [{ value: 'component', label: exported.fileName }]
+                : [{ value: 'component', label: fileName }]
             }
           />
-
-          {!showSvg && onChangeMotionEngine && (
-            <AnimationEngineSelector
-              value={engine}
-              onChange={onChangeMotionEngine}
-              ariaLabel="Export animation engine"
-              compact
-            />
-          )}
-          {!showSvg && engine === 'css' && project.layers.some(layer =>
-            layer.kind === 'path' && hasStatePathGeometry(project.states, layer.id)) && (
-            <p className="coord-hint">CSS switches path geometry between states. Framer Motion and Anime.js morph compatible paths.</p>
-          )}
 
           <AnimatedSegmentedControl<'tsx' | 'jsx'>
             ariaLabel="Code language"
@@ -199,22 +184,24 @@ export function ExportModal({ open, project, onChangeMotionEngine, onExport, onC
           <code>{activeCode}</code>
         </pre>
 
-        {!showSvg && exported.fontStylesheets.length > 0 && <p className="coord-hint">
+        {exported && exported.fontStylesheets.length > 0 && <p className="coord-hint">
           The ZIP loads selected web fonts. The isolated preview uses local fallbacks.
         </p>}
-        {!showSvg && exported.localFonts.length > 0 && <div className="coord-hint">
+        {exported && exported.localFonts.length > 0 && <div className="coord-hint">
           <p>Local fonts require the licensed files or equivalent registered faces. The ZIP manifest lists the required aliases and paths.</p>
           <button type="button" className="tool-chip" aria-pressed={includeLocalFonts}
             onClick={() => setIncludeLocalFonts(value => !value)}>
             {includeLocalFonts && <Icon name="check" size={14} />} Include local fonts I have permission to redistribute
           </button>
         </div>}
+        {exported?.diagnostics.map(message => <p key={message} role="status">{message}</p>)}
         {actionError && <p role="status">{actionError}</p>}
         <div className="export-foot">
           <button type="button" className="workbar-tool-btn" onClick={() => {
             setActionError('');
             onExport?.(format);
-            launchPreview(exported, setActionError, exported.localFonts.length ? collectLocalFonts(false) : undefined);
+            const source = compileProject(project, format);
+            launchPreview(source, setActionError, source.localFonts.length ? collectLocalFonts(source, false) : undefined);
           }}>
             <Icon name="openInNew" size={15} />
             <span>Preview in New Tab</span>

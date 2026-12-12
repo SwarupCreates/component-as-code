@@ -1,5 +1,9 @@
 import type { NativeTextAnimation, NativeTextFont, NativeTextTypography } from './types';
+import { engineCapabilities, getMotionEngineMeta } from './engines';
 import { NativeTypographyControls } from './NativeTypographyControls';
+import type { NativeTextRangeInspector } from './nativeTextRuns';
+import { resolveStateText } from './stateTypography';
+import { DEFAULT_TEXT_FILL, resolveTextFill } from './nativeTextModel';
 import { NumberInput, type PrecisionOptions } from '../components/PrecisionInput';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { TypographyPopover } from './TypographyPopover';
@@ -81,12 +85,12 @@ type PropertiesPanelProps = {
   onEditNativeText: (id: string) => void;
   onNativeTextFontChange: (id: string, font?: NativeTextFont) => void;
   onNativeTextTypographyChange: (id: string, typography: NativeTextTypography) => void;
+  nativeTextRange?: NativeTextRangeInspector;
   onNativeTextAnimationChange: (id: string, animation: NativeTextAnimation) => void;
   preview: boolean;
   inspectorTab: InspectorTab;
   onChangeInspectorTab: (tab: InspectorTab) => void;
   motionEngine: MotionEngine;
-  onChangeMotionEngine: (engine: MotionEngine) => void;
   states: ComponentState[];
   stateIndex: number;
   gradientChannel: PaintChannel | null;
@@ -466,6 +470,9 @@ function ColorOpacityField({
   onToggleNone,
   onResetColor,
   onResetOpacity,
+  showOpacitySummary = true,
+  mixedColor = false,
+  mixedOpacity = false,
 }: {
   title: string;
   color: string;
@@ -479,6 +486,9 @@ function ColorOpacityField({
   onToggleNone?: (makeNone: boolean) => void;
   onResetColor?: () => void;
   onResetOpacity?: () => void;
+  showOpacitySummary?: boolean;
+  mixedColor?: boolean;
+  mixedOpacity?: boolean;
 }) {
   const safeHex = normalizeHex(color);
   const [hexFocused, setHexFocused] = useState(false);
@@ -491,10 +501,12 @@ function ColorOpacityField({
   }, [isNone, safeHex, hexFocused]);
 
   const pct = isNone ? 0 : Math.round(opacity * 100);
-  const displayedHex = hexFocused ? hexDraft : isNone ? 'none' : safeHex;
+  const displayedHex = hexFocused ? hexDraft : isNone ? 'none' : mixedColor ? '' : safeHex;
   const opacityControl = <NumberInput
     label={`${title} opacity`}
     value={pct}
+    mixed={mixedOpacity}
+    placeholder={mixedOpacity ? 'Mixed' : undefined}
     unit="%"
     precision={{ icon: 'contrast', description: title + ' opacity', decimals: 0 }}
     showLabel labelPosition="inline" liveTyping
@@ -546,16 +558,17 @@ function ColorOpacityField({
           style={isNone ? undefined : { backgroundColor: safeHex }}
           onClick={() => setSpectrumOpen(!spectrumOpen)}
         />
-        <HexField label={title} value={isNone ? undefined : safeHex}>
+        <HexField label={title} value={isNone || mixedColor ? undefined : safeHex}>
           <input
             type="text"
             className={'hex-input' + (isNone ? ' is-none-text' : '')}
             aria-label={`${title} hex value`}
+            placeholder={mixedColor ? 'Mixed' : undefined}
             value={displayedHex}
             maxLength={7}
             onFocus={e => {
               setHexFocused(true);
-              setHexDraft(isNone ? 'none' : safeHex);
+              setHexDraft(isNone ? 'none' : mixedColor ? '' : safeHex);
               e.currentTarget.select();
             }}
             onChange={e => {
@@ -581,7 +594,7 @@ function ColorOpacityField({
           compact
           onPick={nextHex => onColorChange(nextHex)}
         />
-        <span className="opacity-pill">{isNone ? 'None' : `${pct}%`}</span>
+        {showOpacitySummary && <span className="opacity-pill">{isNone ? 'None' : `${pct}%`}</span>}
       </div>
 
       {spectrumOpen && (
@@ -727,12 +740,12 @@ export function PropertiesPanel({
   onEditNativeText,
   onNativeTextFontChange,
   onNativeTextTypographyChange,
+  nativeTextRange,
   onNativeTextAnimationChange,
   preview,
   inspectorTab,
   onChangeInspectorTab,
   motionEngine,
-  onChangeMotionEngine,
   states,
   stateIndex,
   gradientChannel,
@@ -785,11 +798,7 @@ export function PropertiesPanel({
           <div className="inspector-title-row">
             <h4>{liveState.name}</h4>
             <span className="layer-badge">
-              {motionEngine === 'framer-motion'
-                ? 'Framer Motion'
-                : motionEngine === 'animejs'
-                  ? 'Anime.js'
-                  : 'CSS'}
+              {getMotionEngineMeta(motionEngine).label}
             </span>
           </div>
           {pausedInPreview && (
@@ -850,7 +859,6 @@ export function PropertiesPanel({
           states={states}
           stateIndex={stateIndex}
           motionEngine={motionEngine}
-          onChangeMotionEngine={onChangeMotionEngine}
           onNativeTextAnimationChange={onNativeTextAnimationChange}
           onRenameState={onRenameState}
           onUpdateStateInteractions={onUpdateStateInteractions}
@@ -1161,11 +1169,16 @@ export function PropertiesPanel({
   }
 
   const isGroup = layer.kind === 'group';
+  const stateText = layer.kind === 'text' ? resolveStateText(layer, states, stateIndex) : undefined;
+  const textSizing = stateText?.typography?.sizing;
+  const intrinsicWidth = textSizing === 'auto-width';
+  const intrinsicHeight = intrinsicWidth || textSizing === 'auto-height';
   const siblings = getSiblingLayers(layers, layer.parentId);
   const siblingIdx = siblings.findIndex(l => l.id === layer.id);
   const groupChildCount = isGroup ? getGroupChildren(layers, layer.id).length : 0;
   const shapeDef = getShapeDefinition(resolveShapeType(layer));
   const props = resolveShapeLayerProps(states, stateIndex, layer);
+  const textFill = layer.kind === 'text' ? resolveTextFill(props) : undefined;
   const rootProps = resolveRootProps(states, stateIndex);
   const maxCornerRadius = Math.max(40, Math.round(Math.min(props.width, props.height) / 2));
   const svgAppearance = layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
@@ -1377,15 +1390,17 @@ export function PropertiesPanel({
             <NumberInput
               {...precisionFields.width}
               value={props.width}
-              overridden={isLayerOverridden(currentState, layer.id, 'width')}
-              onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'width')}
+              readOnly={intrinsicWidth}
+              overridden={!intrinsicWidth && isLayerOverridden(currentState, layer.id, 'width')}
+              onReset={currentState.isBase || intrinsicWidth ? undefined : () => onResetLayer(layer.id, 'width')}
               onChange={v => onUpdateLayer(layer.id, 'width', v)}
             />
             <NumberInput
               {...precisionFields.height}
               value={props.height}
-              overridden={isLayerOverridden(currentState, layer.id, 'height')}
-              onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'height')}
+              readOnly={intrinsicHeight}
+              overridden={!intrinsicHeight && isLayerOverridden(currentState, layer.id, 'height')}
+              onReset={currentState.isBase || intrinsicHeight ? undefined : () => onResetLayer(layer.id, 'height')}
               onChange={v => onUpdateLayer(layer.id, 'height', v)}
             />
             <NumberInput
@@ -1606,7 +1621,10 @@ export function PropertiesPanel({
         )}
 
         {layer.kind === 'text' && <div className="prop-group typography-group" key={layer.id}>
-          <NativeTypographyControls value={layer.typography} font={layer.font} onEdit={() => onEditNativeText(layer.id)}
+          <NativeTypographyControls value={stateText?.typography} font={stateText?.font} onEdit={() => onEditNativeText(layer.id)} range={nativeTextRange}
+            inherited={layer.typography} overrides={currentState.isBase ? undefined : currentState.layers[layer.id]?.textTypography ?? {}}
+            onResetFont={!currentState.isBase && (currentState.layers[layer.id]?.textFont !== undefined || currentState.layers[layer.id]?.textAxes)
+              ? () => onNativeTextFontChange(layer.id, layer.font) : undefined}
             onChange={value => onNativeTextTypographyChange(layer.id, value)}
             onFontChange={font => onNativeTextFontChange(layer.id, font)} />
 
@@ -1628,7 +1646,7 @@ export function PropertiesPanel({
               pathTopology(state.layers[layer.id]?.pathGeometry ?? layer.geometry) !== shape);
             return mismatches.length > 0
               ? <p className="coord-hint" role="status">Geometry switches instantly for {mismatches.map(state => state.name).join(', ')} because contours or anchor order differ.</p>
-              : motionEngine === 'css' && states.some(state => state.layers[layer.id]?.pathGeometry)
+              : engineCapabilities(motionEngine).vectorMorph.preview === 'fallback' && states.some(state => state.layers[layer.id]?.pathGeometry)
                 ? <p className="coord-hint">CSS switches path geometry instantly. Framer Motion and Anime.js can morph matching anchors.</p>
                 : null;
           })()}
@@ -1645,6 +1663,17 @@ export function PropertiesPanel({
               ? () => onResetLayer(layer.id, 'fillPaint', 'fill', 'fillOpacity') : undefined}
             onChange={fillPaint => onPatchLayer(layer.id, { fillPaint, ...(fillPaint.kind === 'solid' ? { fill: fillPaint.color, fillOpacity: fillPaint.opacity } : {}) })} />}
         {importedPaint && layer.graphic && artworkPaintPlan(layer.graphic).limited && <p className="coord-hint">Gradient overrides retain original paint wherever this SVG needs shared references, a stylesheet or unsupported content.</p>}
+        {textFill && <ColorOpacityField key={layerScope + '-text-fill'} title="Fill"
+          color={nativeTextRange?.style.fill ?? textFill.color} opacity={nativeTextRange?.style.fillOpacity ?? textFill.opacity} showOpacitySummary={false}
+          mixedColor={nativeTextRange?.mixed.fill} mixedOpacity={nativeTextRange?.mixed.fillOpacity}
+          colorOverridden={nativeTextRange ? nativeTextRange.overridden.fill : isLayerOverridden(currentState, layer.id, 'textFill')}
+          opacityOverridden={nativeTextRange ? nativeTextRange.overridden.fillOpacity : isLayerOverridden(currentState, layer.id, 'textFillOpacity')}
+          onColorChange={color => nativeTextRange ? nativeTextRange.onChange({ fill: color }) : onUpdateLayer(layer.id, 'textFill', color)}
+          onOpacityChange={opacity => nativeTextRange ? nativeTextRange.onChange({ fillOpacity: opacity }) : onUpdateLayer(layer.id, 'textFillOpacity', opacity)}
+          onResetColor={() => nativeTextRange ? nativeTextRange.onChange({ fill: undefined }) : currentState.isBase ? onUpdateLayer(layer.id, 'textFill', DEFAULT_TEXT_FILL)
+            : onResetLayer(layer.id, 'textFill')}
+          onResetOpacity={() => nativeTextRange ? nativeTextRange.onChange({ fillOpacity: undefined }) : currentState.isBase ? onUpdateLayer(layer.id, 'textFillOpacity', 1)
+            : onResetLayer(layer.id, 'textFillOpacity')} />}
         {showUniformPaintControls && layer.kind === 'icon' && !importedPaint && (
           <ColorOpacityField
             title="Fill"

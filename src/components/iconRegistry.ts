@@ -37,6 +37,10 @@ export const iconRegistry = {
   alignLeft: 'align_horizontal_left',
   alignCenterX: 'align_horizontal_center',
   alignRight: 'align_horizontal_right',
+  formatAlignLeft: 'format_align_left',
+  formatAlignCenter: 'format_align_center',
+  formatAlignRight: 'format_align_right',
+  formatAlignJustify: 'format_align_justify',
   alignTop: 'align_vertical_top',
   alignCenterY: 'align_vertical_center',
   alignBottom: 'align_vertical_bottom',
@@ -66,3 +70,12 @@ export const iconRegistry = {
 } as const;
 
 export type IconName = keyof typeof iconRegistry;
+
+// Google Material Symbols Outlined, optical size 24, default weight and fill.
+// https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/
+export const formatAlignmentPaths = {
+  format_align_left: 'M120-120v-80h720v80H120Zm0-160v-80h480v80H120Zm0-160v-80h720v80H120Zm0-160v-80h480v80H120Zm0-160v-80h720v80H120Z',
+  format_align_center: 'M120-120v-80h720v80H120Zm160-160v-80h400v80H280ZM120-440v-80h720v80H120Zm160-160v-80h400v80H280ZM120-760v-80h720v80H120Z',
+  format_align_right: 'M120-760v-80h720v80H120Zm240 160v-80h480v80H360ZM120-440v-80h720v80H120Zm240 160v-80h480v80H360ZM120-120v-80h720v80H120Z',
+  format_align_justify: 'M120-120v-80h720v80H120Zm0-160v-80h720v80H120Zm0-160v-80h720v80H120Zm0-160v-80h720v80H120Zm0-160v-80h720v80H120Z',
+} as const;

@@ -1,5 +1,7 @@
 # Working on Component as Code
 
+Keep one canonical project document. Its engine drives authored Preview and on-demand exports. Preserve shared Design rendering, capability diagnostics and original authored data during conversion. Use [the engine architecture](docs/engines.md) and [approved roadmap](docs/roadmap.md) for runtime and milestone scope.
+
 Read [handoff.md](handoff.md) first when starting or resuming work. Check the current branch and working tree, including untracked files, before editing. The handoff describes the last reviewed snapshot. Later edits in the checkout may already advance it.
 
 Use this file and the handoff as the shared entry point for Codex and Antigravity. Follow the handoff's links to the active caller and its dependencies. Search for call sites before creating a helper or replacing an implementation. Inspect only files relevant to the current task to conserve tokens; read [the Material 3 references](skills/material-3/SKILL.md) only when changing UI tokens or components. Make one independently reviewable change at a time, run `npm run build`, `npm run check:exports`, and `npm run check:browser` as applicable, and record checks actually run.

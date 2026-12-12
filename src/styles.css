@@ -286,9 +286,8 @@ nav { display: flex; align-items: center; gap: .35rem; }
 .card-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1.45rem 1.25rem; }
 .lib-card { display: flex; flex-direction: column; min-width: 0; container: library-card / inline-size; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--paper); overflow: hidden; transition: border-color var(--motion), box-shadow var(--motion), background-color var(--motion); }
 .lib-card:hover { border-color: var(--md-sys-color-outline); box-shadow: 0 10px 28px -18px #18171140; }
-.lib-preview-stage { position: relative; isolation: isolate; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; aspect-ratio: 4 / 3; padding: clamp(.75rem, 2vw, 1.15rem); color: #242522; color-scheme: light; border-bottom: 1px solid var(--line); overflow: hidden; }
-.lib-preview-stage[data-component-id="pull-cord-lantern"] { padding: 0; }
-.lantern-stage { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 2rem .55rem .35rem; box-sizing: border-box; color-scheme: light; overflow: hidden; transition: background-color 400ms ease, color 400ms ease; }
+.lib-preview-stage { position: relative; isolation: isolate; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; aspect-ratio: 4 / 3; color: #242522; color-scheme: light; border-bottom: 1px solid var(--line); overflow: hidden; }
+.lantern-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 2rem .55rem .35rem; box-sizing: border-box; color-scheme: light; overflow: hidden; transition: background-color 400ms ease, color 400ms ease; }
 .lantern-stage.is-detail { min-height: 19.5rem; padding: 2.5rem 1.5rem 1.25rem; border-radius: .95rem; border: 1px solid var(--line); }
 .lantern-stage-chrome { position: absolute; top: .45rem; left: .55rem; right: .55rem; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: .45rem; pointer-events: none; }
 .lantern-stage-pill, .lantern-sound-btn { pointer-events: auto; display: inline-flex; align-items: center; gap: .32rem; padding: .24rem .52rem; border-radius: 999px; font-size: .71rem; font-weight: 600; line-height: 1.1; border: 1px solid rgba(36, 37, 34, .14); background: rgba(255, 255, 255, .78); color: #242522; backdrop-filter: blur(8px); transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease; }
@@ -297,8 +296,12 @@ nav { display: flex; align-items: center; gap: .35rem; }
 .lantern-stage.is-lit .lantern-sound-btn:hover { background: rgba(38, 40, 48, .92); }
 .lantern-sound-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .lantern-stage svg { max-width: 100%; max-height: 100%; }
-.lib-playground-frame { position: relative; align-self: stretch; justify-self: stretch; }
-.lib-playground-hit { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 1rem; }
+.lib-art-frame { position: relative; align-self: stretch; justify-self: stretch; min-width: 0; min-height: 0; }
+.lib-art-scale { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
+.lib-art-origin, .lib-playground-origin { position: absolute; width: 0; height: 0; }
+.lib-cloud-art { --cloud-stack-width: 236px; --cloud-stack-max-width: none; --cloud-stack-aspect: 236 / 123; --cloud-stack-gutter: 0px; }
+.lantern-stage .lib-lantern-art > svg { position: absolute; top: -133px; left: -93px; min-width: 252px; max-width: none; max-height: none; }
+.lib-playground-hit { position: absolute; display: block; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 1rem; }
 .lib-playground-hit:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 .lib-preview-loading { font-size: .82rem; color: inherit; opacity: .75; }
 .lib-preview-error { display: grid; place-items: center; gap: .45rem; text-align: center; max-width: 18rem; padding: .9rem 1rem; border-radius: .85rem; background: #fff5f3; color: #7f1d1d; border: 1px solid #fecaca; font-size: .8rem; }

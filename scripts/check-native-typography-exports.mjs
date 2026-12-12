@@ -55,6 +55,24 @@ async function checkRasters(root, engine, format) {
         assert.equal(metric.line, '30px');
         assert.equal(metric.tracking, '-1px');
         assert.ok(metric.inset > 49 && metric.inset < 67, JSON.stringify(metric));
+        const label = page.locator('span[dir="auto"]:not([aria-hidden])').filter({ hasText: 'Intrinsic width fixture' });
+        const paragraph = page.locator('span[dir="auto"]:not([aria-hidden])').filter({ hasText: 'Measured wrapped paragraph' });
+        await page.waitForFunction(() => {
+          const nodes = [...document.querySelectorAll('span[dir="auto"]:not([aria-hidden])')];
+          const label = nodes.find(node => node.textContent.startsWith('Intrinsic width fixture'));
+          return label?.offsetWidth > 120 && label?.offsetHeight === 48 &&
+            nodes.find(node => node.textContent.startsWith('Measured wrapped paragraph'))?.offsetHeight > 60;
+        });
+        assert.equal(await paragraph.evaluate(el => el.offsetWidth), 130);
+        assert.equal(await label.evaluate(el => el.offsetHeight), 48);
+        assert.equal(await label.evaluate(el => getComputedStyle(el).color), 'rgba(20, 88, 172, 0.65)');
+        assert.equal(await paragraph.evaluate(el => getComputedStyle(el).fontKerning), 'none');
+        assert.equal(await paragraph.evaluate(el => getComputedStyle(el).textDecorationLine), 'underline');
+        const rich = page.locator('[data-text-run="rich-accent"]').filter({ visible: true });
+        assert.equal(await rich.textContent(), 'Accent');
+        assert.deepEqual(await rich.evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node).textDecorationLine]),
+          ['36px', 'line-through']);
+        assert.match(await rich.evaluate(node => getComputedStyle(node).color), /0\.53333|136, 0, 102/);
         for (const font of fonts) {
           const samples = page.getByText('Hbd8gyp', { exact: true }).and(page.locator('span[dir="auto"]'))
             .filter({ visible: true });
@@ -78,7 +96,7 @@ async function checkRasters(root, engine, format) {
 
 try {
   const {createInitialProject,createIconDefaults}=await server.ssrLoadModule('/src/playground/defaults.ts');
-  const {generateComponentCode}=await server.ssrLoadModule('/src/playground/codegen.ts');
+  const {compileProject: generateComponentCode}=await server.ssrLoadModule('/src/playground/engineCompiler.ts');
   const {createStarterZip}=await server.ssrLoadModule('/src/playground/starterZip.ts');
   if (fonts.length) {
     for (const engine of [chromium, webkit]) browsers.push([engine.name(), await engine.launch(engine === chromium ? { channel: 'chrome' } : {})]);
@@ -95,6 +113,19 @@ try {
       text: 'Frame metric fixture', typography: { size: 20, lineHeightUnit: 'percent', lineHeight: 150,
         letterSpacingUnit: 'percent', letterSpacing: -5, align: 'right', verticalAlign: 'bottom', wrap: true } });
     project.states[0].layers['frame-metrics']={...createIconDefaults(),x:205,y:0,width:180,height:80};
+    project.layers.push({ id: 'auto-width', name: 'Auto width fixture', kind: 'text', visible: true,
+      text: 'Intrinsic width fixture\nSecond line', typography: { size: 20, lineHeight: 1.2, letterSpacing: 0,
+        align: 'left', wrap: true, sizing: 'auto-width' } });
+    project.states[0].layers['auto-width']={...createIconDefaults(),x:-235,y:20,width:20,height:10,
+      textFill:'#1458ac',textFillOpacity:.65};
+    project.layers.push({ id: 'auto-height', name: 'Auto height fixture', kind: 'text', visible: true,
+      text: 'Measured wrapped paragraph with several long words', typography: { size: 20, lineHeight: 1.2,
+        letterSpacing: 0, align: 'left', wrap: true, sizing: 'auto-height', kerning: 'none', underline: true } });
+    project.states[0].layers['auto-height']={...createIconDefaults(),x:-235,y:-110,width:130,height:12};
+    project.layers.push({ id: 'rich-text', name: 'Rich text fixture', kind: 'text', visible: true, text: 'Accent body',
+      typography: { size: 18, lineHeight: 1.25, letterSpacing: 0, align: 'start', wrap: false, sizing: 'auto-width' },
+      runs: [{ id: 'rich-accent', start: 0, end: 6, style: { size: 36, fill: '#880066', fillOpacity: 0.75, strikethrough: true } }] });
+    project.states[0].layers['rich-text'] = { ...createIconDefaults(), x: 205, y: -125, width: 20, height: 20 };
     for (const [index, font] of fonts.entries()) {
       for (const [sample, value] of font.values.entries()) {
         const id = 'variable-' + index + '-' + sample;
@@ -113,6 +144,14 @@ try {
       assert.ok(output.fontStylesheets.some(u=>u.includes('Inter:ital,opsz,wght@1,14..32,700')));
       assert.ok(output.fontStylesheets.some(u=>u.includes('Noto+Sans+Bengali:wght@700')));
       assert.ok(output.fontStylesheets.every(u=>!new URL(u).searchParams.has('text')));
+      assert.ok(output.code.includes('rich-accent') && output.code.includes('--cac-text-fill-opacity'));
+      const localRange = structuredClone(project);
+      localRange.layers.find(layer => layer.id === 'rich-text').runs[0].style.font = {
+        family: 'Range Fixture Local', style: 'normal', weight: 400,
+        localAsset: { id: 'a'.repeat(32), format: 'ttf' },
+      };
+      assert.ok(generateComponentCode(localRange, format).localFonts.some(font => font.id === 'a'.repeat(32)),
+        'A font referenced only by a range must reach the preview and ZIP asset manifest');
       assert.ok(output.code.includes('বাংলা')&&output.code.includes('cac-native-text-unit')&&output.code.includes('prefers-reduced-motion'));
       if(format==='tsx')assert.deepEqual(strictTsx(output.code),[]);
       const archive=Buffer.from(createStarterZip({...output,fontStylesheets:[...output.fontStylesheets,

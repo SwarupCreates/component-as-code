@@ -1,4 +1,5 @@
 import { chooseField } from './material-select-fixture.mjs';
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { createServer, preview } from 'vite';
@@ -323,8 +324,7 @@ async function checkHandwriting(browser, origin, baseline) {
     await verify(page, board.locator('.preview-hit'), '.preview-hit path[pathLength="1"]');
     await button('Export code').click();
     for (const engine of baseline ? ['framer-motion'] : ['framer-motion', 'animejs', 'css']) {
-      await button('Export animation engine').click();
-      await page.locator('[data-engine-option="' + engine + '"]').click();
+      if (!baseline) await chooseExportProjectEngine(page, engine);
       const popup = context.waitForEvent('page');
       await button('Preview in New Tab').click();
       const tab = await popup;

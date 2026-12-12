@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -146,6 +147,7 @@ async function checkLogo(context, origin) {
   await gradient.waitFor({ state: 'attached' });
   assert.equal(await gradient.getAttribute('x2'), moved);
   await c.button('New component').click();
+  await c.button('Create component').click();
   await c.button('My Files').click();
   await c.button('Open Gradient logo').click();
   assert.equal(await gradient.getAttribute('x2'), moved);
@@ -234,8 +236,7 @@ async function checkTiles(context, origin, capture) {
   assert.ok(await compareUntransformedReference(page, previewSvg, points, live) <= 4 && live[2][0] - live[0][0] > 40, 'Live Preview radial continuity');
   await c.button('Export code').click();
   for (const engine of ['framer-motion', 'animejs', 'css']) {
-    await c.button('Export animation engine').click();
-    await page.locator(`[data-engine-option="${engine}"]`).click();
+    await chooseExportProjectEngine(page, engine);
     const pending = context.waitForEvent('page');
     await c.button('Preview in New Tab').click();
     const tab = await pending;
@@ -333,8 +334,7 @@ async function checkTransitions(context, origin) {
   await c.button('Export code').click();
   async function verifyStandalone(compatible) {
     for (const engine of ['framer-motion', 'animejs', 'css']) {
-      await c.button('Export animation engine').click();
-      await page.locator(`[data-engine-option="${engine}"]`).click();
+      await chooseExportProjectEngine(page, engine);
       const pending = context.waitForEvent('page');
       await c.button('Preview in New Tab').click();
       const tab = await pending;

@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -166,8 +167,7 @@ async function check(page, origin, engine) {
   await button('Design').click();
   for (const animationEngine of ['framer-motion', 'animejs', 'css']) {
     await button('Export code').click();
-    await button('Export animation engine').click();
-    await page.locator('[data-engine-option="' + animationEngine + '"]').click();
+    await chooseExportProjectEngine(page, animationEngine);
     const popup = page.context().waitForEvent('page');
     await button('Preview in New Tab').click();
     const generated = await popup;

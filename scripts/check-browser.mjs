@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine, chooseProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -443,10 +444,12 @@ try {
   const savedDialog = page.getByRole('region', { name: 'My Files' });
   await savedDialog.locator('[title="Exported TSX"]').waitFor();
   await savedDialog.getByRole('button', { name: 'New blank board' }).click();
+  await button('Create component').click();
   assert.equal(await page.locator('.layer-item').count(), 0);
   assert.equal(await page.locator('.state-option').count(), 1);
   await page.getByRole('button', { name: 'My Files', exact: true }).click();
-  await savedDialog.getByRole('button', { name: 'Open Untitled' }).click();
+  await savedDialog.locator('.my-file-row').filter({ has: page.locator('[title="Exported TSX"]') })
+    .getByRole('button', { name: 'Open Untitled' }).click();
   assert.equal(await page.locator('.layer-item').count(), 2);
   assert.equal(await page.locator('.state-option').count(), 4);
 
@@ -517,28 +520,17 @@ try {
   assert.equal(await designGlyph.getAttribute('data-symbol'), 'design_services');
   assert.equal(await designGlyph.textContent(), 'design_services');
 
-  const protoTrigger = page.getByRole('button', { name: 'Physics animation library', exact: true });
+  assert.equal(await page.getByRole('button', { name: 'Physics animation library', exact: true }).count(), 0);
+  await chooseProjectEngine(page, 'animejs');
+  await button('My Files').click();
+  await button('Change animation engine').click();
+  const settings = page.getByRole('dialog', { name: 'Change animation engine' });
+  const protoTrigger = settings.getByRole('button', { name: 'Anime.js', exact: true });
   await protoTrigger.waitFor();
-  assert.equal(await page.locator('.engine-pills').count(), 0);
-  const protoLogoBox = await protoTrigger.locator('[data-tech-id]').boundingBox();
-  assert.ok(protoLogoBox && protoLogoBox.width >= 28 && protoLogoBox.width <= 32, `Expected 28-32px logo, got ${protoLogoBox?.width}`);
-
-  await protoTrigger.click();
-  const protoListbox = page.getByRole('listbox', { name: 'Physics animation library' });
-  await protoListbox.waitFor();
-  assert.deepEqual(
-    await protoListbox.locator('[data-engine-option]').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-engine-option'))),
-    ['framer-motion', 'animejs', 'css'],
-  );
+  assert.equal(await protoTrigger.getAttribute('aria-pressed'), 'true');
   for (const unsupported of ['GSAP', 'Lottie', 'Three.js', 'Angular']) {
-    assert.equal(await protoListbox.getByText(unsupported).count(), 0);
+    assert.equal(await settings.getByText(unsupported).count(), 0);
   }
-  // Keyboard selection in AnimationEngineSelector switches to Anime.js, closes menu & restores focus.
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await protoListbox.waitFor({ state: 'hidden' });
-  assert.match(await protoTrigger.textContent(), /Anime\.js/);
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Physics animation library');
 
   // Verify animeJsIcon.svg polarity across Light ('light': white circle + black 'a') & Dark ('dark': black circle + white 'a') with fixed #EB5049.
   const animeLightColors = await protoTrigger.locator('[data-tech-id="animejs"]').evaluate(el => {
@@ -553,9 +545,11 @@ try {
   });
   assert.deepEqual(animeLightColors, { variant: 'light', circle: '#FFFFFF', letter: '#000000', accent: '#EB5049' });
 
+  await settings.getByRole('button', { name: 'Cancel' }).click();
   await button('Personalize theme').click();
   await button('Dark theme').click();
   await page.keyboard.press('Escape');
+  await button('Change animation engine').click();
   const animeDarkColors = await protoTrigger.locator('[data-tech-id="animejs"]').evaluate(el => {
     const circle = el.querySelector('circle');
     const paths = [...el.querySelectorAll('path')];
@@ -567,6 +561,7 @@ try {
     };
   });
   assert.deepEqual(animeDarkColors, { variant: 'dark', circle: '#000000', letter: '#FFFFFF', accent: '#EB5049' });
+  await settings.getByRole('button', { name: 'Cancel' }).click();
 
   await button('Personalize theme').click();
   await button('Light theme').click();
@@ -576,19 +571,8 @@ try {
   const dialog = page.getByRole('dialog');
   assert.equal(await dialog.locator('[data-tech-id="react"] svg').count(), 2);
   assert.equal(await dialog.locator('[data-tech-id="typescript"] svg').count(), 1);
-  assert.equal(await dialog.locator('[data-tech-id="animejs"] svg').count(), 1);
-  const exportTrigger = dialog.getByRole('button', { name: 'Export animation engine', exact: true });
-  await exportTrigger.waitFor();
-  const exportLogoBox = await exportTrigger.locator('[data-tech-id]').boundingBox();
-  assert.ok(exportLogoBox && exportLogoBox.width >= 28 && exportLogoBox.width <= 32, `Expected 28-32px compact logo, got ${exportLogoBox?.width}`);
-
-  // Rapid dropdown toggle & Escape while ExportModal stays open.
-  await exportTrigger.click();
-  const exportListbox = dialog.getByRole('listbox', { name: 'Export animation engine' });
-  await exportListbox.waitFor();
-  await page.keyboard.press('Escape');
-  await exportListbox.waitFor({ state: 'hidden' });
-  await dialog.waitFor();
+  assert.equal(await dialog.getByRole('button', { name: 'Export animation engine', exact: true }).count(), 0);
+  assert.match(await dialog.locator('.icons-modal-subtitle').textContent(), /Anime\.js/);
 
   const animeCode = await dialog.locator('.export-code-box code').textContent();
   assert.ok(animeCode.includes("from 'animejs'"), 'Expected Anime.js import when engine=animejs');
@@ -609,12 +593,11 @@ try {
   });
   await animeTab.close();
 
-  await exportTrigger.click();
-  await exportListbox.locator('[data-engine-option="css"]').click();
+  await chooseExportProjectEngine(page, 'css');
   const cssCode = await dialog.locator('.export-code-box code').textContent();
   assert.ok(!cssCode.includes('framer-motion') && !cssCode.includes('animejs'), 'Expected zero-dep CSS export');
+  assert.match(await dialog.locator('.icons-modal-subtitle').innerText(), /CSS/);
   await page.keyboard.press('Escape');
-  assert.match(await protoTrigger.textContent(), /^CSS/);
 
   // Verify Batch 3 + Batch 5.1: seamless translucent capsule mobile nav inside topbar, natural-height spring & rapid reversal, sticky header & reduced motion.
   await page.setViewportSize({ width: 375, height: 667 });
@@ -739,6 +722,7 @@ try {
   await page.locator('.artboard').waitFor();
   await page.setViewportSize({ width: 1280, height: 900 });
   await button('New component').click();
+  await button('Create component').click();
   await button('Add shape').click();
   await page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await page.getByRole('button', { name: 'Select shape Rectangle' }).click();
@@ -814,6 +798,7 @@ try {
 
   // Create artwork shape & capture its surface color + exported code before theming.
   await pButton('New component').click();
+  await pButton('Create component').click();
   await pButton('Add shape').click();
   await pPage.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await pPage.getByRole('button', { name: 'Select shape Rectangle' }).click();
@@ -1481,12 +1466,9 @@ try {
   const cloudZipDl = libPage.waitForEvent('download');
   await libButton('Download ZIP').click();
   assert.equal((await cloudZipDl).suggestedFilename(), 'CloudStack-starter.zip');
-  const cloudEngineBtn = pgExportDialog.getByRole('button', { name: 'Export animation engine', exact: true });
-  await cloudEngineBtn.click();
-  await pgExportDialog.getByRole('listbox', { name: 'Export animation engine' }).locator('[data-engine-option="animejs"]').click();
+  await chooseExportProjectEngine(libPage, 'animejs');
   assert.ok((await pgExportDialog.locator('.export-code-box code').textContent()).includes("from 'animejs'"));
-  await cloudEngineBtn.click();
-  await pgExportDialog.getByRole('listbox', { name: 'Export animation engine' }).locator('[data-engine-option="framer-motion"]').click();
+  await chooseExportProjectEngine(libPage, 'framer-motion');
   await libPage.keyboard.press('Escape');
 
   // Persist CloudStack edits cleanly & confirm reload restores CloudStack in Playground.
@@ -1794,9 +1776,7 @@ try {
   await b5Page.getByRole('button', { name: 'Close personalization panel', exact: true }).click();
   await b5Page.getByRole('tab', { name: 'Prototype' }).click();
 
-  // Switch engine via AnimationEngineSelector and check reload persistence of renamed states & engine.
-  await b5Page.getByRole('button', { name: 'Physics animation library', exact: true }).click();
-  await b5Page.getByRole('listbox', { name: 'Physics animation library' }).locator('[data-engine-option="animejs"]').click();
+  await chooseProjectEngine(b5Page, 'animejs');
   await b5Page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await b5Page.reload();
   await b5Page.locator('.artboard').waitFor();
@@ -1823,8 +1803,6 @@ try {
       exportedSrc.includes(JSON.stringify('Raised Hover')) &&
       exportedSrc.includes(JSON.stringify('Picked "One"!')),
   );
-  await b5Export.getByRole('button', { name: 'Export animation engine', exact: true }).click();
-  await b5Export.getByRole('listbox', { name: 'Export animation engine' }).waitFor();
   const mobileB5Overflow = await b5Page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(mobileB5Overflow <= 0, `Mobile Batch 5 overflow with open engine dropdown: ${mobileB5Overflow}px`);
   await b5Page.keyboard.press('Escape');
@@ -2003,7 +1981,7 @@ try {
   assert.deepEqual(vecErrors, [], `Unexpected page errors in Phase 3 Batch 1 Vector E2E: ${JSON.stringify(vecErrors)}`);
   await vecCtx.close();
 
-  console.log('Passed: Revised Component Library, Batch 5 AnimationEngineSelector, AnimatedSegmentedControl, animeJsIcon.svg, stylus_fountain_pen, State Variant Renaming, Batch 5.1 UI Refinements & Phase 3 Batch 1 Vector Paint/Selection Colors.');
+  console.log('Passed: Component Library, project engine settings, segmented controls, Anime.js marks, state renaming, responsive navigation and vector paint.');
 
   // Verify Phase 3 Batch 2: Floating EditorToolbar, Multi-Selection, Nested Grouping, Duplication, Clipboard, Undo/Redo, Shortcut Isolation, Zoom/Pan & Responsive Layout.
   const gCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });

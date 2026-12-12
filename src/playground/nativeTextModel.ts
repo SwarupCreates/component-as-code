@@ -1,9 +1,32 @@
-import type { NativeTextTypography } from './types';
+import type { NativeTextSizing, NativeTextTypography } from './types';
+import { clamp, colorWithOpacity, normalizeHex, type LayerBase, type LayerProps } from './types';
 
-export const NATIVE_TEXT_WIDTH = 240;
-export const NATIVE_TEXT_HEIGHT = 90;
 export const MAX_NATIVE_TEXT_LENGTH = 10_000;
-export type TextPlacement = { x: number; y: number; width: number; height: number; parentId?: string };
+export type TextDimensions = { width: number; height: number };
+export type TextPlacement = TextDimensions & { x: number; y: number; parentId?: string; sizing: NativeTextSizing };
+export const DEFAULT_TEXT_FILL = '#24231f';
+
+export function hasIntrinsicTextFrame(layer: LayerBase) {
+  return layer.kind === 'text' && (layer.typography?.sizing === 'auto-width' || layer.typography?.sizing === 'auto-height');
+}
+
+export function resolveTextFill(props: Pick<LayerProps, 'textFill' | 'textFillOpacity'>) {
+  return {
+    color: typeof props.textFill === 'string' ? normalizeHex(props.textFill, DEFAULT_TEXT_FILL) : DEFAULT_TEXT_FILL,
+    opacity: typeof props.textFillOpacity === 'number' && Number.isFinite(props.textFillOpacity)
+      ? clamp(props.textFillOpacity, 0, 1) : 1,
+  };
+}
+
+export function nativeTextColor(props: Pick<LayerProps, 'textFill' | 'textFillOpacity'>) {
+  const paint = resolveTextFill(props);
+  return colorWithOpacity(paint.color, paint.opacity);
+}
+
+export function nativeTextPaintStyle(paint: ReturnType<typeof resolveTextFill>) {
+  return { color: colorWithOpacity(paint.color, paint.opacity),
+    '--cac-text-fill': paint.color, '--cac-text-fill-opacity': `${paint.opacity * 100}%` };
+}
 
 // Keep this serializable: generated TSX/JSX uses the same layout as Design and Preview.
 export const NATIVE_TEXT_STYLE = {
@@ -17,7 +40,7 @@ export const NATIVE_TEXT_STYLE = {
   fontFamily: 'system-ui, sans-serif',
   fontSize: 24,
   lineHeight: 1.25,
-  color: '#24231f',
+  color: DEFAULT_TEXT_FILL,
 } as const;
 
 export const DEFAULT_NATIVE_TYPOGRAPHY: NativeTextTypography = {
@@ -43,12 +66,19 @@ export function normalizeNativeTypography(value: unknown): NativeTextTypography 
     letterSpacingUnit,
     align,
     verticalAlign: data.verticalAlign === 'middle' || data.verticalAlign === 'bottom' ? data.verticalAlign : undefined,
+    sizing: data.sizing === 'auto-width' || data.sizing === 'auto-height' || data.sizing === 'fixed' ? data.sizing : undefined,
+    kerning: data.kerning === 'normal' || data.kerning === 'none' ? data.kerning : undefined,
+    commonLigatures: data.commonLigatures === 'normal' || data.commonLigatures === 'none' ? data.commonLigatures : undefined,
+    underline: data.underline === true || undefined,
+    strikethrough: data.strikethrough === true || undefined,
+    textCase: data.textCase === 'uppercase' || data.textCase === 'lowercase' || data.textCase === 'capitalize' ? data.textCase : undefined,
     wrap: data.wrap !== false,
   };
 }
 
 export function nativeTypographyCss(value?: NativeTextTypography) {
   const t = normalizeNativeTypography(value);
+  const wrap = t.sizing === 'auto-width' ? false : t.sizing === 'auto-height' ? true : t.wrap;
   return {
     ...NATIVE_TEXT_STYLE,
     fontSize: t.size,
@@ -56,11 +86,27 @@ export function nativeTypographyCss(value?: NativeTextTypography) {
       : t.lineHeightUnit === 'px' ? t.lineHeight + 'px'
       : t.lineHeightUnit === 'percent' ? t.lineHeight + '%' : t.lineHeight,
     letterSpacing: t.letterSpacingUnit ? t.letterSpacing * t.size / 100 : t.letterSpacing,
-    textAlign: !t.wrap && t.align === 'justify' ? 'start' : t.align,
-    ...(t.verticalAlign ? { alignContent: t.verticalAlign === 'middle' ? 'safe center' : 'safe end' } : {}),
-    whiteSpace: t.wrap ? 'pre-wrap' : 'pre',
-    overflowWrap: t.wrap ? 'anywhere' : 'normal',
+    textAlign: !wrap && t.align === 'justify' ? 'start' : t.align,
+    ...((!t.sizing || t.sizing === 'fixed') && t.verticalAlign
+      ? { alignContent: t.verticalAlign === 'middle' ? 'safe center' : 'safe end' } : {}),
+    whiteSpace: wrap ? 'pre-wrap' : 'pre',
+    overflowWrap: wrap ? 'anywhere' : 'normal',
+    fontKerning: t.kerning,
+    fontVariantLigatures: t.commonLigatures === 'none' ? 'no-common-ligatures'
+      : t.commonLigatures === 'normal' ? 'common-ligatures' : undefined,
+    textDecorationLine: [t.underline ? 'underline' : '', t.strikethrough ? 'line-through' : ''].filter(Boolean).join(' ') || undefined,
+    textTransform: t.textCase,
   } as const;
+}
+
+export const textProbeStyle = {
+  position: 'absolute', insetInlineStart: 0, top: 0, height: 'auto', width: 'max-content',
+  maxWidth: 'none', boxSizing: 'border-box', overflow: 'visible', visibility: 'hidden',
+  pointerEvents: 'none', alignContent: 'start',
+} as const;
+
+export function textProbeContent(text: string) {
+  return text + (!text || text.endsWith('\n') ? '\u200b' : '');
 }
 
 export function normalizeNativeText(value: unknown): string {

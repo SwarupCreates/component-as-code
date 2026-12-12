@@ -2,7 +2,6 @@ import { NativeTextAnimationControls } from './NativeTextAnimationControls';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { NumberInput } from '../components/PrecisionInput';
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimationEngineSelector } from '../components/AnimationEngineSelector';
 import { CurveEditor } from './CurveEditor';
 import { Icon } from '../components/Icon';
 import { resolveTimingOverride } from './layerTiming';
@@ -252,7 +251,6 @@ export function PrototypePanel({
   stateIndex,
   selectedLayer,
   motionEngine,
-  onChangeMotionEngine,
   onNativeTextAnimationChange,
   onRenameState,
   onUpdateStateInteractions,
@@ -262,7 +260,6 @@ export function PrototypePanel({
   selectedLayer?: LayerBase;
   motionEngine: MotionEngine;
   onNativeTextAnimationChange: (id: string, animation: NativeTextAnimation) => void;
-  onChangeMotionEngine: (engine: MotionEngine) => void;
   onRenameState: (stateId: string, name: string) => StateNameValidation;
   onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[], historyLabel?: string) => void;
 }) {
@@ -368,18 +365,6 @@ export function PrototypePanel({
         <NativeTextAnimationControls text={selectedLayer.text} value={selectedLayer.animation}
           onChange={value => onNativeTextAnimationChange(selectedLayer.id, value)} />
       </details>}
-      <div className="prop-group">
-        <h5>Animation Engine</h5>
-        <AnimationEngineSelector
-          value={motionEngine}
-          onChange={onChangeMotionEngine}
-          ariaLabel="Physics animation library"
-        />
-        <p className="coord-hint">
-          Drives live Preview, Standalone New Tab Preview, and generated React code.
-        </p>
-      </div>
-
       <div className="prop-group">
         <div className="prop-group-head">
           <h5>State Settings</h5>

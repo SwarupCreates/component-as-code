@@ -1,0 +1,54 @@
+# Approved delivery roadmap
+
+## Execution order
+
+1. 7R.4M-A3 state typography, technically complete.
+2. ENG-01 project engine ownership, playback adapters and on-demand compilation.
+3. INT-01A interaction graph architecture.
+4. INT-01B visual Prototype workspace.
+5. INT-01C intelligent interaction defaults.
+6. INT-01D runtime and graph verification.
+7. 7R.4M-A4–A5 animated typography export parity and acceptance.
+8. 7R.4M-B state-triggered Text Motion presets.
+9. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.
+10. 7R.4M-D integrated Text Motion verification.
+11. 7R.5 comprehensive regression, including WOFF2 metadata compatibility.
+12. WEB-01 Home and Components experience.
+13. Responsive layout, advanced geometry, production exports, performance, portability, cloud and the community registry in dependency order.
+
+An earlier homepage foundation requires separate authorization. The milestones below describe future work.
+
+## INT-01 directed interaction graph
+
+INT-01A evolves the existing canonical state model into a directed graph. Preserve stable variant IDs and visual overrides, migrate every existing interaction, and store an explicit starting variant. Support multiple incoming and outgoing edges, bidirectional connections, branching and loops with bounded execution and cancellation. Connections carry triggers, transition timing and layer or text targets. Keep room for conditional actions and sequencing. The graph editor and runtime operate on the same project.
+
+INT-01B gives Prototype a dedicated canvas of actually rendered variants, with the established Material visual language and Figma's interactive component prototyping workflow as a reference. Design edits one variant with a compact selector. Preserve the bottom state pane until its functionality has a complete replacement. Fit the starting variant initially, support variant duplication and free arrangement, show the starting variant, and provide independent graph pan, zoom and Fit all. Place handles on each variant, support dragging directional connections, show interactive midpoint Add interaction pills and configured summaries, and expose an inspector for the selected node or connection. Double-click a node to edit it in Design. Store graph positions independently of authored component geometry. Preview remains the interactive playback surface.
+
+INT-01C copies applicable rules when cloning a variant. Preserve trigger, preset and timing parameters, allocate independent interaction IDs and validate destination references. A new interaction can suggest settings from the preceding configured variant or the nearest earlier configured variant. Use the standard default when no earlier rule applies. Never overwrite an authored interaction or keep a live link to a copied configuration. Copied parameters and explicitly connected destinations remain independent.
+
+INT-01D verifies migrations, branching, loops, forward and reverse timing, interruption, accessibility and graph/runtime agreement with existing projects.
+
+## 7R.4M-C interaction scopes
+
+Use two ordinary authored variants as interpolation endpoints. A connection can target an entire text layer, an individual grapheme or shaping-compatible segment, an individual word, or a proximity radius. For example, hovering “Let's go” can interpolate the whole phrase from Weight 200 to 900, or apply just to the hovered character or word. A proximity interaction is strongest at the pointer and fades smoothly with distance, preserving the authored rest value outside the radius.
+
+Expose radius, falloff, intensity, response smoothing and return controls when applicable. Interpolate supported authored differences including compatible arbitrary verified axes, size and Fill. Keep native shaping, accessibility and multiline layout intact. Anchor hit testing independently of instantaneous glyph widths so changing advances do not create feedback loops. Restore the resting state smoothly on pointer leave and keep transient values out of saved projects and history. Retain Flex Ripple and the existing Text Motion presets and lifecycle plan.
+
+## WEB-01 Home and Components
+
+Add a dedicated Home route. Proposed primary navigation is Home, Components, Playground, Contribute and About. The responsive bento layout includes an animated hero, Start Creating and Explore Components actions, visual design and editing/cursor demos, graph prototyping, Smart Animate, expressive typography, design-to-code and a community showcase. Add a collaboration demonstration after real shared editing ships. Use CAC-authored and exported demonstrations where practical, and present only implemented capabilities as available.
+
+Show how Google Fonts, Framer Motion, Anime.js, CSS, React and Material Symbols contribute through short interactive demos. Use authorized official assets without partnership claims. Support viewport-center activation, scroll, hover and direct interaction where appropriate. Pause offscreen motion and honor reduced-motion and touch behavior.
+
+Components preserves Library browsing, the existing 4:3 cards, adaptive artwork scaling, live interactions and Inspect & Code. Add prominent search and Open in Playground where editable source exists. Category, engine, interaction and contributor filtering follow as metadata becomes available.
+
+## Subsequent workstreams
+
+- **LAY-01.** Responsive Auto Layout with horizontal and vertical flow, padding, gap, flexible dimensions, min/max constraints, alignment, content-driven layout and export-compatible sizing.
+- **GEO-01–04.** Rounded polygons and stars, variable-topology morphs, arbitrary native path and SVG morphs, and geometry/export verification. Pathfinder and Boolean operations remain on the roadmap.
+- **EXPORT-02.** Production reusable React components with configurable props, editable text and colors, configurable dimensions, event callbacks, accessible semantics, keyboard behavior, reduced motion and clean dependency declarations.
+- **PERF-01.** Measure large projects and use lazy engines, incremental compilation, cached geometry, selective React updates, viewport culling, and workers where profiling justifies them. Add dependency-aware regression gates.
+- **DATA-01.** Portable editable CAC packages with validated schema, asset manifests, authorized inclusion, import, recovery and protection against browser-storage loss.
+- **CLOUD-01.** Preserve the [cloud architecture proposals](cloud.md). Establish durable persistence, permissions and conflict resolution before shared projects, real collaborative editing and multi-user presence.
+- **REG-01.** Share the editable component specification between the Library and Playground. A contribution carries author and version metadata, asset and license manifests, Playground import and engine-aware exports.
+- **Engine expansion.** GSAP is a future playback/compiler adapter. Three.js needs a separate 3D rendering, geometry and interaction contract before implementation.

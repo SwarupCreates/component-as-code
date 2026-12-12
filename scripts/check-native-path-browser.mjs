@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 
@@ -268,8 +269,7 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     assert.doesNotMatch(code, /vector-editor-overlay|pointEdit|canvas-viewport/);
     if (layerTiming) assert.match(code, /"layerTiming"/);
     for (const engine of ['framer-motion', 'animejs', 'css']) {
-      await button('Export animation engine').click();
-      await page.locator(`[data-engine-option="${engine}"]`).click();
+      await chooseExportProjectEngine(page, engine);
       const popup = context.waitForEvent('page');
       await button('Preview in New Tab').click();
       const tab = await popup;

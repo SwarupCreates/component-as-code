@@ -1,6 +1,6 @@
 import { calculateLayoutUpdates, type LayoutAction, type LayoutReference } from './playground/layoutActions';
 import type { PaintChannel } from './playground/nativePaint';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { WorkspaceSaveStatus } from './playground/WorkspaceSaveStatus';
 import { PrecisionScrubContext } from './components/PrecisionInput';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
@@ -24,7 +24,8 @@ import {
 } from './playground/duplication';
 import { Icon } from './components/Icon';
 import { EditorToolbar } from './playground/EditorToolbar';
-import { ExportModal } from './playground/ExportModal';
+import { ProjectEngineDialog } from './playground/ProjectEngineDialog';
+import { resolveMotionEngine } from './playground/engines';
 import {
   expandIdsWithDescendants,
   getLayerMap,
@@ -67,7 +68,11 @@ import {
 } from './playground/storage';
 import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './playground/svgPaint';
 import { SvgImportModal } from './playground/SvgImportModal';
-import { normalizeNativeText, normalizeNativeTypography, type TextPlacement } from './playground/nativeTextModel';
+import { DEFAULT_NATIVE_TYPOGRAPHY, normalizeNativeText, normalizeNativeTypography, resolveTextFill, type TextPlacement } from './playground/nativeTextModel';
+import type { RichTextDraft } from './playground/NativeRichTextEditor';
+import { patchNativeTextRange, snapNativeTextRange, summarizeNativeTextRange, type NativeTextRangeInspector } from './playground/nativeTextRuns';
+import { useNativeTextLayout } from './playground/NativeTextLayout';
+import { editSharedText, rebaseStateTextRuns, resolveStateText, typographyStatePatch, type TextEditStep } from './playground/stateTypography';
 import { normalizeNativeTextFont } from './playground/googleFonts';
 import { normalizeNativeTextAnimation } from './playground/nativeTextAnimation';
 import { getWorldBoundingBox } from './playground/transforms';
@@ -84,6 +89,7 @@ import {
 import {
   getBaseState,
   getSelectedLayerIds,
+  resolveLayerProps,
   singleLayerSelection,
   validateStateName,
   type ComponentProject,
@@ -93,6 +99,8 @@ import {
   type NativeTextAnimation,
   type NativeTextFont,
   type NativeTextTypography,
+  type NativeTextRun,
+  type NativeTextRangeStyle,
   type RootProps,
   type Selection,
   type ShapeType,
@@ -116,6 +124,8 @@ function sameIdSet(a: string[], b: string[]): boolean {
   const setB = new Set(b);
   return a.every(id => setB.has(id));
 }
+
+const ExportModal = lazy(() => import('./playground/ExportModal').then(module => ({ default: module.ExportModal })));
 
 export type PlaygroundHandoff = {
   id: string;
@@ -170,6 +180,8 @@ export default function Playground({
   const [textEdit, setTextEdit] = useState<{ layerId: string; projectId: string; stateId: string } | null>(null);
   const textEditLayerId = textEdit?.projectId === activeId && textEdit.stateId === authoredProject.states[stateIndex]?.id
     ? textEdit.layerId : null;
+  const [richDraft, setRichDraft] = useState<(RichTextDraft & { id: string }) | null>(null);
+  const richDraftRef = useRef<typeof richDraft>(null);
   const penDraftRef = useRef<PenDraftActions | null>(null);
   const [penContinuation, setPenContinuation] = useState<PenContinuation | null>(null);
   const [pointEdit, setPointEdit] = useState<PointEditSelection | null>(null);
@@ -184,10 +196,16 @@ export default function Playground({
     ? gradientTarget.channel : null;
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('design');
   const [preview, setPreview] = useState(false);
+  // A rich-text scrub may first publish pending text as its own history entry.
+  const scrubDocument = textEditLayerId ? null : authoredProject;
   const scrubScope = useMemo(() => ({}),
-    [activeId, authoredProject, stateIndex, selection, pointEdit, inspectorTab, preview]);
+    [activeId, scrubDocument, textEditLayerId, stateIndex, selection, pointEdit, inspectorTab, preview]);
   const [scrubPreview, setScrubPreview] = useState<{ scope: object; project: ComponentProject } | null>(null);
-  const project = scrubPreview?.scope === scrubScope ? scrubPreview.project : authoredProject;
+  const displayProject = scrubPreview?.scope === scrubScope ? scrubPreview.project : authoredProject;
+  const textLayout = useNativeTextLayout(displayProject);
+  const project = useMemo(() => ({ ...displayProject, states: textLayout.states }), [displayProject, textLayout.states]);
+  const layoutProjectRef = useRef(project);
+  layoutProjectRef.current = project;
   const boardBackground = project.boardBackground ?? DEFAULT_BOARD_BACKGROUND;
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(initialWorkspace.project.fileName);
@@ -198,6 +216,7 @@ export default function Playground({
   const [lastShapeType, setLastShapeType] = useState<ShapeType>('rectangle');
   const [svgModalOpen, setSvgModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [engineDialog, setEngineDialog] = useState<'new' | 'change' | null>(null);
   const [myFilesOpen, setMyFilesOpen] = useState(false);
   const myFilesRef = useRef<HTMLElement>(null);
   const fileNameButton = useRef<HTMLButtonElement>(null);
@@ -276,6 +295,7 @@ export default function Playground({
 
   function beginPrecisionScrub(label: string) {
     if (precisionSessionRef.current) return;
+    if (textEditLayerId) commitPendingRichText(textEditLayerId);
     const base = projectRef.current;
     const session = { scope: scrubScope, base, draft: base };
     const current = () => precisionSessionRef.current === session && scrubScopeRef.current === session.scope &&
@@ -372,9 +392,9 @@ export default function Playground({
     }
   }, [editingTitle]);
 
-  const motionEngine: MotionEngine = project.motionEngine ?? 'framer-motion';
+  const motionEngine = resolveMotionEngine(project.motionEngine);
   const anyModalOpen =
-    iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen;
+    iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || Boolean(engineDialog);
   const machine = useStateInteractionMachine(project.states, {
     enabled: preview && !anyModalOpen,
   });
@@ -468,9 +488,11 @@ export default function Playground({
     }));
   }
 
-  function patchLayerInteractive(layerId: string, patch: Partial<LayerProps>) {
+  function patchLayerInteractive(layerId: string, patch: Partial<LayerProps>, sizing?: TextPlacement['sizing']) {
     setProject(prev => ({
       ...prev,
+      layers: sizing ? prev.layers.map(layer => layer.id === layerId && layer.kind === 'text'
+        ? { ...layer, typography: { ...normalizeNativeTypography(layer.typography), sizing } } : layer) : prev.layers,
       states: prev.states.map((s, i) => {
         if (i !== stateIndexRef.current) return s;
         const prevLayer = s.layers[layerId] ?? {};
@@ -501,7 +523,7 @@ export default function Playground({
   }
 
   function applyLayoutAction(action: LayoutAction, reference: LayoutReference, label: string) {
-    const current = projectRef.current;
+    const current = layoutProjectRef.current;
     const activeState = stateIndexRef.current;
     const updates = calculateLayoutUpdates(current.layers, current.states, activeState,
       getSelectedLayerIds(selectionRef.current), action, reference);
@@ -566,9 +588,10 @@ export default function Playground({
     if (content === null || !content.trim()) return;
     const id = nextId('text');
     const value = normalizeNativeText(content);
-    const { parentId, ...frame } = placement;
+    const { parentId, sizing, ...frame } = placement;
     if (parentId && !projectRef.current.layers.some(layer => layer.id === parentId && layer.kind === 'group')) return;
     const textLayer = { id, name: 'Text', kind: 'text' as const, text: value, visible: true,
+      typography: { ...DEFAULT_NATIVE_TYPOGRAPHY, sizing },
       ...(parentId ? { parentId } : {}) };
     commitProjectChange('Add text', prev => ({
       project: {
@@ -583,26 +606,160 @@ export default function Playground({
   }
 
   function editNativeText(id: string) {
+    if (textEditLayerId === id) {
+      document.querySelector<HTMLElement>('.artboard [contenteditable="plaintext-only"]')?.focus({ preventScroll: true });
+      return;
+    }
+    richDraftRef.current = null;
+    setRichDraft(null);
     setInspectorTab('design');
     setSelection(singleLayerSelection(id));
     setTextEdit({ layerId: id, projectId: activeId, stateId: authoredProject.states[stateIndex].id });
+  }
+
+  function receiveRichTextDraft(id: string, draft: RichTextDraft) {
+    const next = { ...draft, id };
+    richDraftRef.current = next;
+    setRichDraft(current => current?.id === id && current.text === draft.text && current.runs === draft.runs && current.edits === draft.edits &&
+      current.selection?.start === draft.selection?.start && current.selection?.end === draft.selection?.end ? current : next);
+  }
+
+  function commitPendingRichText(id: string) {
+    const draft = richDraftRef.current;
+    if (textEditLayerId !== id || draft?.id !== id) return;
+    commitProjectChange('Edit text', previous => {
+      const layer = previous.layers.find(item => item.id === id);
+      if (layer?.kind !== 'text' || (layer.text === draft.text && !draft.edits.length)) return null;
+      return { project: editSharedText(previous, layer, draft.text, draft.runs, draft.edits) };
+    });
+  }
+
+  function changeTextRange(id: string, change: (style: NativeTextRangeStyle) => NativeTextRangeStyle) {
+    const draft = richDraftRef.current;
+    if (textEditLayerId !== id || draft?.id !== id || !draft.selection) return;
+    const range = snapNativeTextRange(draft.text, draft.selection);
+    if (!precisionPreviewingRef.current) commitPendingRichText(id);
+    commitProjectChange('Format text range', previous => {
+      const layer = previous.layers.find(item => item.id === id);
+      if (layer?.kind !== 'text') return null;
+      const active = previous.states[stateIndex];
+      if (active && active.id !== getBaseState(previous.states).id) {
+        const props = active.layers[id];
+        const textRuns = patchNativeTextRange(draft.text, props?.textRuns, range.start, range.end, change);
+        if (JSON.stringify(textRuns) === JSON.stringify(props?.textRuns)) return null;
+        return { project: { ...previous, states: previous.states.map(state => state === active
+          ? { ...state, layers: { ...state.layers, [id]: { ...props, textRuns } } } : state) } };
+      }
+      const baseRuns = layer.text === draft.text && precisionPreviewingRef.current ? layer.runs : draft.runs;
+      const runs = patchNativeTextRange(draft.text, baseRuns, range.start, range.end, change);
+      if (layer.text === draft.text && JSON.stringify(layer.runs) === JSON.stringify(runs)) return null;
+      return { project: editSharedText(previous, layer, draft.text, runs, draft.edits) };
+    });
+  }
+
+  const rangeLayer = project.layers.find(layer => layer.id === textEditLayerId);
+  let rangeInspector: NativeTextRangeInspector | undefined;
+  if (rangeLayer?.kind === 'text' && richDraft?.id === rangeLayer.id && richDraft.selection) {
+    const draftLayer = { ...rangeLayer, text: richDraft.text, runs: richDraft.runs };
+    const active = project.states[stateIndex];
+    const secondary = active?.id !== getBaseState(project.states).id;
+    const secondaryRuns = secondary ? rebaseStateTextRuns(rangeLayer.text, richDraft.text, active.layers[rangeLayer.id]?.textRuns, richDraft.edits) : undefined;
+    const draftStates = secondary && secondaryRuns !== active.layers[rangeLayer.id]?.textRuns
+      ? project.states.map(state => state === active ? { ...state, layers: { ...state.layers,
+        [rangeLayer.id]: { ...state.layers[rangeLayer.id], textRuns: secondaryRuns } } } : state) : project.states;
+    const resolved = resolveStateText(draftLayer, draftStates, stateIndex);
+    const typography = normalizeNativeTypography(resolved.typography);
+    const paint = resolveTextFill(resolveLayerProps(project.states, stateIndex, rangeLayer.id));
+    const range = snapNativeTextRange(richDraft.text, richDraft.selection);
+    rangeInspector = {
+      ...summarizeNativeTextRange(richDraft.text, resolved.runs, range, {
+        font: resolved.font, size: typography.size,
+        tracking: { value: typography.letterSpacing, unit: typography.letterSpacingUnit ?? 'px' },
+        fill: paint.color, fillOpacity: paint.opacity, underline: Boolean(typography.underline), strikethrough: Boolean(typography.strikethrough),
+      }),
+      ...(secondary ? {
+        overridden: summarizeNativeTextRange(richDraft.text, secondaryRuns, range, {}).overridden,
+        overriddenAxes: Object.assign({}, ...((secondaryRuns ?? []).filter(run =>
+          run.start < range.end && run.end > range.start).map(run => run.style.axes ?? {}))),
+      } : {}),
+      onChange: patch => changeTextRange(rangeLayer.id, () =>
+        secondary && Object.hasOwn(patch, 'font') ? { ...patch, axes: undefined } : patch),
+      onAxisChange: (tag, value, verified) => changeTextRange(rangeLayer.id, style => {
+        if (secondary) {
+          const axes = { ...style.axes };
+          if (value === undefined) delete axes[tag];
+          else axes[tag] = value;
+          return { axes };
+        }
+        const font = style.font ?? (secondary ? verified : resolved.font);
+        if (!font) return {};
+        const axes = { ...font.axes };
+        const inherited = rangeLayer.font?.family === font.family && rangeLayer.font?.style === font.style &&
+          rangeLayer.font?.localAsset?.id === font.localAsset?.id ? rangeLayer.font.axes?.[tag] : undefined;
+        if (value === undefined && inherited === undefined) delete axes[tag];
+        else if (value === undefined) axes[tag] = inherited;
+        else axes[tag] = value;
+        return { font: { ...font, metadata: verified.metadata, axes } };
+      }),
+    };
   }
 
   function setNativeTextFont(id: string, font?: NativeTextFont) {
     const validated = normalizeNativeTextFont(font);
     commitProjectChange('Change text font', prev => {
       const layer = prev.layers.find(item => item.id === id);
-      if (layer?.kind !== 'text' || JSON.stringify(layer.font) === JSON.stringify(validated)) return null;
+      if (layer?.kind !== 'text') return null;
+      const active = prev.states[stateIndex];
+      if (active && active.id !== getBaseState(prev.states).id) {
+        const props = active.layers[id];
+        const inherited = props?.textFont === undefined ? layer.font : props.textFont;
+        const reset = JSON.stringify(layer.font) === JSON.stringify(validated);
+        const sameVariant = inherited && validated && inherited.family === validated.family &&
+          inherited.style === validated.style && inherited.weight === validated.weight && inherited.localAsset?.id === validated.localAsset?.id;
+        const textFont = reset ? undefined : sameVariant ? props?.textFont : validated ?? null;
+        const axisEntries = !reset && sameVariant ? Object.entries(validated.axes ?? {}).filter(([tag, value]) => inherited.axes?.[tag] !== value) : [];
+        const textAxes = axisEntries.length ? Object.fromEntries(axisEntries) : undefined;
+        if (JSON.stringify([textFont, textAxes]) === JSON.stringify([props?.textFont, props?.textAxes])) return null;
+        return { project: { ...prev, states: prev.states.map(state => state === active
+          ? { ...state, layers: { ...state.layers, [id]: { ...props, textFont, textAxes } } } : state) } };
+      }
+      if (JSON.stringify(layer.font) === JSON.stringify(validated)) return null;
       return { project: { ...prev, layers: prev.layers.map(item => item.id === id ? { ...layer, font: validated } : item) } };
     });
   }
 
   function setNativeTextTypography(id: string, typography: NativeTextTypography) {
-    const validated = normalizeNativeTypography(typography);
     commitProjectChange('Change typography', prev => {
       const layer = prev.layers.find(item => item.id === id);
-      if (layer?.kind !== 'text' || JSON.stringify(normalizeNativeTypography(layer.typography)) === JSON.stringify(validated)) return null;
-      return { project: { ...prev, layers: prev.layers.map(item => item.id === id ? { ...layer, typography: validated } : item) } };
+      if (layer?.kind !== 'text') return null;
+      const validated = normalizeNativeTypography(typography);
+      const baseTypography = normalizeNativeTypography(layer.typography);
+      const active = prev.states[stateIndex];
+      if (active && active.id !== getBaseState(prev.states).id && validated.sizing === baseTypography.sizing) {
+        const props = active.layers[id];
+        const current = normalizeNativeTypography(resolveStateText(layer, prev.states, stateIndex).typography);
+        const textTypography = typographyStatePatch(baseTypography, current, validated, props?.textTypography);
+        if (JSON.stringify(textTypography) === JSON.stringify(props?.textTypography)) return null;
+        return { project: { ...prev, states: prev.states.map(state => state === active
+          ? { ...state, layers: { ...state.layers, [id]: { ...props, textTypography } } } : state) } };
+      }
+      const sharedTypography = active?.id === getBaseState(prev.states).id ? validated : { ...baseTypography, sizing: validated.sizing };
+      if (JSON.stringify(baseTypography) === JSON.stringify(sharedTypography)) return null;
+      const converts = sharedTypography.sizing !== layer.typography?.sizing;
+      const baseIndex = prev.states.findIndex(state => state.isBase);
+      const baseFrame = resolveLayerProps(layoutProjectRef.current.states, baseIndex, id);
+      const states = converts && sharedTypography.sizing !== 'auto-width'
+        ? prev.states.map((state, index) => {
+          const measured = resolveLayerProps(layoutProjectRef.current.states, index, id);
+          const saved = state.layers[id];
+          const setWidth = state.isBase || saved?.width !== undefined || measured.width !== baseFrame.width;
+          const setHeight = sharedTypography.sizing === 'fixed' &&
+            (state.isBase || saved?.height !== undefined || measured.height !== baseFrame.height);
+          if (!setWidth && !setHeight) return state;
+          return { ...state, layers: { ...state.layers, [id]: { ...saved,
+            ...(setWidth ? { width: measured.width } : {}), ...(setHeight ? { height: measured.height } : {}) } } };
+        }) : prev.states;
+      return { project: { ...prev, states, layers: prev.layers.map(item => item.id === id ? { ...layer, typography: sharedTypography } : item) } };
     });
   }
 
@@ -615,16 +772,18 @@ export default function Playground({
     });
   }
 
-  function finishTextEdit(id: string, content: string | null) {
+  function finishTextEdit(id: string, content: string | null, runs?: NativeTextRun[], edits: TextEditStep[] = []) {
     if (activeIdRef.current !== activeId || stateIndexRef.current !== stateIndex) return;
     setActiveTool('select');
     setTextEdit(current => current?.layerId === id ? null : current);
+    richDraftRef.current = null;
+    setRichDraft(null);
     if (content === null) return;
     const value = normalizeNativeText(content);
     commitProjectChange('Edit text', prev => {
       const layer = prev.layers.find(l => l.id === id);
-      if (layer?.kind !== 'text' || layer.text === value) return null;
-      return { project: { ...prev, layers: prev.layers.map(l => l.id === id ? { ...layer, text: value } : l) } };
+      if (layer?.kind !== 'text' || (layer.text === value && !edits.length && JSON.stringify(layer.runs) === JSON.stringify(runs))) return null;
+      return { project: editSharedText(prev, layer, value, runs, edits) };
     });
   }
 
@@ -1322,8 +1481,8 @@ export default function Playground({
     const rect = artboardMeasureRef.current?.();
     const size = rect ? { width: rect.width, height: rect.height } : { width: 720, height: 520 };
     const box = getWorldBoundingBox(
-      projectRef.current.layers,
-      projectRef.current.states,
+      layoutProjectRef.current.layers,
+      layoutProjectRef.current.states,
       stateIndexRef.current,
     );
     setViewport(computeFitViewport(box, size));
@@ -1338,8 +1497,8 @@ export default function Playground({
     const rect = artboardMeasureRef.current?.();
     const size = rect ? { width: rect.width, height: rect.height } : { width: 720, height: 520 };
     const box = getWorldBoundingBox(
-      projectRef.current.layers,
-      projectRef.current.states,
+      layoutProjectRef.current.layers,
+      layoutProjectRef.current.states,
       stateIndexRef.current,
       ids,
     );
@@ -1390,7 +1549,8 @@ export default function Playground({
   }
 
   function handleChangeMotionEngine(engine: MotionEngine) {
-    setProject(prev => ({ ...prev, motionEngine: engine }));
+    commitProjectChange('Change animation engine', prev => resolveMotionEngine(prev.motionEngine) === engine
+      ? null : { project: { ...prev, motionEngine: engine } });
   }
 
   function handleRenameState(stateId: string, rawName: string): StateNameValidation {
@@ -1477,7 +1637,26 @@ export default function Playground({
   }
 
   function handleNewComponent() {
-    if (prepareProjectSwitch()) activateProject(createComponentId(), createInitialProject(), 0, 'unsaved');
+    setEngineDialog('new');
+  }
+
+  function confirmProjectEngine(engine: MotionEngine) {
+    if (engineDialog === 'new') {
+      if (!prepareProjectSwitch()) return;
+      const id = createComponentId();
+      const next = { ...createInitialProject(), schemaVersion: 2 as const, motionEngine: engine };
+      const result = persistActiveComponent(id, next, 0, { forceSave: true });
+      if (result.status === 'saved') {
+        setSavedEntries(result.entries);
+        loadComponentSnapshot(id, next, 0, 'saved');
+      } else {
+        reportWorkspaceProblem('Could not save the new component. Your current project is still open.');
+        setMyFilesOpen(true);
+      }
+    } else {
+      handleChangeMotionEngine(engine);
+    }
+    setEngineDialog(null);
   }
 
   function handleOpenSaved(id: string) {
@@ -1643,7 +1822,7 @@ export default function Playground({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      const modalOpen = iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen;
+      const modalOpen = iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || Boolean(engineDialog);
       if (e.key === 'Escape' && !e.defaultPrevented && myFilesOpen && activeTool !== 'pen' &&
         !modalOpen && !isOpenDropdownInDom() && !isEditableEventTarget(e.target)) {
         e.preventDefault();
@@ -1785,7 +1964,7 @@ export default function Playground({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [preview, activeTool, penContinuation, pointEdit, activeId, iconsModal.open, shapeModalOpen, svgModalOpen, exportModalOpen, myFilesOpen]);
+  }, [preview, activeTool, penContinuation, pointEdit, activeId, iconsModal.open, shapeModalOpen, svgModalOpen, exportModalOpen, engineDialog, myFilesOpen]);
 
   const replacingLayer =
     iconsModal.open && iconsModal.mode === 'replace'
@@ -1809,6 +1988,7 @@ export default function Playground({
       tabIndex={-1}
       className="editor-page is-fullscreen"
     >
+      {textLayout.probes}
       <section className="workbench is-fullscreen" aria-label="Component playground" onClickCapture={e => {
         if (myFilesOpen && !anyModalOpen && !isOpenDropdownInDom() &&
           e.target instanceof Element && e.target.closest('.workspace, .inspector')) {
@@ -1924,7 +2104,8 @@ export default function Playground({
           <div className="left-sidebar">
             <MyFiles open={myFilesOpen} activeId={activeId} entries={savedEntries} sectionRef={myFilesRef}
               onToggle={() => setMyFilesOpen(open => !open)}
-              onNew={handleNewComponent} onDuplicate={handleDuplicateSaved} onDelete={handleDeleteSaved}
+              onNew={handleNewComponent} onChangeEngine={() => setEngineDialog('change')}
+              onDuplicate={handleDuplicateSaved} onDelete={handleDeleteSaved}
               onOpen={handleOpenSaved}
               onRetrySave={saveStatus === 'error' ? () => {
                 if (flushPendingSave()) setHandoffNotice(null);
@@ -1967,6 +2148,8 @@ export default function Playground({
             textEditLayerId={textEditLayerId}
             onBeginTextEdit={editNativeText}
             onFinishTextEdit={finishTextEdit}
+            onRichTextDraft={receiveRichTextDraft}
+            onRichTextHistory={forward => forward ? handleRedo() : handleUndo()}
             onFinishTextPlacement={finishTextPlacement}
             pointEdit={pointEdit}
             onStartPointEdit={id => {
@@ -2048,6 +2231,7 @@ export default function Playground({
             onEditNativeText={editNativeText}
             onNativeTextFontChange={setNativeTextFont}
             onNativeTextTypographyChange={setNativeTextTypography}
+            nativeTextRange={rangeInspector}
             onNativeTextAnimationChange={setNativeTextAnimation}
             pointEdit={pointEdit}
             onCommitVectorGeometry={commitVectorGeometry}
@@ -2061,7 +2245,6 @@ export default function Playground({
             inspectorTab={inspectorTab}
             onChangeInspectorTab={setInspectorTab}
             motionEngine={motionEngine}
-            onChangeMotionEngine={handleChangeMotionEngine}
             states={project.states}
             stateIndex={stateIndex}
             layers={project.layers}
@@ -2149,14 +2332,15 @@ export default function Playground({
       />
 
       {exportModalOpen && (
-        <ExportModal
+        <Suspense fallback={null}><ExportModal
           open
-          project={authoredProject}
-          onChangeMotionEngine={handleChangeMotionEngine}
+          project={project}
           onExport={format => { flushPendingSave(format); }}
           onClose={() => setExportModalOpen(false)}
-        />
+        /></Suspense>
       )}
+      {engineDialog && <ProjectEngineDialog project={engineDialog === 'change' ? authoredProject : undefined}
+        onConfirm={confirmProjectEngine} onClose={() => setEngineDialog(null)} />}
     </main>
   );
 

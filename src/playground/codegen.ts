@@ -1,4 +1,6 @@
-import { nativeTypographyCss } from './nativeTextModel';
+import { nativeTextColor, nativeTypographyCss, resolveTextFill, textProbeContent, textProbeStyle } from './nativeTextModel';
+import { nativeRangeCss } from './NativeTextSpans';
+import { nativeTextPieces } from './nativeTextRuns';
 import { localFontDependency, type LocalFontDependency } from './localFontExport';
 import { nativeTextAnimationCss, segmentNativeText } from './nativeTextAnimation';
 import { googleFontStylesheetUrl, nativeTextFontCss, nativeTextFontStack } from './googleFonts';
@@ -30,6 +32,7 @@ import { compileStrokeContours, hasStrokePattern, hasStrokeTrim, resolveStrokePa
 import { nativePaintFrames } from './nativePaint';
 import { artworkPaintFrames } from './artworkPaint';
 import nativePaintSource from './NativePaintLayers.tsx?raw';
+import nativeTextObserverSource from './observeNativeTextFrame.ts?raw';
 import {
   buildSlotLookupMaps,
   resolveSvgAppearance,
@@ -82,17 +85,35 @@ type LayerCodeParts = {
   varBlock: string;
   jsxBlock: string;
   animeAnimateBlock?: string;
+  textProbe?: string;
 };
 
-function buildNativeTextJsx(layer: Extract<LayerBase, { kind: 'text' }>, stateKey: string): string {
-  const css = JSON.stringify({ ...nativeTypographyCss(layer.typography), ...nativeTextFontCss(layer.font, layer.text) });
+function buildNativeTextContent(layer: Extract<LayerBase, { kind: 'text' }>, start = 0, end = layer.text.length) {
+  const literal = (value: string) => '{' + JSON.stringify(value) + '}';
+  if (!layer.runs?.length) return literal(layer.text.slice(start, end));
+  return nativeTextPieces(layer.text, layer.runs, start, end).map(piece => {
+    const text = layer.text.slice(piece.start, piece.end);
+    if (!layer.typography?.underline && !layer.typography?.strikethrough && !Object.keys(piece.style).length) return literal(text);
+    const css = { ...nativeRangeCss(piece.style, layer.typography), ...(piece.style.font ? nativeTextFontCss(piece.style.font, text) : {}) };
+    return '<span data-text-run={' + JSON.stringify(piece.id) + '} style={' + JSON.stringify(css) + '}>' + literal(text) + '</span>';
+  }).join('');
+}
+
+function buildNativeTextJsx(layer: Extract<LayerBase, { kind: 'text' }>, stateKey: string, frame: string, ts: boolean): string {
+  const css = JSON.stringify({ ...nativeTypographyCss(layer.typography), ...nativeTextFontCss(layer.font, layer.text),
+    ...(layer.runs?.length ? { textDecorationLine: undefined } : {}) });
+  const paint = layer.runs?.length ? `, '--cac-text-fill': ${frame}.textFill, '--cac-text-fill-opacity': ${frame}.textFillOpacity` : '';
+  const style = `{{ ...${css}, color: ${frame}.textColor${paint} }${paint && ts ? ' as React.CSSProperties' : ''}}`;
   const animated = layer.animation && layer.animation.effect !== 'none' ? layer.animation : null;
-  if (!animated) return '        <span dir="auto" style={' + css + '}>{' + JSON.stringify(layer.text) + '}</span>';
+  if (!animated) return '        <span dir="auto" style=' + style + '>' + buildNativeTextContent(layer) + '</span>';
+  let position = 0;
   const parts = segmentNativeText(layer.text, animated).map(item => {
     const alternate = item.decoyA ? '<span className="cac-native-text-decoy a" data-cac-decoy={' + JSON.stringify(item.decoyA) + '} /><span className="cac-native-text-decoy b" data-cac-decoy={' + JSON.stringify(item.decoyB) + '} />' : '';
-    return '<span aria-hidden="true" className={' + JSON.stringify('cac-native-text-unit ' + item.effect) + '} style={{animationDelay:' + JSON.stringify(item.delay + 'ms') + '}}><span className="cac-native-text-actual">{' + JSON.stringify(item.text) + '}</span>' + alternate + '</span>';
+    const start = position;
+    position += item.text.length;
+    return '<span aria-hidden="true" className={' + JSON.stringify('cac-native-text-unit ' + item.effect) + '} style={{animationDelay:' + JSON.stringify(item.delay + 'ms') + '}}><span className="cac-native-text-actual">' + buildNativeTextContent(layer, start, position) + '</span>' + alternate + '</span>';
   }).join('');
-  return '        <><style>{' + JSON.stringify(nativeTextAnimationCss) + '}</style><span dir="auto" key={' + stateKey + '} aria-label={' + JSON.stringify(layer.text) + '} data-text-animation={' + JSON.stringify(animated.effect) + '} style={' + css + '}>' + parts + '</span></>';
+  return '        <><style>{' + JSON.stringify(nativeTextAnimationCss) + '}</style><span dir="auto" key={' + stateKey + '} aria-label={' + JSON.stringify(layer.text) + '} data-text-animation={' + JSON.stringify(animated.effect) + '} style=' + style + '>' + parts + '</span></>';
 }
 
 function buildLayerCode(
@@ -128,6 +149,9 @@ function buildLayerCode(
         `      rotate: ${p.rotation},\n` +
         `      scale: ${p.scale},\n` +
         `      opacity: ${opacityVal},\n` +
+        (layer.kind === 'text' ? `      textColor: ${JSON.stringify(nativeTextColor(p))},\n` : '') +
+        (layer.kind === 'text' && layer.runs?.length
+          ? `      textFill: ${JSON.stringify(resolveTextFill(p).color)},\n      textFillOpacity: ${JSON.stringify(`${resolveTextFill(p).opacity * 100}%`)},\n` : '') +
         `      width: ${p.width},\n` +
         `      height: ${p.height},\n` +
         `      marginLeft: ${-p.width / 2},\n` +
@@ -137,17 +161,31 @@ function buildLayerCode(
         `    }`
       );
     });
+    const sizing = layer.kind === 'text' ? layer.typography?.sizing : undefined;
+    const intrinsic = sizing === 'auto-width' || sizing === 'auto-height';
+    const textProbe = intrinsic && layer.kind === 'text' ? (() => {
+      const style = JSON.stringify({ ...nativeTypographyCss(layer.typography),
+        ...nativeTextFontCss(layer.font, layer.text), ...textProbeStyle });
+      const width = sizing === 'auto-height' ? ` style={{ ...${style}, width: (${expr}).width }}` : ` style={${style}}`;
+      const content = buildNativeTextContent(layer) + `{${JSON.stringify(textProbeContent(layer.text).slice(layer.text.length))}}`;
+      return `      <span ref={${varName}Probe} dir="auto" aria-hidden="true"${width}>${content}</span>`;
+    })() : undefined;
     const varBlock =
       `  const ${varName}${ts ? ': Record<string, GroupLayerFrame>' : ''} = {\n` +
       `${entries.join(',\n')}\n` +
       `  };\n` +
-      `  const ${activeVar} = ${expr};`;
-    const inner = layer.kind === 'text' ? buildNativeTextJsx(layer, stateKeyExpr) : childrenJsx;
+      (intrinsic
+        ? `  const [${varName}Probe, ${varName}Metrics] = useNativeTextFrame();\n` +
+          `  const ${activeVar} = fitNativeTextFrame(${expr}, ${varName}Metrics, ${sizing === 'auto-width'});`
+        : `  const ${activeVar} = ${expr};`);
+    const measurement = { textProbe };
+    const inner = layer.kind === 'text' ? buildNativeTextJsx(layer, stateKeyExpr, activeVar, ts) : childrenJsx;
     const indentedChildren = '\n' + reflectionOpen +
       (inner ? indentBlock(inner, reflected ? 4 : 2) + '\n' : '') + reflectionClose;
 
     if (engine === 'framer-motion') {
       return {
+        ...measurement,
         varBlock,
         jsxBlock:
           `        {/* ${safeComment(layer.name)} */}\n` +
@@ -174,7 +212,9 @@ function buildLayerCode(
     if (engine === 'animejs') {
       const layerRef = `layer${idx + 1}Ref`;
       const initStyle = `layer${idx + 1}InitStyle`;
+      const dimensions = `width: ${activeVar}.width, height: ${activeVar}.height, marginLeft: ${activeVar}.marginLeft, marginTop: ${activeVar}.marginTop`;
       return {
+        ...measurement,
         varBlock:
           varBlock +
           `\n  const ${layerRef} = useRef${ts ? '<HTMLDivElement | null>' : ''}(null);\n` +
@@ -186,14 +226,15 @@ function buildLayerCode(
           `    transform: ${activeVar}.transform,\n` +
           `  }).current;`,
         animeAnimateBlock:
-          `    if (${layerRef}.current) anims.push(animate(${layerRef}.current, { translateX: ${activeVar}.x, translateY: ${activeVar}.y, rotate: ${activeVar}.rotate, scale: ${activeVar}.scale, opacity: layerAnimeOpacity(${layerKey}, ${activeVar}.opacity), width: ${activeVar}.width, height: ${activeVar}.height, marginLeft: ${activeVar}.marginLeft, marginTop: ${activeVar}.marginTop, ...layerAnimeTiming(${layerKey}) }));`,
+          `    if (${layerRef}.current) anims.push(animate(${layerRef}.current, { translateX: ${activeVar}.x, translateY: ${activeVar}.y, rotate: ${activeVar}.rotate, scale: ${activeVar}.scale, opacity: layerAnimeOpacity(${layerKey}, ${activeVar}.opacity), ${intrinsic ? '' : dimensions + ', '}...layerAnimeTiming(${layerKey}) }));`,
         jsxBlock:
           `        {/* ${safeComment(layer.name)} */}\n` +
-          `        <div ref={${layerRef}} style={${initStyle}}>${indentedChildren}        </div>`,
+          `        <div ref={${layerRef}} style={${intrinsic ? '{ ...' + initStyle + ', ' + dimensions + ' }' : initStyle}}>${indentedChildren}        </div>`,
       };
     }
 
     return {
+      ...measurement,
       varBlock,
       jsxBlock:
         `        {/* ${safeComment(layer.name)} */}\n` +
@@ -1031,9 +1072,10 @@ function varyingSlotMapsOrUndefined(map: Map<string, string>): Map<string, strin
 export function generateComponentCode(
   project: ComponentProject,
   format: 'tsx' | 'jsx',
+  engine: MotionEngine = project.motionEngine ?? 'framer-motion',
 ): { componentName: string; fileName: string; code: string; fontStylesheets: string[]; localFonts: LocalFontDependency[] } {
   const ts = format === 'tsx';
-  const engine: MotionEngine = project.motionEngine ?? 'framer-motion';
+  const started = performance.now();
   const componentName = sanitizeIdentifier(project.fileName, 'Untitled');
   const localName = componentName === 'Object' ? 'ObjectComponent' : componentName;
   const declaration = localName === componentName ? 'export function ' : 'function ';
@@ -1083,6 +1125,7 @@ export function generateComponentCode(
   const rootLayers = getRootLayers(visibleLayers);
   const rootJsxBlocks = rootLayers.map(root => buildRecursive(root).jsxBlock);
   const layerParts = visibleLayers.map(l => partsById.get(l.id)!);
+  const textProbes = layerParts.flatMap(layer => layer.textProbe ? [layer.textProbe] : []);
   const hasArtworkPaint = rootJsxBlocks.some(block => block.includes('<ArtworkPaintLayers '));
   const hasGeometryPaint = rootJsxBlocks.some(block => block.includes('<NativePaintLayers '));
   const hasNativePaint = hasArtworkPaint || hasGeometryPaint;
@@ -1096,14 +1139,17 @@ export function generateComponentCode(
         : '';
 
   const hooks =
-    engine === 'animejs' || hasNativePaint
+    engine === 'animejs' || hasNativePaint || textProbes.length
       ? 'useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore'
       : 'useEffect, useId, useRef, useState, useSyncExternalStore';
   const reactTypeImports = ts
     ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent${hasNativePaint ? ', type ElementType' : ''}${decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
     : '';
   const fragmentImport = hasArtworkPaint || rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
-  const fontStacks = visibleLayers.flatMap(layer => layer.kind === 'text' ? nativeTextFontStack(layer.font, layer.text) : []);
+  const fontStacks = visibleLayers.flatMap(layer => layer.kind === 'text' ? [
+    ...nativeTextFontStack(layer.font, layer.text),
+    ...(layer.runs ?? []).flatMap(run => run.style.font ? nativeTextFontStack(run.style.font, layer.text.slice(run.start, run.end)) : []),
+  ] : []);
   const fontStylesheets = [...new Set(fontStacks.filter(font => !font.localAsset).map(googleFontStylesheetUrl))];
   const localFonts = [...new Map(fontStacks.flatMap(font => {
     const local = localFontDependency(font);
@@ -1117,7 +1163,7 @@ export function generateComponentCode(
   const tsFrameTypes = ts
     ? `type RootFrame = { x: number; y: number; rotate: number; scale: number; transform: string; reflection?: string };\n` +
       (hasGroupLayer
-        ? `type GroupLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number };\n`
+        ? `type GroupLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; textColor?: string; textFill?: string; textFillOpacity?: string };\n`
         : '') +
       (hasBoxShapeLayer
         ? `type ShapeLayerFrame = RootFrame & { opacity: number; width: number; height: number; marginLeft: number; marginTop: number; fill: string; stroke: string; strokeWidth: number; cornerRadius: number; border: string };\n`
@@ -1360,6 +1406,7 @@ export function generateComponentCode(
     `${buildInteractionButtonProps(ts)}\n` +
     `      style={buttonStyle}\n` +
     `    >\n` +
+    (textProbes.length ? `      <span aria-hidden="true" style={{ position: 'fixed', inset: 0, visibility: 'hidden', pointerEvents: 'none', contain: 'strict' }}>\n${textProbes.join('\n')}\n      </span>\n` : '') +
     `${rootMarkup}\n` +
     `    </button>\n` +
     `  );\n` +
@@ -1377,12 +1424,34 @@ export function generateComponentCode(
     '}\n\n' +
     buildMotionHelpers(engine, ts, needsCssStrokeTrim || hasNativePaint) +
     (hasNativePaint ? buildNativePaintRenderer(ts, decorated, hasArtworkPaint, hasGeometryPaint) : '') +
+    (textProbes.length ? `
+${nativeTextObserverSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0].replace('export function', 'function')
+    .replace(/\/\*ts\*\/([\s\S]*?)\/\*end\*\//g, ts ? '$1' : '')}
+function useNativeTextFrame() {
+  const ref = useRef${ts ? '<HTMLSpanElement | null>' : ''}(null);
+  const [metrics, setMetrics] = useState${ts ? '<{ width: number; height: number } | null>' : ''}(null);
+  useLayoutEffect(() => {
+    const sample = ref.current;
+    if (!sample) return;
+    return observeNativeTextFrame(sample, size =>
+      setMetrics(previous => previous?.width === size.width && previous?.height === size.height ? previous : size));
+  }, []);
+  return [ref, metrics]${ts ? ' as const' : ''};
+}
+function fitNativeTextFrame(frame${ts ? ': GroupLayerFrame' : ''}, metrics${ts ? ': { width: number; height: number } | null' : ''}, autoWidth${ts ? ': boolean' : ''}) {
+  if (!metrics) return frame;
+  const width = autoWidth ? metrics.width : frame.width;
+  return { ...frame, width, height: metrics.height, marginLeft: -width / 2, marginTop: -metrics.height / 2 };
+}
+` : '') +
     '\n\n';
 
+  const code = imports + tsFrameTypes + propsType + motionPreamble + body;
+  performance.measure(`cac:compile:${engine}:${format}`, { start: started, end: performance.now() });
   return {
     componentName,
     fileName,
-    code: imports + tsFrameTypes + propsType + motionPreamble + body,
+    code,
     fontStylesheets,
     localFonts,
   };

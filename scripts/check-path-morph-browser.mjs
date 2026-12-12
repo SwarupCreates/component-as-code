@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 
@@ -119,8 +120,7 @@ export async function checkPathMorph(browser, origin) {
     await exercise(page, board.locator('.preview-hit'), 'framer-motion');
     await button('Export code').click();
     for (const engine of ['framer-motion', 'animejs', 'css']) {
-      await button('Export animation engine').click();
-      await page.locator('[data-engine-option="' + engine + '"]').click();
+      await chooseExportProjectEngine(page, engine);
       const popup = context.waitForEvent('page');
       await button('Preview in New Tab').click();
       const tab = await popup;

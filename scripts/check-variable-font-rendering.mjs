@@ -60,6 +60,7 @@ try {
         await field('Canvas text').fill('Hbd8gyp');
         await field('Canvas text').press('Control+Enter');
         await set('Font size', 32);
+        await button('Fixed size').click();
         await button('No wrap').click();
         await button('Center (0, 0)').click();
         const mode = page.getByRole('group', { name: 'Editor mode' });

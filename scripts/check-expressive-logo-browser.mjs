@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -212,8 +213,7 @@ async function checkEngines(context, origin) {
   await c.button('Preview').click();
   for (const engine of engines) {
     await c.button('Export code').click();
-    await c.button('Export animation engine').click();
-    await page.locator(`[data-engine-option="${engine}"]`).click();
+    await chooseExportProjectEngine(page, engine);
     const pending = context.waitForEvent('page');
     await c.button('Preview in New Tab').click();
     const tab = await pending;

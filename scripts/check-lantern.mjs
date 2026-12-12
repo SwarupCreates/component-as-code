@@ -269,7 +269,7 @@ createRoot(document.getElementById('root')!).render(<App />);
   ],
 });
 
-const previewSite = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const previewSite = await preview({ build: { outDir: process.env.CAC_QA_BUILD_DIR || 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
 let chromeBrowser;
 let webkitBrowser;
 

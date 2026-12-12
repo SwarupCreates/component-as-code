@@ -71,7 +71,7 @@ async function discoverFont(font: NativeTextFont) {
   } catch { /* The ordinary stylesheet remains available. */ }
 }
 
-function loadAuthoredFace(font: NativeTextFont) {
+export function loadAuthoredFace(font: NativeTextFont) {
   const source = sourceFor(font);
   const local = font.localAsset;
   if (!source && !local) return Promise.resolve(undefined);
@@ -160,11 +160,11 @@ export function useAuthoredFontFace(font?: NativeTextFont) {
     missing: Boolean(font?.localAsset && result === null), retryFace, canRetry: supported };
 }
 
-export function authoredFontCss(font: NativeTextFont | undefined, text: string, face?: Face) {
+export function authoredFontCss(font: NativeTextFont | undefined, text: string, face?: Face, motion = false) {
   if (!font || !face) return nativeTextFontCss(font, text);
   const css = nativeTextFontCss(font, text);
-  const axes = Object.fromEntries(face.axes.flatMap(({ tag, min, max }) => {
-    const value = font.axes?.[tag];
+  const axes = Object.fromEntries(face.axes.flatMap(({ tag, min, max, initial }) => {
+    const value = font.axes?.[tag] ?? (motion ? tag === 'wght' ? font.weight : initial : undefined);
     return value === undefined ? [] : [[tag, Math.min(max, Math.max(min, value))]];
   }));
   return {
@@ -174,12 +174,14 @@ export function authoredFontCss(font: NativeTextFont | undefined, text: string, 
   };
 }
 
-export function useAuthoredFontCss(font: NativeTextFont | undefined, text: string) {
+export function useAuthoredFontCss(font: NativeTextFont | undefined, text: string, motion = false) {
   const { face, pending } = useAuthoredFontFace(font);
   useEffect(() => {
     nativeTextFontStack(font, text).forEach(candidate => {
       if (candidate.family !== font?.family || (!face && !pending)) void loadNativeGoogleFont(candidate);
     });
   }, [font, text, face, pending]);
-  return authoredFontCss(font, text, face);
+  const css = authoredFontCss(font, text, face, motion);
+  return motion && !face ? { ...css, fontVariationSettings: undefined, fontOpticalSizing: undefined,
+    transitionProperty: 'font-size, letter-spacing, line-height, color' } : css;
 }

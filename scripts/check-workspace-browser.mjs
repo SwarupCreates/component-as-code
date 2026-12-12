@@ -47,6 +47,7 @@ async function checkWorkspace(page, origin) {
   const a = (await activeProject(page)).id;
   await pill.waitFor({ state: 'detached' });
   await button('New component').click();
+  await button('Create component').click();
   await rename(page, 'Workspace B');
   await waitSaved(page);
   const b = (await activeProject(page)).id;
@@ -360,7 +361,8 @@ const site = await preview({
 try {
   const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await engine.launch(engine === chromium && process.env.CAC_QA_CHROMIUM_CHANNEL
+      ? { channel: process.env.CAC_QA_CHROMIUM_CHANNEL } : {});
     try {
       for (const check of [checkWorkspace, checkStacking]) {
         const context = await browser.newContext({

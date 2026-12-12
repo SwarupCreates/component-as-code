@@ -85,6 +85,8 @@ const cloudStackEntry: LibraryComponentEntry = {
   preview: {
     backdrop: '#131317',
     interactiveHint: 'Hover, focus, or click to fan cards (Escape collapses)',
+    // Union of the collapsed and expanded SVG artwork at its authored viewBox scale.
+    handcraftedBounds: { x: 1, y: 0, width: 234, height: 124 },
   },
   createProject(engine = 'framer-motion'): ComponentProject {
     return createCloudStackProject(engine);

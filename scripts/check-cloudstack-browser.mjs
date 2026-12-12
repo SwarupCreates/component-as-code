@@ -1,3 +1,4 @@
+import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -178,8 +179,7 @@ async function checkParity(browser, origin, report) {
     const modalButton = name => page.getByRole('button', { name, exact: true });
     await modalButton('Export code').click();
     for (const engine of ['framer-motion', 'animejs', 'css']) {
-      await modalButton('Export animation engine').click();
-      await page.locator('[data-engine-option="' + engine + '"]').click();
+      await chooseExportProjectEngine(page, engine);
       const newTab = context.waitForEvent('page');
       await modalButton('Preview in New Tab').click();
       const tab = await newTab;
@@ -219,12 +219,13 @@ async function checkParity(browser, origin, report) {
   }
 }
 
-const site = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const site = await preview({ build: { outDir: process.env.CAC_QA_BUILD_DIR || 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
 try {
   const origin = 'http://127.0.0.1:' + site.httpServer.address().port;
   const report = process.argv.includes('--report') ? createReport() : undefined;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await engine.launch(engine === chromium && process.env.CAC_QA_CHROMIUM_CHANNEL
+      ? { channel: process.env.CAC_QA_CHROMIUM_CHANNEL } : {});
     try {
       await checkParity(browser, origin, engine === chromium ? report : undefined);
       console.log('Passed CloudStack reference geometry and three-engine standalone parity in ' + engine.name());

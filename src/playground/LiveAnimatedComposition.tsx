@@ -1,8 +1,11 @@
 import { reflectArtwork } from './reflectArtwork';
 import { NativeText } from './NativeText';
-import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { loadAuthoredFace } from './authoredFontFace';
+import { resolveStateText, stateTextTracks } from './stateTypography';
+import { hasIntrinsicTextFrame, resolveTextFill } from './nativeTextModel';
+import React, { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, m, useReducedMotion, type Transition } from 'motion/react';
-import { animate, cubicBezier, spring, type AnimationParams, type JSAnimation } from 'animejs';
+import type { AnimationParams, JSAnimation } from 'animejs';
 import { resolveLayerTimings } from './layerTiming';
 import { compileStrokeContours, hasStrokeTrim, hasStrokePattern, resolveStrokePattern, patternTransitionProperties, trimTransitionProperties } from './strokeTrim';
 import { hasStatePathGeometry, pathTopology } from './vectorPath';
@@ -39,6 +42,7 @@ import {
   vectorPaintToCss,
   type ComponentState,
   type LayerBase,
+  type NativeTextLayer,
   type MotionEngine,
   type TransitionConfig,
 } from './types';
@@ -98,15 +102,6 @@ function toMotionTransition(config: TransitionConfig, delayMs: number, reduceMot
   };
 }
 
-function animeTiming(config: TransitionConfig, delayMs: number, immediate: boolean) {
-  const ease = isSpringEasing(config.easing) ? spring(resolveSpringConfig(config)) : cubicBezier(...resolveBezierTuple(config));
-  return {
-    ease,
-    duration: immediate ? 0 : typeof ease === 'function' ? Math.max(10, config.durationMs) : ease.duration,
-    delay: immediate ? 0 : delayMs,
-  };
-}
-
 function cssTimingSuffix(config: TransitionConfig, delayMs: number, reduceMotion: boolean) {
   if (reduceMotion || config.animation === 'instant') return null;
   const css = transitionToCssTiming(config);
@@ -115,6 +110,31 @@ function cssTimingSuffix(config: TransitionConfig, delayMs: number, reduceMotion
 
 function cssPropertiesTransition(properties: string[], timing: string | null) {
   return timing ? properties.map(property => property + ' ' + timing).join(', ') : 'none';
+}
+
+function AnimatedStateText({ layer, states, stateIndex, paint, timing }: {
+  layer: NativeTextLayer; states: ComponentState[]; stateIndex: number;
+  paint: ReturnType<typeof resolveTextFill>; timing: string | null;
+}) {
+  const resolved = resolveStateText(layer, states, stateIndex);
+  useEffect(() => {
+    for (const state of states) {
+      const props = state.layers[layer.id];
+      if (props?.textFont) void loadAuthoredFace(props.textFont);
+      for (const run of props?.textRuns ?? []) if (run.style.font) void loadAuthoredFace(run.style.font);
+    }
+  }, [states, layer.id]);
+  const authored = states.some(state => {
+    if (state.isBase) return false;
+    const props = state.layers[layer.id];
+    return props && (props.textTypography || props.textFont !== undefined || props.textAxes || props.textRuns?.length ||
+      props.textFill !== undefined || props.textFillOpacity !== undefined);
+  });
+  const transition = authored ? cssPropertiesTransition(['font-variation-settings', 'font-size', 'letter-spacing', 'line-height', 'color'], timing) : undefined;
+  return <NativeText key={JSON.stringify([resolved.font?.family, resolved.font?.style, resolved.font?.localAsset?.id])}
+    text={resolved.text} font={resolved.font} typography={resolved.typography}
+    runs={stateTextTracks(layer, resolved, states, paint)} paint={paint} animation={layer.animation}
+    triggerKey={stateIndex} transition={transition} />;
 }
 
 
@@ -445,7 +465,8 @@ function FramerAnimatedComposition({
         transition={frameTx}
       >
         {reflectArtwork(states, layer.id, props, <>
-        {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
+        {layer.kind === 'text' ? <AnimatedStateText layer={layer} states={states} stateIndex={stateIndex} paint={resolveTextFill(props)}
+          timing={cssTimingSuffix(resolved?.motion.config ?? config, resolved?.motion.delayMs ?? delayMs, reduceMotion || !isSmart)} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
           (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !needsVectorStrokeJoin(states, layer) && !hasArtworkReflection(states, layer.id)) ? (
             <m.div
               className="shape-surface"
@@ -589,18 +610,29 @@ function FramerAnimatedComposition({
 }
 
 function AnimeAnimatedComposition({
+  api,
   layers,
   states,
   stateIndex,
   activeTransition,
   reduceMotion,
 }: {
+  api: typeof import('animejs');
   layers: LayerBase[];
   states: ComponentState[];
   stateIndex: number;
   activeTransition: ActiveTransition;
   reduceMotion: boolean;
 }) {
+  const { animate, cubicBezier, spring } = api;
+  function animeTiming(config: TransitionConfig, delayMs: number, immediate: boolean) {
+    const ease = isSpringEasing(config.easing) ? spring(resolveSpringConfig(config)) : cubicBezier(...resolveBezierTuple(config));
+    return {
+      ease,
+      duration: immediate ? 0 : typeof ease === 'function' ? Math.max(10, config.durationMs) : ease.duration,
+      delay: immediate ? 0 : delayMs,
+    };
+  }
   const root = resolveRootProps(states, stateIndex);
   const instance = useId();
   const visibleLayers = flattenVisibleInTreeOrder(layers);
@@ -687,10 +719,12 @@ function AnimeAnimatedComposition({
         if (lEl) {
           lEl.style.transform = transformStyle(p);
           lEl.style.opacity = String(clamp(p.opacity ?? 1, 0, 1));
-          lEl.style.width = `${p.width}px`;
-          lEl.style.height = `${p.height}px`;
-          lEl.style.marginLeft = `${-p.width / 2}px`;
-          lEl.style.marginTop = `${-p.height / 2}px`;
+          if (!hasIntrinsicTextFrame(layer)) {
+            lEl.style.width = `${p.width}px`;
+            lEl.style.height = `${p.height}px`;
+            lEl.style.marginLeft = `${-p.width / 2}px`;
+            lEl.style.marginTop = `${-p.height / 2}px`;
+          }
         }
         const sEl = shapeRefs.current[layer.id];
         if (sEl) {
@@ -804,10 +838,9 @@ function AnimeAnimatedComposition({
             rotate: p.rotation,
             scale: p.scale,
             opacity: opacity ? { to: clamp(p.opacity ?? 1, 0, 1), ...opacity } : clamp(p.opacity ?? 1, 0, 1),
-            width: p.width,
-            height: p.height,
-            marginLeft: -p.width / 2,
-            marginTop: -p.height / 2,
+            ...(hasIntrinsicTextFrame(layer) ? {} : {
+              width: p.width, height: p.height, marginLeft: -p.width / 2, marginTop: -p.height / 2,
+            }),
             ...layerTimingOpts,
           }),
         );
@@ -943,9 +976,12 @@ function AnimeAnimatedComposition({
           layerRefs.current[layer.id] = el;
         }}
         className={'canvas-layer' + (layer.kind === 'icon' ? ' is-icon' : ' is-shape')}
+        style={hasIntrinsicTextFrame(layer) ? { width: props.width, height: props.height,
+          marginLeft: -props.width / 2, marginTop: -props.height / 2 } : undefined}
       >
         {reflectArtwork(states, layer.id, props, <>
-        {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
+        {layer.kind === 'text' ? <AnimatedStateText layer={layer} states={states} stateIndex={stateIndex} paint={resolveTextFill(props)}
+          timing={cssTimingSuffix(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion || transitionConfig.animation !== 'smart-animate')} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
           (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !needsVectorStrokeJoin(states, layer) && !hasArtworkReflection(states, layer.id)) ? (
             <div
               ref={el => {
@@ -1125,7 +1161,8 @@ function CssAnimatedComposition({
         }}
       >
         {reflectArtwork(states, layer.id, props, <>
-        {layer.kind === 'text' ? <NativeText text={layer.text} font={layer.font} typography={layer.typography} animation={layer.animation} triggerKey={stateIndex} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
+        {layer.kind === 'text' ? <AnimatedStateText layer={layer} states={states} stateIndex={stateIndex} paint={resolveTextFill(props)}
+          timing={config.animation === 'smart-animate' ? timing : null} /> : (layer.kind === 'shape' || layer.kind === 'path') ? (
           (layer.kind === 'shape' && isBoxShape(shapeType) && !frames && !needsVectorStrokeJoin(states, layer) && !hasArtworkReflection(states, layer.id)) ? (
             <div
               className="shape-surface"
@@ -1219,6 +1256,17 @@ function CssAnimatedComposition({
   );
 }
 
+type DriverProps = Omit<Parameters<typeof AnimeAnimatedComposition>[0], 'api'>;
+const AnimeDriver = lazy(async () => {
+  const api = await import('animejs');
+  return { default: (props: DriverProps) => <AnimeAnimatedComposition {...props} api={api} /> };
+});
+const previewDrivers = {
+  'framer-motion': FramerAnimatedComposition,
+  animejs: AnimeDriver,
+  css: CssAnimatedComposition,
+} satisfies Record<MotionEngine, React.ComponentType<DriverProps>>;
+
 export function LiveAnimatedComposition({
   layers,
   states,
@@ -1234,35 +1282,8 @@ export function LiveAnimatedComposition({
 }) {
   const prefersReduced = useReducedMotion() ?? false;
 
-  if (motionEngine === 'framer-motion') {
-    return (
-      <FramerAnimatedComposition
-        layers={layers}
-        states={states}
-        stateIndex={stateIndex}
-        activeTransition={activeTransition}
-        reduceMotion={prefersReduced}
-      />
-    );
-  }
-  if (motionEngine === 'animejs') {
-    return (
-      <AnimeAnimatedComposition
-        layers={layers}
-        states={states}
-        stateIndex={stateIndex}
-        activeTransition={activeTransition}
-        reduceMotion={prefersReduced}
-      />
-    );
-  }
-  return (
-    <CssAnimatedComposition
-      layers={layers}
-      states={states}
-      stateIndex={stateIndex}
-      activeTransition={activeTransition}
-      reduceMotion={prefersReduced}
-    />
-  );
+  const Driver = previewDrivers[motionEngine];
+  return <Suspense fallback={null}>
+    <Driver layers={layers} states={states} stateIndex={stateIndex} activeTransition={activeTransition} reduceMotion={prefersReduced} />
+  </Suspense>;
 }

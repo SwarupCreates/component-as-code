@@ -12,12 +12,13 @@ type MyFilesProps = {
   onToggle: () => void;
   onOpen: (id: string) => void;
   onNew: () => void;
+  onChangeEngine: () => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   onRetrySave?: () => void;
 };
 
-export function MyFiles({ open, activeId, entries, sectionRef, onToggle, onOpen, onNew, onDuplicate, onDelete, onRetrySave }: MyFilesProps) {
+export function MyFiles({ open, activeId, entries, sectionRef, onToggle, onOpen, onNew, onChangeEngine, onDuplicate, onDelete, onRetrySave }: MyFilesProps) {
   const id = useId();
   const animateLayout = useLayoutMotion();
   return (
@@ -42,6 +43,9 @@ export function MyFiles({ open, activeId, entries, sectionRef, onToggle, onOpen,
           <button type="button" className="layer-row my-files-new" onClick={onNew}>
             <Icon name="add" size={14} />
             New blank board
+          </button>
+          <button type="button" className="layer-row" onClick={onChangeEngine}>
+            Change animation engine
           </button>
           {entries.length === 0 && <p className="layer-empty-hint">Your saved projects will appear here.</p>}
           <LayoutGroup id={id}>

@@ -7,6 +7,7 @@ export type StarterZipSource = {
   code: string;
   fontStylesheets?: readonly string[];
   localFonts?: readonly LocalFontDependency[];
+  dependencies?: Readonly<Record<string, string>>;
 };
 
 export type StarterZipOptions = {
@@ -50,9 +51,11 @@ export function createStarterZip(
   const compName = exported.componentName;
   const ext = format;
   const exportStyle = options?.exportStyle ?? 'named';
-  const needsMotionReact = /['"]motion\/react['"]/.test(exported.code);
-  const needsFramerMotion = /['"]framer-motion['"]/.test(exported.code);
-  const needsAnime = /['"]animejs['"]/.test(exported.code);
+  const runtimeDependencies = exported.dependencies ?? {
+    ...(/['"]motion\/react['"]/.test(exported.code) ? { motion: '^12.43.0' } : {}),
+    ...(/['"]framer-motion['"]/.test(exported.code) ? { 'framer-motion': '^12.43.0' } : {}),
+    ...(/['"]animejs['"]/.test(exported.code) ? { animejs: '^4.5.0' } : {}),
+  };
   const pkgJson = JSON.stringify(
     {
       name: compName.toLowerCase(),
@@ -67,9 +70,7 @@ export function createStarterZip(
       dependencies: {
         react: '^19.0.0',
         'react-dom': '^19.0.0',
-        ...(needsMotionReact ? { motion: '^12.43.0' } : {}),
-        ...(needsFramerMotion ? { 'framer-motion': '^12.43.0' } : {}),
-        ...(needsAnime ? { animejs: '^4.5.0' } : {}),
+        ...runtimeDependencies,
         ...(options?.extraDependencies ?? {}),
       },
       devDependencies: isTs

@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { ComponentProject, MotionEngine } from '../playground/types';
+import type { ArtworkBounds } from './AdaptivePreviewArt';
 
 export type LibraryOrigin = 'handcrafted' | 'playground';
 export type LibraryCategory = 'All components' | 'Cards' | 'Toggles' | 'Buttons' | 'Loaders';
@@ -16,6 +17,7 @@ export type LibraryPreviewConfig = {
   /** Neutral or authored stage backdrop, isolated from CAC Personalize chrome. */
   backdrop?: string;
   interactiveHint?: string;
+  handcraftedBounds?: ArtworkBounds;
 };
 
 export type LibraryComponentEntry = {
