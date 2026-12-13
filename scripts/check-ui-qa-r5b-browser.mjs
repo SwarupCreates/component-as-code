@@ -67,7 +67,7 @@ async function checkInspector(context, name) {
         rows: labels.map(label => {
           const value = node.querySelector(`[role="spinbutton"][aria-label="${label}"]`);
           const row = value.closest('.is-inline-scalar');
-          const [icon, hitArea, wrap] = [...row.children].map(child => child.getBoundingClientRect());
+          const [icon, wrap, hitArea] = [...row.children].map(child => child.getBoundingClientRect());
           const rail = row.querySelector('.material-slider-track').getBoundingClientRect();
           const input = value.getBoundingClientRect();
           const unit = row.querySelector('.prop-unit').getBoundingClientRect();
@@ -78,14 +78,15 @@ async function checkInspector(context, name) {
           return {
             label,
             geometry: [icon.left, icon.right, hitArea.left, hitArea.right, rail.left, rail.right, wrap.left, wrap.right],
-            inline: icon.right < hitArea.left && hitArea.right < wrap.left &&
+            inline: icon.right < wrap.left && wrap.right < hitArea.left &&
               Math.abs(center(hitArea) - center(icon)) < 1 && Math.abs(center(input) - center(hitArea)) < 1,
-            fits: icon.left >= bounds.left && wrap.right <= bounds.right && rail.width > 60 && unit.right <= wrap.right + 1,
-            gap: input.left - rail.right,
+            fits: icon.left >= bounds.left && Math.abs(hitArea.right - row.getBoundingClientRect().right) <= 1 && hitArea.right <= bounds.right && rail.width > 60 && unit.right <= editor.right + 1,
+            iconGap: input.left - icon.right,
+            gap: rail.left - wrap.right,
             unitGap: unit.left - input.right,
             valueWidth: wrap.width,
             editorWidth: editor.width,
-            editorContained: editor.left >= icon.left && editor.right <= wrap.right + 1,
+            editorContained: editor.left >= icon.left && editor.right <= hitArea.right + 1,
             valueFits: input.width + 1 >= sample.measureText(value.value).width,
             compact: !row.querySelector('.precision-steppers, .prop-num-label, .prop-mini-reset'),
           };
@@ -99,6 +100,7 @@ async function checkInspector(context, name) {
       const expected = alignedGeometry.get(width);
       for (const row of result.rows) {
         assert.ok(row.inline && row.fits && row.compact, width + ' px ' + JSON.stringify(row));
+        assert.ok(row.iconGap >= 4 && row.iconGap <= 6, JSON.stringify(row));
         const editingLongValue = expanded && row.label === longValueLabel;
         assert.ok(Math.abs(row.valueWidth - 52) <= 1 && row.editorContained, JSON.stringify(row));
         assert.ok(row.unitGap >= 0 && row.unitGap <= 3, JSON.stringify(row));
@@ -180,7 +182,7 @@ async function checkInspector(context, name) {
     return {
       columns: getComputedStyle(row).gridTemplateColumns,
       railWidth: rail.getBoundingClientRect().width,
-      gap: input.getBoundingClientRect().left - rail.getBoundingClientRect().right,
+      gap: rail.getBoundingClientRect().left - value.getBoundingClientRect().right,
       trailingSpace: value.getBoundingClientRect().right - unit.getBoundingClientRect().right,
       valuePadding: getComputedStyle(value).paddingInline,
       valueMargin: getComputedStyle(value).marginInline,

@@ -1087,7 +1087,7 @@ export function generateComponentCode(
   const bounds = computeStageBounds(project);
 
   const interactions = interactionStates(project.states);
-  const defaultStateId = project.states[interactions.base].id;
+  const defaultStateId = project.interactionGraph?.startingVariantId ?? project.states[interactions.base].id;
   const selectedStateId = project.states[interactions.selected]?.id;
 
   const rootEntries = project.states.map((st, idx) => {

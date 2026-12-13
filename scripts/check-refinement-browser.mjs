@@ -1,3 +1,4 @@
+import { selectVariant } from './variant-fixture.mjs';
 import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseField } from './material-select-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
@@ -154,7 +155,7 @@ async function checkEditor(browser, origin) {
     await page.keyboard.press('Escape');
     const shared = await geometry();
     await button('Add state').click();
-    await chooseField(page.getByLabel('Path geometry scope'), 'state');
+    assert.equal(await page.getByLabel('Path geometry scope').count(), 0);
     await button('Edit points').click();
     await clickAnchor(anchors('points').last());
     await page.keyboard.press('p');
@@ -166,7 +167,7 @@ async function checkEditor(browser, origin) {
     assert.equal(await geometry(), shared);
     await page.keyboard.press('ControlOrMeta+Shift+z');
     assert.equal(await geometry(), overridden);
-    await page.locator('.state-option').first().click();
+    await selectVariant(page, 'Default');
     assert.equal(await geometry(), shared);
 
     for (let depth = 0; depth < 3; depth++) {
@@ -274,10 +275,11 @@ async function checkHandwriting(browser, origin, baseline) {
     await field('Stroke end').fill('0');
     await button('Add state').click();
     await field('Stroke end').fill('100');
-    const authoredState = page.locator('.state-option').last();
+    await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
+    const authoredState = page.locator('.graph-node').last();
     assert.equal(await authoredState.locator('path[pathLength="1"]').count(), 1);
     await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
-    await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+    await page.locator('.graph-node').first().click();
     await button('Add interaction').click();
     await chooseField(field('Interaction trigger').last(), 'while-hovering');
     await chooseField(field('Destination state').last(), { label: 'State 2' });
@@ -338,7 +340,7 @@ async function checkHandwriting(browser, origin, baseline) {
       await page.keyboard.press('Escape');
       await button('Design').click();
       await page.getByRole('tab', { name: 'Design', exact: true }).click();
-      await authoredState.click();
+      await selectVariant(page, 'State 2');
       await field('Stroke opacity').fill('40');
       await button('Preview').click();
       await board.locator('.preview-hit').hover({ position: { x: 8, y: 8 } });

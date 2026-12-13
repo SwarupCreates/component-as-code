@@ -6,6 +6,8 @@ The R3 rendering foundation separates authored faces from chrome and gates editi
 
 ENG-01 records the engine on each editable project. Switching engines preserves state typography and authored axis values. The [engine capability model](engines.md) and export diagnostics retain the A3 boundary. UI-QA-R4 keeps generated preview in the internal verification harness. The [approved sequence](roadmap.md) places INT-01 before A4–A5 and defines the generalized interaction scopes for 7R.4M-C. Use the [Unified Motion contract](vector-architecture.md#unified-motion-and-morphing) for timing and static glyph-outline research.
 
+Schema v3 keeps range, axis and font overrides on variants. The [interaction graph](interactions.md) reuses the shared transition and per-layer timing for typography. Grapheme and word targets remain future work. Animated typography export parity remains pending.
+
 ## State typography and Smart Animate
 
 - Secondary states store their typography, font, axes and rich-text runs in the existing per-layer override record, beside the existing Fill and geometry overrides. From lowest to highest precedence, the renderer applies the shared layer style, secondary layer style, shared range style and secondary range style. Axis-only edits inherit the other coordinates from the active font. Text and frame sizing mode remain shared. Runtime interpolation never writes to the project.

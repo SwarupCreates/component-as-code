@@ -1,5 +1,13 @@
 # Design guidelines
 
+## Prototype layout
+
+Use a compact Design variant selector and a distinct [Prototype workspace](interactions.md) with static artwork, draggable handles, arrow paths and interaction pills. Double-click or tap Edit in Design to edit artwork. Keep the bottom strip retired. Graph coordinates are independent of artwork. Keep playback start visually distinct from editing selection.
+
+## Semantic interaction icons
+
+Use a function-specific Material Symbol with a concise label and an accessible description. Use the [shared metadata](../src/playground/interactionMetadata.ts) across connector pills, menus, summaries and the inspector. The pill identifies the trigger. Show the action in its own control. Keep suggested triggers inactive until the user applies or chooses one. Check the complete symbol subset after registry updates.
+
 ## Interface density
 
 Use a natural, visually driven hierarchy with purposeful whitespace. Remove counters, badges and explanatory labels that duplicate what the interface already communicates. Prefer contextual controls and familiar Material Symbols with accessible names and tooltips. Use text for unfamiliar actions, warnings, status and accessibility. Keep nested containers to a minimum and preserve a clear keyboard focus indicator in light, dark and custom themes.
@@ -56,18 +64,22 @@ The [approved UI refinements](improvements.md#approved-post-53-ui-refinements) d
 Check browser viewports separately at those same widths. Let navigation text, Library filters and workspace
 actions reflow when space runs out. Keep dialog and popover controls within the viewport.
 
-Playground fits the dynamic viewport. Its workbar and state dock reserve their actual space, while the inspector and
+Playground fits the dynamic viewport. Its workbar reserves its actual space, while the inspector and
 Layers/My Files scroll internally. The Library and other website pages retain normal document scrolling.
 Use two precision columns when both fields fit their numbers, units and steppers. Base fallback
 decisions on available inspector width. Show stroke caps and joins where the geometry can render their effect.
 
+Omit the geometry scope selector. Base edits update shared path geometry unless an explicit override already exists.
+Secondary edits create or update only the active variant's path override. Preserve existing point IDs, topology
+diagnostics and overrides. Opening a document or switching variants never rewrites paths.
+
 Use the [Material 3 Expressive slider](https://m3.material.io/components/sliders/specs) for standard scalar ranges.
 Give the vertical handle breathing room between the tracks, round their outer corners, and mark their endpoints.
-For bounded Design scalars, use one row with a descriptive Material icon, a flexible track and a plain editable value
-with its unit. The icon also provides the numeric scrub target. Show focus without shifting the layout and show a value
+For bounded Design scalars, use one row with a descriptive Material icon, a plain editable value with its unit
+and a flexible track extending to the right content edge. The icon also provides the numeric scrub target. Show focus without shifting the layout and show a value
 above the handle during a drag. Keep the numeric field borderless at rest and omit steppers on these rows.
-Use the same fixed icon column and compact value column across scalar rows, with the track taking the remaining space.
-Keep 6–8 CSS px between the track endpoint and the left-aligned value. Give common values and their adjacent units
+Use a 16 px icon column and a 4 px gap before the left-aligned number. Anchor the expanded editor to its value cell. Give the track all remaining space.
+Keep 6–8 CSS px between the value column and the start of the track. Give common values and their adjacent units
 52 CSS px at the default text size. Use tabular numerals. On focus, longer values can expand into an overlay without
 moving the track. Keep their full text available in the tooltip and to assistive technology. Hover, focus, editing and
 dragging keep the same track endpoints. Position the floating drag value outside normal layout and map pointer input

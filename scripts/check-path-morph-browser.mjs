@@ -1,6 +1,6 @@
 import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
-import { chooseField, fieldValue } from './material-select-fixture.mjs';
+import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 
 export async function checkPathMorph(browser, origin) {
@@ -11,7 +11,7 @@ export async function checkPathMorph(browser, origin) {
     const button = name => page.getByRole('button', { name, exact: true });
     const board = page.locator('.artboard');
     const drawing = board.locator('[data-layer-kind="path"] .shape-vector-surface > path').first();
-    const state = name => page.locator('.state-option').filter({ hasText: name });
+    const state = name => chooseField(page.getByLabel('Design variant',{exact:true}), { label: name });
     const renameState = async name => {
       await page.locator('.state-inline-name-btn').click();
       await page.getByLabel('State name', { exact: true }).fill(name);
@@ -32,8 +32,9 @@ export async function checkPathMorph(browser, origin) {
     const base = await drawing.getAttribute('d');
     await button('Select tool (V)').click();
     await button('Add state').click();
-    await chooseField(page.getByLabel('Path geometry scope'), 'state');
+    assert.equal(await page.getByLabel('Path geometry scope').count(), 0);
     await button('Edit points').click();
+    if (process.env.CAC_QA_CAPTURE) await page.screenshot({ path: process.env.CAC_QA_CAPTURE + '/' + browser.browserType().name() + '-geometry.png' });
     const anchor = await board.locator('[data-vector-overlay="points"] [data-vector-anchor]').last().boundingBox();
     assert.ok(anchor);
     await page.mouse.move(anchor.x + anchor.width / 2, anchor.y + anchor.height / 2);
@@ -49,9 +50,10 @@ export async function checkPathMorph(browser, origin) {
     await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
     await renameState('Morph');
-    await state('Default').click();
+    await page.getByRole('tab', { name: 'Design', exact: true }).click();
+    await state('Default');
     assert.equal(await drawing.getAttribute('d'), base);
-    await state('Morph').click();
+    await state('Morph');
     assert.equal(await drawing.getAttribute('d'), changed);
     await page.waitForFunction(() => {
       const id = localStorage.getItem('cac.active-component-id.v1');
@@ -61,12 +63,12 @@ export async function checkPathMorph(browser, origin) {
       );
     });
     await page.reload();
-    await state('Morph').click();
+    await state('Morph');
     await page.locator('.layer-panel .layer-item .layer-row').first().click();
     assert.equal(await drawing.getAttribute('d'), changed);
-    assert.equal(await fieldValue(page.getByLabel('Path geometry scope', { exact: true })), 'state');
+    assert.equal(await page.getByLabel('Path geometry scope').count(), 0);
     await button('Add state').click();
-    await chooseField(page.getByLabel('Path geometry scope'), 'state');
+    assert.equal(await page.getByLabel('Path geometry scope').count(), 0);
     await button('Edit points').click();
     const midway = await drawing.evaluate(path => {
       const point = path.getPointAtLength(path.getTotalLength() * 0.18).matrixTransform(path.getScreenCTM());
@@ -80,7 +82,7 @@ export async function checkPathMorph(browser, origin) {
     await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
     await renameState('Different topology');
-    await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+    await page.locator('.graph-node').first().click();
     await button('Add interaction').click();
     await chooseField(page.getByLabel('Interaction trigger').last(), 'while-hovering');
     await chooseField(page.getByLabel('Destination state').last(), { label: 'Morph' });

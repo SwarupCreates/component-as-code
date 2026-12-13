@@ -132,7 +132,7 @@ async function checkWorkspace(page, origin) {
   assert.equal(await path.count(), 1);
   await path.locator('.layer-row').click();
   await button('Add state').click();
-  await chooseField(page.getByLabel('Path geometry scope'), 'state');
+    assert.equal(await page.getByLabel('Path geometry scope').count(), 0);
   await button('Edit points').click();
   const anchor = await page.locator('[data-vector-overlay="points"] [data-vector-anchor]').first().boundingBox();
   assert.ok(anchor);

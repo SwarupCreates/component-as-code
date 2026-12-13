@@ -549,7 +549,7 @@ export function groupLayers(
     ok: true,
     project: {
       ...project,
-      schemaVersion: 2,
+      schemaVersion: project.schemaVersion === 3 ? 3 : 2,
       layers: normalizeHierarchy(updatedLayers),
       states: nextStates,
     },
@@ -698,7 +698,7 @@ export function ungroupLayers(
     ok: true,
     project: {
       ...project,
-      schemaVersion: 2,
+      schemaVersion: project.schemaVersion === 3 ? 3 : 2,
       layers: currLayers,
       states: currStates,
     },
@@ -779,7 +779,7 @@ export function reparentLayer(
     ok: true,
     project: {
       ...project,
-      schemaVersion: 2,
+      schemaVersion: project.schemaVersion === 3 ? 3 : 2,
       layers: orderedLayers,
       states: nextStates,
     },
@@ -803,7 +803,7 @@ export function pruneGroupOrphansAndRefreshBase(project: ComponentProject): Comp
   void base;
   return {
     ...project,
-    schemaVersion: 2,
+    schemaVersion: project.schemaVersion === 3 ? 3 : 2,
     layers,
     states: nextStates,
   };

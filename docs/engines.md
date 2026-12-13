@@ -2,7 +2,7 @@
 
 ## Canonical document and authoring
 
-`ComponentProject` is the versioned editable document. Schema v2 retains the layer tree, shared geometry, appearance, typography and rich-text runs, state IDs and sparse overrides, interactions, timing, and asset references. `motionEngine` is the project's driver. The v1 reader retains authored values and validates the engine at load. A missing or unrecognized engine uses Framer Motion. Generated code, dependency manifests and ZIP files are derived outputs.
+`ComponentProject` is the versioned editable document. Schema v3 retains the layer tree, shared geometry, appearance, typography and rich-text runs, state IDs and sparse overrides, interactions, timing, and asset references. `motionEngine` is the project's driver. The v1/v2 migration reader retains authored values and validates the engine at load. A missing or unrecognized engine uses Framer Motion. Generated code, dependency manifests and ZIP files are derived outputs.
 
 New component chooses Framer Motion, Anime.js or CSS before creating a project. My Files contains Change animation engine. The confirmation describes the applicable fallbacks and export omissions, then changes only the current project's engine in one undoable transaction. Cancel preserves the active driver. Existing authored paths, text, interactions, timing and font references survive conversion.
 
@@ -44,7 +44,7 @@ The focused Chromium and WebKit fixture observed zero compilations during both o
 
 The main production script is 958,469 bytes raw, down 123,678 bytes from A3. The separate export compiler chunk is 90,119 bytes raw and the Anime.js chunk is 120,357 bytes raw. Vite reported approximately 297.05, 25.34 and 42.80 kB gzip for those three chunks. The browser fixture observed Anime.js loading on Anime Preview and absent during Framer Preview. The standalone HTML remains 743,049 bytes raw. Residency still depends on which features the user opens.
 
-The [approved roadmap](roadmap.md) puts the directed graph after ENG-01. GSAP and a separate Three.js 3D contract remain future work.
+The [v3 graph](interactions.md) supplies ordered rules and an explicit start to Preview and on-demand compilation for all drivers. Arbitrary graph execution parity is deferred to INT-01D. GSAP and a separate Three.js 3D contract remain future work.
 
 ## EXPORT-03 multiple target frameworks
 

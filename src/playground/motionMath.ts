@@ -1,9 +1,9 @@
+import { actions, triggerInfo } from './interactionMetadata';
 import {
   getBaseState,
   type BezierTuple,
   type ComponentState,
   type EasingPreset,
-  type InteractionAction,
   type InteractionTrigger,
   type SpringConfig,
   type StateInteraction,
@@ -36,28 +36,6 @@ export const SPRING_PRESETS: Record<
   slow: { stiffness: 80, damping: 20, mass: 1 },
   'custom-spring': { stiffness: 100, damping: 15, mass: 1 },
 };
-
-export const TRIGGER_OPTIONS: Array<{ value: InteractionTrigger; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'on-click', label: 'On click' },
-  { value: 'on-drag', label: 'On drag' },
-  { value: 'while-hovering', label: 'While hovering' },
-  { value: 'while-pressing', label: 'While pressing' },
-  { value: 'key-gamepad', label: 'Key / Gamepad' },
-  { value: 'mouse-enter', label: 'Mouse enter' },
-  { value: 'mouse-leave', label: 'Mouse leave' },
-  { value: 'mouse-down', label: 'Mouse down' },
-  { value: 'mouse-up', label: 'Mouse up' },
-  { value: 'after-delay', label: 'After delay' },
-];
-
-export const ACTION_OPTIONS: Array<{ value: InteractionAction; label: string }> = [
-  { value: 'change-to', label: 'Change to' },
-  { value: 'back', label: 'Back' },
-  { value: 'play-pause', label: 'Play / Pause animation' },
-  { value: 'open-link', label: 'Open link' },
-  { value: 'none', label: 'None' },
-];
 
 export const ANIMATION_OPTIONS: Array<{ value: TransitionAnimation; label: string }> = [
   { value: 'instant', label: 'Instant' },
@@ -427,8 +405,7 @@ export function migrateLegacyStateDelays(rawStates: ComponentState[]): Component
 }
 
 export function transitionSummary(interaction: StateInteraction, states: ComponentState[]): string {
-  const triggerLabel =
-    TRIGGER_OPTIONS.find(t => t.value === interaction.trigger)?.label ?? interaction.trigger;
+  const triggerLabel = triggerInfo(interaction).label;
   const delayMs = resolveInteractionDelayMs(interaction);
   const delaySuffix =
     interaction.trigger !== 'after-delay' && delayMs > 0 ? ` · ${delayMs}ms` : '';
@@ -436,8 +413,7 @@ export function transitionSummary(interaction: StateInteraction, states: Compone
     const target = states.find(s => s.id === interaction.destinationStateId)?.name ?? 'State';
     return `${triggerLabel} → ${target}${delaySuffix}`;
   }
-  if (interaction.action === 'back') return `${triggerLabel} → Back${delaySuffix}`;
-  if (interaction.action === 'play-pause') return `${triggerLabel} → Play/Pause`;
-  if (interaction.action === 'open-link') return `${triggerLabel} → Link`;
+  if (interaction.action === 'back') return `${triggerLabel} → ${actions.back.short}${delaySuffix}`;
+  if (interaction.action !== 'none') return `${triggerLabel} → ${actions[interaction.action].short}`;
   return triggerLabel;
 }

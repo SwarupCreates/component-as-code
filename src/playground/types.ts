@@ -317,6 +317,8 @@ export type TransitionConfig = {
 export type StateInteraction = {
   id: string;
   trigger: InteractionTrigger;
+  /** Frozen suggestion for an inactive edge. Never read by playback. */
+  suggestedTrigger?: Exclude<InteractionTrigger, 'none'>;
   delayMs?: number;
   dragAxis?: DragAxis;
   key?: string;
@@ -327,6 +329,18 @@ export type StateInteraction = {
   transition: TransitionConfig;
 };
 
+export type InteractionConnection = StateInteraction & {
+  sourceVariantId: string;
+  target: { kind: 'component' };
+};
+
+export type InteractionGraph = {
+  startingVariantId: string;
+  /** Array order determines priority within a source and trigger. */
+  connections: InteractionConnection[];
+  positions: Record<string, { x: number; y: number }>;
+};
+
 export type ComponentState = {
   id: string;
   name: string;
@@ -335,13 +349,15 @@ export type ComponentState = {
   entryDelayMs?: number;
   /** @deprecated Legacy state-level delay preserved only for lossless storage migration. */
   exitDelayMs?: number;
+  /** Legacy input or transient projection only. Never persisted on v3 states. */
   interactions?: StateInteraction[];
   root: Partial<RootProps>;
   layers: Record<string, Partial<LayerProps>>;
 };
 
 export type ComponentProject = {
-  schemaVersion?: 1 | 2;
+  schemaVersion?: 1 | 2 | 3;
+  interactionGraph?: InteractionGraph;
   fileName: string;
   motionEngine?: MotionEngine;
   boardBackground?: string;

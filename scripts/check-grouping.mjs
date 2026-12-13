@@ -388,7 +388,7 @@ try {
     ],
   };
   const migrated = normalizeProject(v1Raw);
-  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.schemaVersion, 3);
   assert.equal(migrated.layers[0].id, 'svg-legacy');
   assert.equal(migrated.states[0].layers['svg-legacy'].paintSlots.length, graphic.paintSlots.length);
 

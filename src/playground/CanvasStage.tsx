@@ -4,6 +4,7 @@ import { m } from 'motion/react';
 import { shapeEnterSpring, useLayoutMotion } from '../motion';
 import type { EditorToolId } from './commands';
 import { componentTransitions, computeStageBounds, transformStyle, hasArtworkReflection } from './composition';
+import { MaterialSelect } from '../components/MaterialSelect';
 import { Icon } from '../components/Icon';
 import { boardCursor, resolveBoardContrast } from './boardContrast';
 import { usePenDraft, type PenContinuation, type PenDraftActions } from './usePenDraft';
@@ -42,7 +43,7 @@ import {
   type BoundingBox2D,
   type Srt2D,
 } from './transforms';
-import { resolveStateInteractions, type ActiveTransition, type useStateInteractionMachine } from './useStateMachine';
+import type { ActiveTransition, useStateInteractionMachine } from './useStateMachine';
 import { DEFAULT_NATIVE_TYPOGRAPHY, resolveTextFill, type TextDimensions, type TextPlacement } from './nativeTextModel';
 import { NativeText, NativeTextEditor } from './NativeText';
 import { resolveStateText, type TextEditStep } from './stateTypography';
@@ -197,10 +198,9 @@ type CanvasStageProps = {
   onChangeViewport: (updater: ViewportState | ((prev: ViewportState) => ViewportState)) => void;
   onFitArtwork: () => void;
   onZoomToSelection: () => void;
+  startId?: string;
   onSelectState: (index: number) => void;
-  onEditStatePrototype: (index: number) => void;
   onAddState: () => void;
-  onDeleteState: (stateId: string) => void;
   onBeginGesture: (label: string) => void;
   onEndGesture: (committed: boolean) => void;
   onMoveRoot: (patch: Partial<RootProps>) => void;
@@ -665,10 +665,8 @@ export function CanvasStage({
   onChangeViewport,
   onFitArtwork,
   onZoomToSelection,
-  onSelectState,
-  onEditStatePrototype,
+  startId, onSelectState,
   onAddState,
-  onDeleteState,
   onBeginGesture,
   onEndGesture,
   onMoveRoot,
@@ -780,7 +778,7 @@ export function CanvasStage({
   });
   penDraftRef.current = penEnabled ? { finish: () => pen.finish(), cancel: pen.cancel } : null;
   const editPath = !preview && pointEdit && activeTool === 'select' ? layerMap.get(pointEdit.layerId) : undefined;
-  const statePath = editPath && activeState.layers[editPath.id]?.pathGeometry;
+  const statePath = editPath && resolveLayerProps(states, stateIndex, editPath.id).pathGeometry;
   const pathLayer = editPath?.kind === 'path'
     ? statePath ? { ...editPath, geometry: statePath } : editPath
     : undefined;
@@ -1637,13 +1635,14 @@ export function CanvasStage({
         )}
 
         <div className="canvas-hud" onPointerDown={e => e.stopPropagation()}>
-          <span className="canvas-label">
-            {preview
-              ? `Live preview · ${liveState.name}`
-              : enteredGroupId && layerMap.get(enteredGroupId)
-                ? `${activeState.name} · Editing ${layerMap.get(enteredGroupId)!.name}`
-                : activeState.name}
-          </span>
+          {preview ? <span className="canvas-label">Live preview · {liveState.name}</span> :
+            <div className="variant-picker">
+              <MaterialSelect label="Design variant" value={activeState.id}
+                onChange={id => onSelectState(states.findIndex(s => s.id === id))}
+                options={states.map(s => ({ value: s.id, label: s.name,
+                  icon: s.id === startId ? <Icon name="play" size={15}/> : undefined }))}/>
+              <button type="button" title="Add variant" aria-label="Add state" onClick={onAddState}><Icon name="add" size={16}/></button>
+            </div>}
           {!preview && (
             <div className="canvas-hud-right">
               <span className="coord-pill" aria-live="polite">
@@ -1810,74 +1809,6 @@ export function CanvasStage({
         {!preview && canvasOverlay}
       </div>
 
-      <div className="state-strip" role="group" aria-label="Component states">
-        {states.map((item, i) => {
-          const triggerCount = resolveStateInteractions(item, states).filter(r => r.trigger !== 'none').length;
-          const isActive = preview ? i === previewStateIndex : i === stateIndex;
-          return (
-            <div
-              key={item.id}
-              className={'state-pill-wrap' + (isActive ? ' is-selected' : '')}
-            >
-              <button
-                type="button"
-                className="state-option"
-                aria-pressed={isActive}
-                title={item.isBase ? `${item.name} · Base state` : item.name}
-                disabled={preview}
-                onClick={() => onSelectState(i)}
-              >
-                <span className="state-mini" aria-hidden="true">
-                  <span className="state-mini-scale">
-                    <ComponentComposition
-                      layers={layers}
-                      states={states}
-                      stateIndex={i}
-                    />
-                  </span>
-                </span>
-                <span className="state-option-label">{item.name}</span>
-              </button>
-
-              {!preview && (
-                <button
-                  type="button"
-                  className="state-trigger-badge"
-                  aria-label={`Edit ${item.name} interactions (${triggerCount})`}
-                  title={`Configure interactions & delays for ${item.name}`}
-                  onClick={() => onEditStatePrototype(i)}
-                >
-                  {triggerCount > 0 ? `${triggerCount}×` : '+'}
-                </button>
-              )}
-              {!item.isBase && states.length > 1 && !preview && (
-                <button
-                  type="button"
-                  className="state-delete-btn"
-                  aria-label={`Delete ${item.name} state`}
-                  title={`Delete ${item.name}`}
-                  onClick={() => onDeleteState(item.id)}
-                >
-                  <Icon name="close" size={11} />
-                </button>
-              )}
-            </div>
-          );
-        })}
-
-        <button
-          type="button"
-          className="state-add-btn"
-          disabled={preview}
-          title="Add new component state"
-          onClick={onAddState}
-        >
-          <span className="state-add-mini" aria-hidden="true">
-            <Icon name="add" size={18} />
-          </span>
-          <span>Add state</span>
-        </button>
-      </div>
     </div>
   );
 }

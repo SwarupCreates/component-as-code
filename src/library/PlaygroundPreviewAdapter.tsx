@@ -1,3 +1,4 @@
+import { projectInteractions } from '../playground/interactionGraph';
 import React, { useEffect, useMemo } from 'react';
 import { getWorldBoundingBox } from '../playground/transforms';
 import { flattenVisibleInTreeOrder } from '../playground/hierarchy';
@@ -16,7 +17,8 @@ export default function PlaygroundPreviewAdapter({
   engine: MotionEngine;
   onStateChange?: (stateName: string) => void;
 }) {
-  const machine = useStateInteractionMachine(project.states, { enabled: true });
+  const states = useMemo(() => projectInteractions(project), [project]);
+  const machine = useStateInteractionMachine(states, { enabled: true, startingVariantId: project.interactionGraph?.startingVariantId });
   const layout = useNativeTextLayout(project);
   const stage = useMemo(() => {
     const ids = flattenVisibleInTreeOrder(project.layers).filter(layer => layer.kind !== 'group').map(layer => layer.id);

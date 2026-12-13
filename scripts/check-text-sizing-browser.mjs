@@ -1,3 +1,4 @@
+import { selectVariant } from './variant-fixture.mjs';
 import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -96,7 +97,7 @@ try {
       await button('Undo (Ctrl+Z)').click();
       assert.equal(await renderedColor(artwork), 'rgba(189, 48, 32, 0.65)');
       await button('Redo (Ctrl+Shift+Z)').click();
-      await button('Default').click();
+      await selectVariant(page, 'Default');
       await button('Type settings').click();
       await button('Details').click();
       await chooseField(page.getByRole('combobox', { name: 'Kerning', exact: true }), 'none');

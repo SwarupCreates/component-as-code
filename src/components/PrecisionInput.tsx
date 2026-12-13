@@ -223,7 +223,7 @@ export function NumberInput({
     + (density === 'compact' ? ' is-compact-precision' : '') + (scrubbing ? ' is-scrubbing' : '')
     + (showLabel && labelPosition === 'inline' ? ' has-inline-label' : '')}
     onKeyDown={event => event.stopPropagation()}>
-    {inlineSlider ? <>{handle}{inlineSlider}</> : showLabel && <span className="prop-num-label">{displayLabel}</span>}
+    {inlineSlider ? handle : showLabel && <span className="prop-num-label">{displayLabel}</span>}
     <div className="prop-num-wrap" onClick={inlineSlider ? () => input.current?.focus() : undefined}>
       {inlineSlider ? <span className="precision-scalar-content">{number}{suffix}</span> :
         <>{density === 'regular' && handle}{number}{density === 'compact' ? handle : suffix}</>}
@@ -237,5 +237,6 @@ export function NumberInput({
         })}
       </span>}
     </div>
+    {inlineSlider}
   </div>;
 }

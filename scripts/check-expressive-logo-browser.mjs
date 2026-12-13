@@ -1,3 +1,4 @@
+import { selectVariant } from './variant-fixture.mjs';
 import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -152,7 +153,7 @@ async function checkFrames(context, origin, capture) {
 
   const authored = [original, neutral];
   for (const state of stateNames.slice(1)) {
-    await c.button(state).click();
+    await selectVariant(page, state);
     await c.deselect();
     authored.push(await c.crop());
   }
@@ -166,7 +167,7 @@ async function checkFrames(context, origin, capture) {
     await sheet.close();
   }
 
-  await c.button('Hover').click();
+  await selectVariant(page, 'Hover');
   for (const layer of ['A', 'C1', 'C2', 'eye1', 'eye2']) {
     await c.row(layer).click();
     await c.button('Edit points').click();

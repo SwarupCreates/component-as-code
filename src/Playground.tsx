@@ -1,3 +1,5 @@
+import { PrototypeWorkspace, type GraphView } from './playground/PrototypeWorkspace';
+import { duplicateVariant, newInteraction, addConnection, moveVariant, setStartingVariant, deleteVariant, migrateGraph, projectInteractions, replaceOutgoing } from './playground/interactionGraph';
 import { calculateLayoutUpdates, type LayoutAction, type LayoutReference } from './playground/layoutActions';
 import type { PaintChannel } from './playground/nativePaint';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -194,6 +196,8 @@ export default function Playground({
     gradientTarget.projectId === activeId && gradientTarget.stateId === authoredProject.states[stateIndex]?.id &&
     selection.type === 'layers' && selection.ids.length === 1 && selection.ids[0] === gradientTarget.layerId
     ? gradientTarget.channel : null;
+  const graphCamera = useRef<GraphView | null>(null);
+  const [edge, setEdge] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('design');
   const [preview, setPreview] = useState(false);
   const [engineDialog, setEngineDialog] = useState<'new' | 'change' | null>(null);
@@ -204,7 +208,7 @@ export default function Playground({
   const [scrubPreview, setScrubPreview] = useState<{ scope: object; project: ComponentProject } | null>(null);
   const displayProject = scrubPreview?.scope === scrubScope ? scrubPreview.project : authoredProject;
   const textLayout = useNativeTextLayout(displayProject);
-  const project = useMemo(() => ({ ...displayProject, states: textLayout.states }), [displayProject, textLayout.states]);
+  const project = useMemo(() => ({ ...displayProject, states: projectInteractions({ ...displayProject, states: textLayout.states }) }), [displayProject, textLayout.states]);
   const layoutProjectRef = useRef(project);
   layoutProjectRef.current = project;
   const boardBackground = project.boardBackground ?? DEFAULT_BOARD_BACKGROUND;
@@ -396,6 +400,7 @@ export default function Playground({
   const anyModalOpen =
     iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || Boolean(engineDialog);
   const machine = useStateInteractionMachine(project.states, {
+    startingVariantId: project.interactionGraph?.startingVariantId,
     enabled: preview && !anyModalOpen,
   });
   const previewStateIndex = machine.resolvedStateIndex;
@@ -595,7 +600,7 @@ export default function Playground({
       ...(parentId ? { parentId } : {}) };
     commitProjectChange('Add text', prev => ({
       project: {
-        ...prev, schemaVersion: 2,
+        ...prev, schemaVersion: prev.schemaVersion ?? 2,
         layers: normalizeHierarchy([...prev.layers, textLayer]),
         states: prev.states.map(state => state.isBase ? { ...state, layers: { ...state.layers, [id]: {
           ...createIconDefaults(), ...frame,
@@ -837,7 +842,7 @@ export default function Playground({
       return {
         project: {
           ...prev,
-          schemaVersion: 2,
+          schemaVersion: prev.schemaVersion ?? 2,
           layers: normalizeHierarchy(addedLayers),
           states: prev.states.map(s =>
             s.isBase ? { ...s, layers: { ...s.layers, [id]: defaults } } : s,
@@ -889,7 +894,7 @@ export default function Playground({
     if (penContinuation) {
       const layer = projectRef.current.layers.find(layer => layer.id === penContinuation.layerId);
       if (layer?.kind === 'path') {
-        const geometry = projectRef.current.states[stateIndexRef.current]?.layers[layer.id]?.pathGeometry ?? layer.geometry;
+        const geometry = resolveLayerProps(projectRef.current.states, stateIndexRef.current, layer.id).pathGeometry ?? layer.geometry;
         commitVectorGeometry(layer.id, {
           ...geometry, subpaths: geometry.subpaths.map(item => item.id === path.id ? path : item),
         }, 'Continue vector path');
@@ -914,7 +919,7 @@ export default function Playground({
       };
       return {
         project: {
-          ...prev, schemaVersion: 2, layers,
+          ...prev, schemaVersion: prev.schemaVersion ?? 2, layers,
           states: prev.states.map(s => s.id === base.id ? { ...s, layers: { ...s.layers, [id]: style } } : s),
         },
         selection: singleLayerSelection(id),
@@ -928,7 +933,7 @@ export default function Playground({
       const path = prev.layers.find(layer => layer.id === id && layer.kind === 'path');
       if (!path) return null;
       const state = prev.states[stateIndexRef.current];
-      if (state?.layers[id]?.pathGeometry) {
+      if (state && (!state.isBase || state.layers[id]?.pathGeometry)) {
         return { project: { ...prev, states: prev.states.map(item => item.id === state.id
           ? { ...item, layers: { ...item.layers, [id]: { ...item.layers[id], pathGeometry: geometry } } } : item) } };
       }
@@ -936,24 +941,10 @@ export default function Playground({
     });
   }
 
-  function setVectorGeometryScope(id: string, stateSpecific: boolean) {
-    commitProjectChange(stateSpecific ? 'Use state-specific path' : 'Use shared path', prev => {
-      const path = prev.layers.find(layer => layer.id === id);
-      const state = prev.states[stateIndexRef.current];
-      if (path?.kind !== 'path' || !state) return null;
-      const props = state.layers[id] ?? {};
-      const pathGeometry = stateSpecific ? props.pathGeometry ?? path.geometry : undefined;
-      if (props.pathGeometry === pathGeometry) return null;
-      return { project: { ...prev, states: prev.states.map(item => item.id === state.id
-        ? { ...item, layers: { ...item.layers, [id]: { ...props, pathGeometry } } } : item) } };
-    });
-    setPointEdit(current => current && { ...current, anchorIds: [] });
-  }
-
   function deleteVectorAnchors(ids: string[]) {
     const path = projectRef.current.layers.find(layer => layer.id === pointEdit?.layerId);
     if (path?.kind !== 'path' || !ids.length) return;
-    const geometry = projectRef.current.states[stateIndexRef.current]?.layers[path.id]?.pathGeometry ?? path.geometry;
+    const geometry = resolveLayerProps(projectRef.current.states, stateIndexRef.current, path.id).pathGeometry ?? path.geometry;
     const subpaths = geometry.subpaths.map(subpath => ({
       ...subpath, anchors: subpath.anchors.filter(anchor => !ids.includes(anchor.id)),
     }));
@@ -1007,7 +998,7 @@ export default function Playground({
     } else if (tool === 'pen' && pointEdit) {
       const path = projectRef.current.layers.find(layer => layer.id === pointEdit.layerId);
       if (path?.kind !== 'path') return;
-      const geometry = projectRef.current.states[stateIndexRef.current]?.layers[path.id]?.pathGeometry ?? path.geometry;
+      const geometry = resolveLayerProps(projectRef.current.states, stateIndexRef.current, path.id).pathGeometry ?? path.geometry;
       const endpoint = getOpenEndpoint(geometry, pointEdit.anchorIds);
       if (!endpoint) return;
       setPenContinuation({ layerId: path.id, ...endpoint });
@@ -1039,7 +1030,7 @@ export default function Playground({
     commitProjectChange('Add icon', prev => ({
       project: {
         ...prev,
-        schemaVersion: 2,
+        schemaVersion: prev.schemaVersion ?? 2,
         layers: normalizeHierarchy([
           ...prev.layers,
           {
@@ -1081,7 +1072,7 @@ export default function Playground({
     commitProjectChange('Import SVG', prev => ({
       project: {
         ...prev,
-        schemaVersion: 2,
+        schemaVersion: prev.schemaVersion ?? 2,
         layers: normalizeHierarchy([
           ...prev.layers,
           {
@@ -1228,7 +1219,7 @@ export default function Playground({
       });
       const prunedSel = pruneSelection(prevSel, nextLayers);
       return {
-        project: { ...prev, schemaVersion: 2, layers: nextLayers, states: nextStates },
+        project: { ...prev, schemaVersion: prev.schemaVersion ?? 2, layers: nextLayers, states: nextStates },
         selection: prunedSel,
       };
     });
@@ -1467,47 +1458,28 @@ export default function Playground({
     setViewport(computeFitViewport(box, size));
   }
 
-  function handleAddState() {
+  function handleAddState(duplicate = false) {
     const id = nextId('state');
     const { states } = projectRef.current;
     const current = states[stateIndexRef.current] ?? states[0];
-    const clonedLayers: Record<string, Partial<LayerProps>> = {};
-    if (!current.isBase) {
-      for (const [k, v] of Object.entries(current.layers)) {
-        clonedLayers[k] = { ...v };
-      }
-    }
-    const newState = {
-      id,
-      name: `State ${states.length + 1}`,
-      interactions: [],
-      root: current.isBase ? {} : { ...current.root },
-      layers: clonedLayers,
-    };
+    let number = states.length + 1;
+    while (!validateStateName(states, id, 'State ' + number).ok) number++;
+    const variantName = 'State ' + number;
+    setEdge(null);
     const nextIndex = states.length;
-    setProject(prev => ({ ...prev, states: [...prev.states, newState] }));
+    commitProjectChange(duplicate ? 'Duplicate variant' : 'Add variant', prev => ({
+      project: duplicateVariant(prev, current.id, id, variantName, duplicate ? () => nextId('interaction') : undefined),
+    }));
     setStateIndex(nextIndex);
   }
 
   function handleDeleteState(stateId: string) {
-    setProject(prev => {
-      const idx = prev.states.findIndex(s => s.id === stateId);
-      if (idx <= 0 || prev.states[idx]?.isBase) return prev;
-      const nextStates = prev.states
-        .filter(s => s.id !== stateId)
-        .map(s =>
-          s.interactions
-            ? {
-                ...s,
-                interactions: s.interactions.filter(i => i.destinationStateId !== stateId),
-              }
-            : s,
-        );
-      setStateIndex(curr =>
-        curr >= nextStates.length ? nextStates.length - 1 : curr === idx ? 0 : curr,
-      );
-      return { ...prev, states: nextStates };
-    });
+    const current = projectRef.current;
+    const idx = current.states.findIndex(s => s.id === stateId);
+    if (idx <= 0 || current.states[idx].isBase || current.interactionGraph?.startingVariantId === stateId) return;
+    setEdge(null);
+    commitProjectChange('Delete variant', prev => ({ project: deleteVariant(prev, stateId) }));
+    setStateIndex(i => i === idx ? 0 : i > idx ? i - 1 : i);
   }
 
   function handleChangeMotionEngine(engine: MotionEngine) {
@@ -1518,24 +1490,16 @@ export default function Playground({
   function handleRenameState(stateId: string, rawName: string): StateNameValidation {
     const check = validateStateName(project.states, stateId, rawName);
     if (!check.ok) return check;
-    setProject(prev => {
-      const safe = validateStateName(prev.states, stateId, check.name);
-      if (!safe.ok) return prev;
-      return {
-        ...prev,
-        states: prev.states.map(s => (s.id === stateId ? { ...s, name: safe.name } : s)),
-      };
-    });
+    commitProjectChange('Rename variant', prev => ({ project: {
+      ...prev, states: prev.states.map(s => s.id === stateId ? { ...s, name: check.name } : s),
+    } }));
     return check;
   }
 
   function handleUpdateStateInteractions(stateId: string, interactions: StateInteraction[], historyLabel?: string) {
-    const update = (prev: ComponentProject) => ({
-      ...prev,
-      states: prev.states.map(s => (s.id === stateId ? { ...s, interactions } : s)),
-    });
-    if (historyLabel || precisionPreviewingRef.current) commitProjectChange(historyLabel ?? 'Edit interaction', prev => ({ project: update(prev) }));
-    else setProject(update);
+    commitProjectChange(historyLabel ?? 'Edit interaction', prev => ({
+      project: replaceOutgoing(prev, stateId, interactions),
+    }));
   }
 
   function loadComponentSnapshot(
@@ -1554,6 +1518,8 @@ export default function Playground({
     setSaveReceipt(0);
     setSavingSnapshot(null);
     setProject(nextProject);
+    graphCamera.current = null;
+    setEdge(null);
     setStateIndex(safeIdx);
     setTitleDraft(nextProject.fileName);
     setEditingTitle(false);
@@ -1606,7 +1572,7 @@ export default function Playground({
     if (engineDialog === 'new') {
       if (!prepareProjectSwitch()) return;
       const id = createComponentId();
-      const next = { ...createInitialProject(), schemaVersion: 2 as const, motionEngine: engine };
+      const next = migrateGraph({ ...createInitialProject(), motionEngine: engine });
       const result = persistActiveComponent(id, next, 0, { forceSave: true });
       if (result.status === 'saved') {
         setSavedEntries(result.entries);
@@ -1650,7 +1616,7 @@ export default function Playground({
     const remaining = deleteSavedComponentEntry(id, newId);
     if (!remaining) return reportWorkspaceProblem('Could not delete the project. Check browser storage and retry.');
     setSavedEntries(remaining);
-    if (newId) loadComponentSnapshot(newId, createInitialProject(), 0, 'unsaved');
+    if (newId) loadComponentSnapshot(newId, migrateGraph(createInitialProject()), 0, 'unsaved');
   }
 
   function setMode(value: boolean) {
@@ -1658,6 +1624,7 @@ export default function Playground({
       setEnteringLayerIds([]);
       setSpacePanning(false);
     }
+    if (!value) setInspectorTab('design');
     setPreview(value);
   }
 
@@ -1783,7 +1750,7 @@ export default function Playground({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || document.querySelector('.variant-confirm[open]')) return;
       const modalOpen = iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || Boolean(engineDialog);
       if (e.key === 'Escape' && !e.defaultPrevented && myFilesOpen && activeTool !== 'pen' &&
         !modalOpen && !isOpenDropdownInDom() && !isEditableEventTarget(e.target)) {
@@ -1795,7 +1762,7 @@ export default function Playground({
         return;
       }
       if (
-        (e.code === 'Space' || e.key === ' ') &&
+        inspectorTab === 'design' && (e.code === 'Space' || e.key === ' ') &&
         !preview &&
         !modalOpen &&
         !isOpenDropdownInDom() &&
@@ -1814,6 +1781,7 @@ export default function Playground({
         penActive: activeTool === 'pen',
       });
       if (!match) return;
+      if (!preview && inspectorTab === 'prototype' && !['edit.undo','edit.redo'].includes(match.command)) return;
       e.preventDefault();
 
       const h = commandHandlersRef.current;
@@ -1926,7 +1894,7 @@ export default function Playground({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [preview, activeTool, penContinuation, pointEdit, activeId, iconsModal.open, shapeModalOpen, svgModalOpen, exportModalOpen, engineDialog, myFilesOpen]);
+  }, [preview, inspectorTab, activeTool, penContinuation, pointEdit, activeId, iconsModal.open, shapeModalOpen, svgModalOpen, exportModalOpen, engineDialog, myFilesOpen]);
 
   const replacingLayer =
     iconsModal.open && iconsModal.mode === 'replace'
@@ -2030,7 +1998,7 @@ export default function Playground({
                   label: (
                     <>
                       <Icon name="design" size={16} />
-                      <span>Design</span>
+                      <span>{!preview && inspectorTab === 'prototype' ? 'Prototype' : 'Design'}</span>
                     </>
                   ),
                 },
@@ -2089,7 +2057,25 @@ export default function Playground({
             />
           </div>
 
-          <CanvasStage
+          {!preview && inspectorTab === 'prototype' ? <PrototypeWorkspace
+            key={activeId} project={project} index={stateIndex} camera={graphCamera} edge={edge}
+            onSelect={(i, id) => { setStateIndex(i); setEdge(id ?? null); }}
+            onMove={(id, point) => commitProjectChange('Move variant', prev => ({ project: moveVariant(prev,id,point) }))}
+            onStart={id => commitProjectChange('Set starting variant', prev => ({ project: setStartingVariant(prev,id) }))}
+            onConnect={(from, to) => {
+              const id = nextId('interaction');
+              commitProjectChange('Connect variants', prev => ({ project: addConnection(prev, {
+                ...newInteraction(project.states, prev.states[from].id, id, prev.states[to].id),
+                sourceVariantId: prev.states[from].id, target: { kind: 'component' },
+              }) }));
+              setStateIndex(from);
+              setEdge(id);
+            }}
+            onDuplicate={() => handleAddState(true)} onDelete={handleDeleteState} onRename={handleRenameState}
+            onEdit={i => { setStateIndex(i); setInspectorTab('design'); }}
+            undo={handleUndo} redo={handleRedo} canUndo={!!history.past.length} canRedo={!!history.future.length}
+          /> : <CanvasStage
+            startId={project.interactionGraph?.startingVariantId}
             key={`canvas-${activeId}`}
             boardBackground={boardBackground}
             gradientChannel={inspectorTab === 'design' ? gradientChannel : null}
@@ -2161,12 +2147,7 @@ export default function Playground({
             onFitArtwork={handleFitArtwork}
             onZoomToSelection={handleZoomToSelection}
             onSelectState={setStateIndex}
-            onEditStatePrototype={idx => {
-              setStateIndex(idx);
-              setInspectorTab('prototype');
-            }}
-            onAddState={handleAddState}
-            onDeleteState={handleDeleteState}
+            onAddState={() => handleAddState()}
             onBeginGesture={handleBeginGesture}
             onEndGesture={handleEndGesture}
             onMoveRoot={moveRoot}
@@ -2175,7 +2156,7 @@ export default function Playground({
             onAltDuplicate={handleAltDuplicate}
             onRecordDuplicationDisplacement={handleRecordDuplicationDisplacement}
             onCreateDrawnShape={(shapeType, rect) => insertShapeLayer(shapeType, rect)}
-          />
+          />}
 
           <PrecisionScrubContext.Provider value={{ scope: scrubScope, begin: beginPrecisionScrub }}>
           <PropertiesPanel
@@ -2197,7 +2178,6 @@ export default function Playground({
             onNativeTextAnimationChange={setNativeTextAnimation}
             pointEdit={pointEdit}
             onCommitVectorGeometry={commitVectorGeometry}
-            onSetVectorGeometryScope={setVectorGeometryScope}
             onStartPointEdit={id => {
               setActiveTool('select');
               setPointEdit({ layerId: id, anchorIds: [] });
@@ -2205,7 +2185,12 @@ export default function Playground({
             onDeleteVectorAnchors={deleteVectorAnchors}
             preview={preview}
             inspectorTab={inspectorTab}
-            onChangeInspectorTab={setInspectorTab}
+            selectedEdge={edge} onSelectEdge={setEdge}
+            onChangeInspectorTab={tab => {
+              if (tab === 'prototype') { chooseTool('select'); setPointEdit(null); setSpacePanning(false); }
+              setEdge(null);
+              setInspectorTab(tab);
+            }}
             motionEngine={motionEngine}
             states={project.states}
             stateIndex={stateIndex}

@@ -8,6 +8,7 @@ export type MaterialOption<T extends string> = {
   value: T;
   label: string;
   disabled?: boolean;
+  description?: string;
   group?: string;
   icon?: ReactNode;
 };
@@ -155,7 +156,7 @@ export function MaterialSelect<T extends string>({
   const overlayRoot = trigger.current?.closest('dialog') ?? (typeof document === 'undefined' ? null : document.body);
   return <>
     <button ref={trigger} type="button" className={'material-select ' + className} role="combobox"
-      aria-label={label} aria-expanded={expanded} aria-haspopup="listbox" aria-controls={id}
+      aria-description={options[selected]?.description} aria-label={label} aria-expanded={expanded} aria-haspopup="listbox" aria-controls={id}
       aria-activedescendant={expanded && active >= 0 ? `${id}-${active}` : undefined}
       data-select-value={value} disabled={disabled || !enabled.length}
       onClick={() => expanded ? setOpen(false) : show()} onKeyDown={onKeyDown} onBlur={() => setOpen(false)}>
@@ -178,6 +179,7 @@ export function MaterialSelect<T extends string>({
           {option.group && option.group !== options[index - 1]?.group &&
             <div className="material-select-group" aria-hidden="true">{option.group}</div>}
           <div id={`${id}-${index}`} role="option" data-option-index={index} data-option-value={option.value}
+            title={option.description} aria-description={option.description}
             aria-selected={index === selected} aria-disabled={option.disabled || undefined}
             className={'material-select-option' + (index === active ? ' is-active' : '')}
             onPointerMove={event => { if (event.pointerType === 'mouse' && !option.disabled) setActive(index); }}

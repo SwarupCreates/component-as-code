@@ -7,10 +7,10 @@
 3. UI-QA-R4 Library and Export refinement and durable project context. Technically complete and manually accepted 31/31.
 4. UI-QA-R5 export-only engine selection and modal polish. See [verification and review status](../handoff.md).
    - UI-QA-R5B follows with shared Material 3 inspector sliders, stroke trim controls and responsive gradient rows.
-5. INT-01A canonical directed interaction graph and migration. Next implementation.
-6. INT-01B visual Prototype workspace. Depends on INT-01A.
-7. INT-01C intelligent variant duplication and interaction defaults. Depends on INT-01A–B.
-8. INT-01D graph execution and export verification.
+5. INT-01A canonical directed interaction graph and migration. [Technically verified](interactions.md), manual review pending.
+6. INT-01B visual Prototype workspace. [Technically verified](interactions.md#int-01b-visual-authoring), manual review pending.
+7. INT-01C intelligent variant duplication and interaction defaults. [Technically verified](interactions.md#int-01c-duplication-and-defaults), manual review pending.
+8. INT-01D graph execution and export verification. Next assignment.
 9. 7R.4M-A4–A5 animated typography export parity and acceptance.
 10. 7R.4M-B state-triggered Text Motion presets.
 11. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.
@@ -19,13 +19,13 @@
 14. WEB-01 Home and Components experience.
 15. Responsive layout, advanced geometry, production and multi-framework exports, performance, portability, cloud and the community registry in dependency order.
 
-An earlier homepage foundation requires separate authorization. Milestones after UI-QA-R5B are approved and planned unless marked exploratory. Technical and manual acceptance are pending for those milestones.
+An earlier homepage foundation requires separate authorization. Milestones after INT-01C are approved and planned unless marked exploratory. Technical and manual acceptance are pending for those milestones.
 
 ## INT-01 directed interaction graph
 
-INT-01A evolves the existing canonical state model into a directed graph. Preserve stable variant IDs and visual overrides, migrate every existing interaction, and store an explicit starting variant. Support multiple incoming and outgoing edges, bidirectional connections, branching and loops with bounded execution and cancellation. Connections carry triggers, transition timing and layer or text targets. Keep room for conditional actions and sequencing. The graph editor and runtime operate on the same project.
+INT-01A evolves the existing canonical state model into a directed graph. Preserve stable variant IDs and visual overrides, migrate every existing interaction, and store an explicit starting variant. Support multiple incoming and outgoing edges, bidirectional connections, branching and loops in the model. Bounded execution and cancellation belong to INT-01D. Connections carry triggers, transition timing and a component target with room for future layer or text targets. Keep room for conditional actions and sequencing. The graph editor and runtime operate on the same project.
 
-INT-01B gives Prototype a dedicated canvas of actually rendered variants, with the established Material visual language and Figma's interactive component prototyping workflow as a reference. Design edits one variant with a compact selector. Preserve the bottom state pane until its functionality has a complete replacement. Fit the starting variant initially, support variant duplication and free arrangement, show the starting variant, and provide independent graph pan, zoom and Fit all. Place handles on each variant, support dragging directional connections, show interactive midpoint Add interaction pills and configured summaries, and expose an inspector for the selected node or connection. Double-click a node to edit it in Design. Store graph positions independently of authored component geometry. Preview remains the interactive playback surface.
+INT-01B gives Prototype a dedicated canvas of actually rendered variants, with the established Material visual language and Figma's interactive component prototyping workflow as a reference. Design edits one variant with a compact selector. The Design selector and Prototype node actions replace the bottom state pane. Fit the starting variant initially, support variant duplication and free arrangement, show the starting variant, and provide independent graph pan, zoom and Fit all. Place handles on each variant, support dragging directional connections, show interactive midpoint Add interaction pills and configured summaries, and expose an inspector for the selected node or connection. Double-click a node to edit it in Design. Store graph positions independently of authored component geometry. Preview remains the interactive playback surface.
 
 INT-01C copies applicable rules when cloning a variant. Preserve trigger, preset and timing parameters, allocate independent interaction IDs and validate destination references. A new interaction can suggest settings from the preceding configured variant or the nearest earlier configured variant. Use the standard default when no earlier rule applies. Never overwrite an authored interaction or keep a live link to a copied configuration. Copied parameters and explicitly connected destinations remain independent.
 

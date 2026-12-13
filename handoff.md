@@ -1,5 +1,37 @@
 # CAC Handoff
 
+## INT-01C technically verified · 2026-12-13
+
+Branch `feature/firstcommit-v1.0` at `b127341`. Existing INT-01A/B edits preserved, no commit or push. [Portable context](CHATGPT-CONTEXT.md) · [Duplication and defaults](docs/interactions.md#int-01c-duplication-and-defaults) · [Manual review](docs/overnight-review.md)
+
+- Prototype Duplicate copies artwork and configured outgoing rules in one undoable graph edit. Independent IDs, deep timing copies, explicit destinations, remapped self-loops and untouched incoming edges. Design Add stays artwork-only. No new asset binaries per variant.
+- Inspector and dragged connections suggest the nearest earlier variant's first configured trigger and timing. Drafts store suggestedTrigger with trigger none until applied or explicitly changed. A dragged destination always wins. Without an earlier rule, explicit inspector Add retains Click and Quick. The shared metadata drives icons, labels and accessible descriptions. The updated official Material subset covers 73 registry symbols.
+- Passed production, Pages, check:interactions, check:prototype, [check:interaction-defaults](scripts/check-interaction-defaults-browser.mjs), check:timing and check:exports. Chromium and WebKit verified all 73 symbols, action and trigger changes, clone independence, destination preservation, history, project switching, reload and zero graph-edit compilation marks. Reviewed light, dark, custom and zoom captures in C:/workspace/cac-intc. Existing bundle warnings remain. Local port 4317 available.
+- Manual INT-01A/B/C, R5 and slider review and physical devices remain pending. Dense routing and first-match playback limitations remain. Keep the W/H 240 px issue and full suite for 7R.5. **Next assignment** INT-01D graph execution and cross-engine export verification, unstarted.
+
+## INT-01B technically verified · 2026-12-13
+
+Branch `feature/firstcommit-v1.0` at `b127341`. Preserved uncommitted INT-01A work. ENG-01 accepted 33/33 and R4 accepted 31/31. [Portable context](CHATGPT-CONTEXT.md) · [Architecture](docs/interactions.md#int-01b-visual-authoring) · [Manual checklist](docs/overnight-review.md)
+
+- Design uses a Material variant picker and Add button. The permanent strip is retired. Prototype renders actual static artwork with a separate camera, graph-only moves, start selection, rename, duplicate, confirmed deletion and return to Design. Canonical edges support drag/drop, cancellation, directional paths and inspector selection. New connections stay inactive until configured. No new dependencies.
+- Removed geometry scope UI. Base edits retain shared behavior and any explicit override. Secondary path edits stay local. Six scalars use 16 px icons, 4 px gaps before 52 px value columns, a 6 px gap to the rail and a focus overlay anchored to the value cell. The measured desktop rail grew from 187.22 to 203.22 px.
+- Passed production, GitHub Pages, check:interactions, check:exports, [check:prototype](scripts/check-prototype-browser.mjs), project engines, state typography, path morph and R5B/trim fixtures. Chromium and WebKit covered disposable legacy migration, local fonts, editing, branching and reciprocal links, cancellation, history, save/reload, zoom/pan, touch controls, Preview and isolated exports. Chromium simulated a touch connector drag. Zero compiler marks during graph editing. Viewport and inspector checks at 240, 260, 280, 300, 320 and 375 px. Reviewed captures in C:/workspace/cac-intb. Local http://127.0.0.1:4317/#playground returned 200. Vite dependency and chunk size warnings remain.
+- Dense graphs may require repositioning or zoom. First-match playback remains in effect. R5, R5B, INT-01A/B manual review and physical devices remain pending. The full suite, including updated legacy fixture selectors, and 240 px W/H issue stay at 7R.5.
+- **Next assignment** INT-01C intelligent variant duplication and interaction defaults. No inheritance policies, advanced execution or animated typography export work started.
+
+## INT-01A technically verified · 2026-12-13
+
+On `feature/firstcommit-v1.0` at `b127341`, uncommitted. ENG-01 accepted 33/33 and R4 accepted 31/31. [Architecture and audit](docs/interactions.md) · [Portable context](CHATGPT-CONTEXT.md)
+
+- Schema v3 persists one ordered graph with stable state and connection IDs, explicit start and separate node coordinates. Existing Prototype, Preview and codegen consume derived rules. Changes use the existing history. Migration validates before saving and preserves unreadable entries. Library imports, per-layer SVG timing and engine-specific lazy compilation remain supported.
+- Passed production and Pages builds, check:exports, [check:interactions A–I](scripts/check-interactions.mjs), timing, grouping, vectors and Library checks. Focused Chromium and WebKit passed project migration, interaction creation and undo/redo, variant editing, reload, engine conversion and cache, isolated export, state typography, native paths, timing, trim and three-engine output. Updated the native path test to check caps on open paths and joins on closed paths. Build warnings about dependency directives and bundle sizes remain.
+- Manual graph review and physical-device checks pending. The existing first-match runtime continues. Branching and cycles are verified at model level only. No advanced execution, intelligent defaults or animated typography export parity in this batch. Full regression stays at 7R.5.
+- **Next assignment** is INT-01B, the [visual Prototype workspace](docs/interactions.md#int-01b-contract). No workspace implementation started. Local development URL is http://127.0.0.1:4317/#playground.
+
+## INT-01A baseline on feature/firstcommit-v1.0 at b127341
+
+The supplied left-value layout was absent. Reconciled icon, fixed 52 px editable value and flexible right-edge track, including long-value overlay and assertions. Production build and focused R5B Chromium/WebKit passed at 240–375 px including trim Preview/export. R5A corresponds to verified R5 below. R5 and R5B manual review remains pending. Keep the separate 240 px W/H issue for 7R.5. [Interaction audit](docs/interactions.md).
+
 ## UI-QA-R5B-R4 compact value column
 
 - The six scalar rows use a fixed 52 CSS px value column at default text size. The desktop rail grew from 159.22 to 187.22 CSS px in both engines. The value starts 8 CSS px after the rail. The value wrapper has zero inline padding and margin.

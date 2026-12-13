@@ -1,3 +1,4 @@
+import { selectVariant } from './variant-fixture.mjs';
 import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
@@ -241,7 +242,7 @@ async function checkStrokePatterns(context, origin) {
   await page.locator('.state-inline-name-btn').click();
   await field('State name').fill('Revealed');
   await field('State name').press('Enter');
-  await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+  await page.locator('.graph-node').first().click();
   await button('Add interaction').click();
   await chooseField(field('Interaction trigger').last(), 'while-hovering');
   await chooseField(field('Destination state').last(), { label: 'Revealed' });
@@ -427,11 +428,11 @@ async function checkOrientation(context, origin) {
   await page.locator('.state-inline-name-btn').click();
   await field('State name').fill('Flipped');
   await field('State name').press('Enter');
-  await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+  await page.locator('.graph-node').first().click();
   await button('Add interaction').click();
   await chooseField(field('Interaction trigger').last(), 'while-hovering');
   await chooseField(field('Destination state').last(), { label: 'Flipped' });
-  await page.locator('.state-option').filter({ hasText: 'Flipped' }).click();
+  await selectVariant(page, 'Flipped', 'Prototype');
   await page.reload();
   await group.waitFor();
   const reloaded = await readPoint(source);
@@ -630,7 +631,7 @@ async function checkPrecisionInspector(context, origin) {
   assert.equal(await read('Rotation'), -27.25);
   await button('Undo (Ctrl+Z)').click();
   assert.equal(await read('Rotation'), -45.5);
-  await button('Default').click();
+  await selectVariant(page, 'Default');
   await row('shape').click();
   assert.equal(await read('Rotation'), -27.25);
 
@@ -815,10 +816,10 @@ async function checkPrecisionScrub(context, origin) {
   assert.equal(await read('Rotation'), inherited - 12);
   point = await begin('Rotation');
   await move(point, -24);
-  await button('Default').dispatchEvent('click');
+  await selectVariant(page, 'Default');
   await page.mouse.up();
   assert.equal(await read('Rotation'), inherited);
-  await button('State 2').click();
+  await selectVariant(page, 'State 2');
   assert.equal(await read('Rotation'), inherited - 12);
   await saved();
   await page.reload();
@@ -1227,7 +1228,7 @@ async function checkMaterialControls(context, origin) {
   await button('Select shape Rectangle').click();
   await button('Add state').click();
   await page.getByRole('tab', { name: 'Prototype' }).click();
-  await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+  await page.locator('.graph-node').first().click();
   await button('Add interaction').click();
   const inspector = page.locator('.inspector');
   const trigger = page.getByRole('combobox', { name: 'Interaction trigger' }).last();

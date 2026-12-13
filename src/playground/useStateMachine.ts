@@ -35,13 +35,14 @@ export function useStateInteractionMachine(
   states: ComponentState[],
   options: {
     enabled: boolean;
+    startingVariantId?: string;
     controlledSelected?: boolean;
     onSelectedChange?: (selected: boolean) => void;
     stateOverride?: string;
     onPlayStateChange?: (paused: boolean) => void;
   },
 ) {
-  const base = getBaseState(states);
+  const base = states.find(s => s.id === options.startingVariantId) ?? getBaseState(states);
   const selectedState = states.find(s => s.name.trim().toLowerCase() === 'selected');
 
   const [activeStateId, setActiveStateId] = useState<string>(base.id);

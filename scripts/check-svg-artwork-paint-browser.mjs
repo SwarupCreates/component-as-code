@@ -283,7 +283,7 @@ async function checkTransitions(context, origin) {
   await page.locator('.state-inline-name-btn').click();
   await c.field('State name').fill('Gradient');
   await c.field('State name').press('Enter');
-  await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+  await page.locator('.graph-node').first().click();
   await c.button('Add interaction').click();
   await chooseField(c.field('Interaction trigger').last(), 'while-hovering');
   await chooseField(c.field('Destination state').last(), { label: 'Gradient' });

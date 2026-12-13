@@ -1,6 +1,16 @@
 // Official Material Symbols Outlined ligatures. When adding a name, update the
 // Google Fonts subset documented in THIRD_PARTY_NOTICES.md and check:browser.
 export const iconRegistry = {
+  activate: 'ads_click',
+  drag: 'open_with',
+  press: 'touch_app',
+  keyboard: 'keyboard',
+  gamepad: 'sports_esports',
+  enter: 'login',
+  leave: 'logout',
+  delay: 'timer',
+  changeTo: 'swap_horiz',
+  playPause: 'play_pause',
   file: 'description',
   text: 'title',
   edit: 'edit',

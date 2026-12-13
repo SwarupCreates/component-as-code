@@ -1,54 +1,13 @@
+import { selectVariant, variantNames } from './variant-fixture.mjs';
 import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine, chooseProjectEngine } from './project-engine-fixture.mjs';
 import { chooseField, fieldValue } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { transform } from 'esbuild';
+import { checkRenderedSymbols, officialSymbols } from './symbol-fixture.mjs';
 import { webkit } from 'playwright-core';
 import { preview } from 'vite';
 import { checkNativePaths } from './check-native-path-browser.mjs';
-
-const { code: registryModule } = await transform(
-  await readFile(new URL('../src/components/iconRegistry.ts', import.meta.url), 'utf8'),
-  { loader: 'ts', format: 'esm' },
-);
-const { iconRegistry } = await import('data:text/javascript,' + encodeURIComponent(registryModule));
-const officialSymbols = [...new Set(Object.values(iconRegistry))];
-assert.ok(officialSymbols.every(name => /^[a-z][a-z0-9_]*$/.test(name)));
-
-async function checkRenderedSymbols(page, names = []) {
-  const invalid = await page.evaluate(async names => {
-    const faces = await document.fonts.load('24px "Material Symbols Outlined"');
-    if (!faces.length) return ['missing local icon font'];
-    const specimens = names.map(name => {
-      const el = document.createElement('span');
-      el.className = 'symbol';
-      el.textContent = name;
-      el.style.cssText = 'position:absolute;visibility:hidden;font-size:24px';
-      document.body.append(el);
-      return el;
-    });
-    const visible = [...document.querySelectorAll('.symbol[data-symbol]')].filter(el => el.offsetWidth);
-    const bad = [];
-    for (const el of [...specimens, ...visible]) {
-      const style = getComputedStyle(el);
-      const measured = document.createElement('span');
-      measured.className = 'symbol';
-      measured.textContent = el.textContent;
-      measured.style.cssText = `position:absolute;visibility:hidden;font-size:${style.fontSize};font-variation-settings:${style.fontVariationSettings}`;
-      document.body.append(measured);
-      const range = document.createRange();
-      range.selectNodeContents(measured);
-      const width = range.getBoundingClientRect().width;
-      const size = parseFloat(style.fontSize);
-      measured.remove();
-      if (width < size * 0.9 || width > size * 1.1) bad.push([el.textContent, width, size]);
-    }
-    specimens.forEach(el => el.remove());
-    return bad;
-  }, names);
-  assert.deepEqual(invalid, [], 'Expected all icons to resolve to a single official ligature');
-}
 
 // Exercise the built site, including its real HTTP headers and popup handoff.
 const site = await preview({ preview: { host: '127.0.0.1', port: 0 } });
@@ -97,7 +56,7 @@ try {
   assert.equal(await page.locator('.empty-board-hint').count(), 0);
   // Verify empty initial drawing board.
   assert.equal(await page.locator('.layer-item').count(), 0);
-  assert.equal(await page.locator('.state-option').count(), 1);
+  assert.equal((await variantNames(page)).length, 1);
   const emptyOriginDelta = await page.evaluate(() => {
     const dot = document.querySelector('.origin-dot').getBoundingClientRect();
     const comp = document.querySelector('.artboard .composition-root').getBoundingClientRect();
@@ -220,12 +179,12 @@ try {
   await page.locator('.state-inline-name-btn').click();
   await page.getByLabel('State name', { exact: true }).fill('Hover');
   await page.getByLabel('State name', { exact: true }).press('Enter');
-  await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+  await selectVariant(page, 'Default', 'Prototype');
   await button('Add interaction').click();
   await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'while-hovering');
   await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'Hover' });
 
-  await button('Hover').click();
+  await selectVariant(page, 'Hover');
   await button('Add state').click();
   await page.getByRole('tab', { name: 'Prototype' }).click();
   await page.locator('.state-inline-name-btn').click();
@@ -237,48 +196,32 @@ try {
   await page.locator('.layer-item[data-layer-kind=shape]').locator('.layer-row').click();
   await page.getByLabel('Fill hex value', { exact: true }).fill('#abcfab');
 
-  await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+  await selectVariant(page, 'Default', 'Prototype');
   await button('Add interaction').click();
   await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'on-click');
   await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'Selected' });
 
-  await page.getByRole('button', { name: /Edit Hover interactions/ }).click();
+  await selectVariant(page, 'Hover', 'Prototype');
   await button('Add interaction').click();
   await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'on-click');
   await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'Selected' });
 
-  await page.getByRole('button', { name: /Edit Selected interactions/ }).click();
+  await selectVariant(page, 'Selected', 'Prototype');
   await button('Add interaction').click();
   await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'on-click');
   await chooseField(page.getByRole('combobox', { name: 'Destination state', exact: true }).last(), { label: 'Default' });
 
   // Add a 4th state to preserve test coverage for State 4 too, then verify browser reload restores everything!
-  await button('Default').click();
+  await selectVariant(page, 'Default');
   await button('Add state').click();
-  assert.equal(await page.locator('.state-option').count(), 4);
-  const dockMetrics = await page.evaluate(() => {
-    const stateRect = document.querySelector('.state-option').getBoundingClientRect();
-    const addRect = document.querySelector('.state-add-btn').getBoundingClientRect();
-    const addIconRect = document.querySelector('.state-add-mini').getBoundingClientRect();
-    const addLabelRect = document.querySelector('.state-add-btn > span:last-child').getBoundingClientRect();
-    const delBtn = document.querySelectorAll('.state-delete-btn')[2];
-    const delRect = delBtn.getBoundingClientRect();
-    const glyphRect = delBtn.querySelector('[data-symbol="close"]').getBoundingClientRect();
-    return {
-      heightDiff: Math.abs(stateRect.height - addRect.height),
-      plusAboveLabel: addIconRect.bottom <= addLabelRect.top + 1,
-      dx: Math.abs((glyphRect.left + glyphRect.width / 2) - (delRect.left + delRect.width / 2)),
-      dy: Math.abs((glyphRect.top + glyphRect.height / 2) - (delRect.top + delRect.height / 2)),
-    };
-  });
-  assert.ok(dockMetrics.heightDiff <= 2, `Expected matching Add State height, diff=${dockMetrics.heightDiff}`);
-  assert.ok(dockMetrics.plusAboveLabel, 'Expected plus slot above Add state label');
-  assert.ok(dockMetrics.dx <= 1 && dockMetrics.dy <= 1, `Expected centered delete cross, dx=${dockMetrics.dx}, dy=${dockMetrics.dy}`);
+  assert.equal((await variantNames(page)).length, 4);
+  assert.equal(await page.locator('.state-strip').count(), 0);
+  assert.ok(await page.getByLabel('Design variant',{exact:true}).isVisible());
   await page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await page.reload();
   await page.locator('.artboard').waitFor();
   assert.equal(await page.locator('.layer-item').count(), 2);
-  assert.equal(await page.locator('.state-option').count(), 4);
+  assert.equal((await variantNames(page)).length, 4);
 
   await button('Preview').click();
   const editorCard = button('Interact with component preview');
@@ -429,7 +372,7 @@ try {
   await page.keyboard.press('Escape');
   const mobileOverflow = await page.evaluate(() => {
     const bar = document.querySelector('.workbar');
-    const strip = document.querySelector('.state-strip');
+    const strip = document.querySelector('.variant-picker');
     return Math.max(
       document.documentElement.scrollWidth - window.innerWidth,
       bar.scrollWidth - bar.clientWidth,
@@ -447,12 +390,12 @@ try {
   await savedDialog.getByRole('button', { name: 'New blank board' }).click();
   await button('Create component').click();
   assert.equal(await page.locator('.layer-item').count(), 0);
-  assert.equal(await page.locator('.state-option').count(), 1);
+  assert.equal((await variantNames(page)).length, 1);
   await page.getByRole('button', { name: 'My Files', exact: true }).click();
   await savedDialog.locator('.my-file-row').filter({ has: page.locator('[title="Exported TSX"]') })
     .getByRole('button', { name: 'Open Untitled' }).click();
   assert.equal(await page.locator('.layer-item').count(), 2);
-  assert.equal(await page.locator('.state-option').count(), 4);
+  assert.equal((await variantNames(page)).length, 4);
 
   // Verify storage error save-status path when localStorage.setItem fails.
   await page.evaluate(() => {
@@ -491,16 +434,19 @@ try {
 
   // Verify secondary state keyboard delete and clean removal.
   await button('Add state').click();
-  assert.equal(await page.locator('.state-option').count(), 5);
-  await page.locator('.state-delete-btn').last().focus();
+  assert.equal((await variantNames(page)).length, 5);
+  await page.getByRole('tab',{name:'Prototype'}).click();
+  await button('Delete variant').focus();
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator('.state-option').count(), 4);
+  await page.getByRole('dialog').getByRole('button',{name:'Delete',exact:true}).click();
+  await page.getByRole('tab',{name:'Design'}).click();
+  assert.equal((await variantNames(page)).length, 4);
 
   // Verify Prototype triggers, delays, curve/spring editors, and Anime.js / CSS engines end-to-end.
   await page.locator('.layer-panel .root-row').click();
-  await button('State 4').click();
+  await selectVariant(page, 'State 4');
   await page.getByLabel('Rotation', { exact: true }).fill('-15');
-  await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+  await selectVariant(page, 'Default', 'Prototype');
   await button('Add interaction').click();
   await chooseField(page.getByRole('combobox', { name: 'Interaction trigger', exact: true }).last(), 'key-gamepad');
   await button('Capture key or gamepad button').last().click();
@@ -1052,7 +998,7 @@ try {
   assert.equal(await sPage.locator('.layer-item').count(), 2);
 
   // Add second state, animate preview across Framer Motion & export TSX code cleanly.
-  await sPage.locator('.state-add-btn').click();
+  await sPage.getByRole('button',{name:'Add state'}).click();
   await sButton('Preview').click();
   await sPage.locator('.preview-hit svg.shape-vector-surface path').first().waitFor();
   await sButton('Design').click();
@@ -1101,7 +1047,7 @@ try {
   await b2Button('Add shape').click();
   await b2Page.getByRole('menuitem', { name: /All 27 shapes/ }).click();
   await b2Page.getByRole('button', { name: 'Select shape Circle' }).click();
-  await b2Page.locator('.state-add-btn').click();
+  await b2Page.getByRole('button',{name:'Add state'}).click();
   await b2TabRole('Prototype').click();
   await b2Page.locator('.state-inline-name-btn').click();
   await b2Page.getByLabel('State name', { exact: true }).fill('Hover');
@@ -1110,7 +1056,7 @@ try {
   await b2Page.locator('.layer-panel .root-row').click();
   await b2Page.getByLabel('Rotation', { exact: true }).fill('25');
 
-  await b2Button('Default').click();
+  await selectVariant(b2Page, 'Default');
   await b2Button('Add state').click();
   await b2TabRole('Prototype').click();
   await b2Page.locator('.state-inline-name-btn').click();
@@ -1121,7 +1067,7 @@ try {
   await b2Page.getByLabel('Rotation', { exact: true }).fill('-22');
 
   // Configure Default -> Hover (While hovering, 140ms delay) and Default -> Selected (On click, 0ms delay).
-  await b2Button('Default').click();
+  await selectVariant(b2Page, 'Default');
   await b2TabRole('Prototype').click();
   await b2Button('Add interaction').click();
   const hoverCard = b2Page.locator('.interaction-card.is-open');
@@ -1156,7 +1102,7 @@ try {
   await tempCard.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).fill('0');
 
   // Configure Hover -> Default (Mouse leave, 240ms delay) independently.
-  await b2Button('Hover').click();
+  await selectVariant(b2Page, 'Hover', 'Prototype');
   await b2Button('Add interaction').click();
   const leaveCard = b2Page.locator('.interaction-card.is-open');
   await chooseField(leaveCard.getByRole('combobox', { name: 'Interaction trigger', exact: true }), 'mouse-leave');
@@ -1177,7 +1123,7 @@ try {
   };
 
   // Preview runtime timing, cancellation & re-entry tests.
-  await b2Button('Default').click();
+  await selectVariant(b2Page, 'Default');
   await b2Button('Preview').click();
   const previewBtn = b2Button('Interact with component preview');
   await b2Page.mouse.move(4, 4);
@@ -1302,7 +1248,7 @@ try {
   await b2Page.locator('.artboard').waitFor();
   await b2TabRole('Prototype').click();
   assert.equal(await b2Page.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).first().inputValue(), '110');
-  await b2Button('Hover').click();
+  await selectVariant(b2Page, 'Hover', 'Prototype');
   assert.equal(await b2Page.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).first().inputValue(), '170');
   // Persist migrated schema cleanly and verify reload retains clean migrated rules without legacy keys.
   await b2Page.getByRole('spinbutton', { name: 'Transition delay ms', exact: true }).first().fill('175');
@@ -1428,7 +1374,7 @@ try {
   assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /CloudStack/);
   const layerNames = await libPage.locator('.layer-item .layer-name').allTextContents();
   assert.deepEqual(layerNames, ['Expanded artwork', 'GCP Group', 'GCP Icon', 'GCP Card', 'AWS Group', 'AWS Icon', 'AWS Card', 'Azure Group', 'Azure Icon', 'Azure Card', 'Collapsed artwork', 'GCP Outline Group', 'GCP Outline Icon', 'GCP Outline Card', 'AWS Outline Group', 'AWS Outline Icon', 'AWS Outline Card', 'Azure Outline Group', 'Azure Outline Icon', 'Azure Outline Card']);
-  const stateNames = await libPage.locator('.state-option').allTextContents();
+  const stateNames = await variantNames(libPage);
   assert.deepEqual(stateNames, ['Collapsed', 'Expanded']);
 
   await libPage.getByRole('tab', { name: 'Prototype' }).click();
@@ -1494,7 +1440,7 @@ try {
   await libPage.waitForFunction(() => location.hash === '#playground');
   await libPage.locator('.artboard').waitFor();
   assert.match(await libPage.getByRole('button', { name: /File name:/ }).textContent(), /TiltCard/);
-  assert.deepEqual(await libPage.locator('.state-option').allTextContents(), ['Default', 'Hover', 'Selected']);
+  assert.deepEqual(await variantNames(libPage), ['Default', 'Hover', 'Selected']);
   await libPage.getByRole('button', { name: 'My Files', exact: true }).click();
   const multiSaved = libPage.getByRole('region', { name: 'My Files' });
   await multiSaved.getByRole('button', { name: 'Open MyCloud' }).waitFor();
@@ -1609,7 +1555,7 @@ try {
     menus: document.querySelectorAll('.state-context-menu').length,
   }));
   assert.deepEqual(dockClutterCount, { renameBtns: 0, dockInputs: 0, menus: 0 });
-  await b5Page.locator('.state-option').first().dblclick();
+  await b5Page.getByLabel('Design variant',{exact:true}).focus();
   assert.equal(await b5Page.locator('.state-rename-input').count(), 0);
 
   // Switch to Prototype tab: minimal click-to-edit inline button (no visible boxed form input at rest).
@@ -1623,7 +1569,7 @@ try {
     const hint = document.querySelector('.state-inline-name-btn .file-edit-hint');
     return hint && Number(getComputedStyle(hint).opacity) > 0.9;
   });
-  assert.equal(await b5Page.locator('.proto-inspector .state-pill').textContent(), 'Base · Default');
+  assert.equal(await inlineNameBtn.locator('span').first().textContent(), 'Default');
 
   // 1) Rename base state (Default -> 'Resting') via minimal click-to-edit + Enter.
   await inlineNameBtn.click();
@@ -1632,12 +1578,12 @@ try {
   await stateInput.fill('  Resting  ');
   await stateInput.press('Enter');
   await stateInput.waitFor({ state: 'detached' });
-  assert.equal(await b5Page.locator('.canvas-label').textContent(), 'Resting');
-  assert.equal(await b5Page.locator('.inspector-tab-head .state-pill').textContent(), 'Base · Resting');
-  assert.equal(await b5Page.locator('.proto-inspector .state-pill').textContent(), 'Base · Resting');
+  assert.equal(await b5Page.locator('.graph-node.selected .graph-title button').last().textContent(), 'Resting');
+  assert.equal(await b5Page.locator('.graph-node.selected [title="Starting variant"]').count(), 1);
+  assert.equal(await inlineNameBtn.locator('span').first().textContent(), 'Resting');
 
   // 2) Select 'Hover' -> click inline name -> type -> Escape cancels without altering name.
-  await b5Page.getByRole('button', { name: 'Hover', exact: true }).click();
+  await selectVariant(b5Page, 'Hover', 'Prototype');
   await inlineNameBtn.click();
   await stateInput.waitFor();
   await stateInput.fill('AbortedHover');
@@ -1649,12 +1595,12 @@ try {
   await inlineNameBtn.click();
   await stateInput.waitFor();
   await stateInput.fill('  Raised Hover  ');
-  await b5Page.locator('.artboard').click({ position: { x: 20, y: 20 } });
+  await b5Page.locator('.graph-board').click({ position: { x: 20, y: 20 } });
   await stateInput.waitFor({ state: 'detached' });
   await b5Page.getByRole('button', { name: 'Raised Hover', exact: true }).waitFor();
 
   // 4) Select 'Selected' -> empty & duplicate validation keep editor open on Enter, then valid commit succeeds.
-  await b5Page.getByRole('button', { name: 'Selected', exact: true }).click();
+  await selectVariant(b5Page, 'Selected', 'Prototype');
   await inlineNameBtn.click();
   await stateInput.waitFor();
   await stateInput.fill('   ');
@@ -1669,14 +1615,14 @@ try {
   await b5Page.getByRole('button', { name: 'Picked "One"!', exact: true }).waitFor();
 
   // Verify Prototype reflects Base state rename + destination selector updates without breaking interaction links.
-  await b5Page.getByRole('button', { name: 'Resting', exact: true }).click();
-  assert.equal(await b5Page.locator('.proto-inspector .state-pill').textContent(), 'Base · Resting');
-  await b5Page.getByRole('button', { name: 'Raised Hover', exact: true }).click();
+  await selectVariant(b5Page, 'Resting', 'Prototype');
+  assert.equal(await inlineNameBtn.locator('span').first().textContent(), 'Resting');
+  await selectVariant(b5Page, 'Raised Hover', 'Prototype');
   assert.match(await b5Page.locator('.interaction-summary-btn').first().textContent(), /Picked "One"!/);
 
   // Batch 5.1 Global Eyedropper verification across Shape, SVG/Icon, and Personalize seed pickers (native mock + unsupported fallback).
   await b5Page.getByRole('tab', { name: 'Design' }).click();
-  await b5Page.getByRole('button', { name: 'Resting', exact: true }).click();
+  await selectVariant(b5Page, 'Resting', 'Prototype');
   await b5Page.locator('.layer-item[data-layer-kind=shape]').locator('.layer-row').click();
   await b5Page.getByRole('button', { name: 'Fill color', exact: true }).click();
 
@@ -1776,7 +1722,7 @@ try {
   await b5Page.waitForFunction(() => document.querySelector('.save-status')?.getAttribute('data-save-status') === 'saved');
   await b5Page.reload();
   await b5Page.locator('.artboard').waitFor();
-  assert.deepEqual(await b5Page.locator('.state-option').allTextContents(), ['Resting', 'Raised Hover', 'Picked "One"!']);
+  assert.deepEqual(await variantNames(b5Page), ['Resting', 'Raised Hover', 'Picked "One"!']);
 
   // Verify Live Preview still executes hover/click transitions across renamed states seamlessly.
   await b5Page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -2181,7 +2127,7 @@ try {
 
   // Select CardGroup, add Hover state, rotate & scale CardGroup, record settled child world rect, then Ungroup (Ctrl+Shift+G) and assert world rect preserved!
   await gPage.locator('.layer-panel .layer-item').first().locator('.layer-row').click();
-  await gPage.locator('.state-add-btn').click();
+  await gPage.getByRole('button',{name:'Add state'}).click();
   await gPage.getByLabel('Rotation', { exact: true }).fill('30');
   await gPage.getByLabel('Scale', { exact: true }).fill('1.25');
   await gPage.getByLabel('Layer opacity', { exact: true }).fill('75');

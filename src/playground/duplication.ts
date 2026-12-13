@@ -195,7 +195,7 @@ export function duplicateSelectionInProject(
   return {
     project: {
       ...project,
-      schemaVersion: 2,
+      schemaVersion: project.schemaVersion === 3 ? 3 : 2,
       layers: nextLayers,
       states: nextStates,
     },
@@ -452,7 +452,7 @@ export function pasteClipboardIntoProject(
   return {
     project: {
       ...targetProject,
-      schemaVersion: 2,
+      schemaVersion: targetProject.schemaVersion === 3 ? 3 : 2,
       layers: nextLayers,
       states: nextStates,
     },

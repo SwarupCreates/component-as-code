@@ -5,7 +5,7 @@ import { normalizeNativeTextFont } from './googleFonts';
 import { createInitialProject } from './defaults';
 import { normalizeHierarchy } from './hierarchy';
 import { normalizeVectorGeometry } from './vectorPath';
-import { migrateLegacyStateDelays } from './motionMath';
+import { migrateGraph } from './interactionGraph';
 import { isShapeType } from './shapes';
 import { ensureGraphicPaintSlots, seedLayerPropsFromSvg } from './svgPaint';
 import { isImportedSvgGraphic, type ComponentProject } from './types';
@@ -36,14 +36,15 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
   if (!Array.isArray(candidate.layers) || !Array.isArray(candidate.states) || candidate.states.length === 0) {
     return null;
   }
+  if (candidate.states.some(st => !st || typeof st !== 'object')) return null;
+  const explicitBase = candidate.schemaVersion === 3 && candidate.states.some(st => st.isBase);
   const normalizedStates = candidate.states.map((st, idx) => ({
     ...st,
-    isBase: idx === 0 ? true : Boolean(st.isBase),
-    interactions: Array.isArray(st.interactions) ? st.interactions : undefined,
+    isBase: Boolean(st.isBase) || (!explicitBase && idx === 0),
     root: st.root && typeof st.root === 'object' ? { ...st.root } : {},
     layers: st.layers && typeof st.layers === 'object' ? { ...st.layers } : {},
   }));
-  const states = migrateLegacyStateDelays(normalizedStates);
+  const states = normalizedStates;
   const rawLayers = candidate.layers
     .filter(layer => layer && typeof layer === 'object' && typeof layer.id === 'string')
     .map(layer => {
@@ -106,7 +107,7 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
   }
 
   // Backfill v1 SVG layer paint seeds non-destructively when svgEditMode / paint unions are absent.
-  const baseState = states[0];
+  const baseState = states.find(state => state.isBase);
   if (baseState) {
     for (const layer of layers) {
       if (layer.kind !== 'icon' || !layer.graphic) continue;
@@ -160,14 +161,19 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
   const boardBackground = typeof candidate.boardBackground === 'string'
     ? parseHexInput(candidate.boardBackground)
     : null;
-  return {
-    schemaVersion: 2,
-    ...(boardBackground ? { boardBackground } : {}),
-    fileName: typeof candidate.fileName === 'string' && candidate.fileName.trim() ? candidate.fileName : 'Untitled',
-    motionEngine: resolveMotionEngine(candidate.motionEngine),
-    layers,
-    states,
-  };
+  try {
+    return migrateGraph({
+      schemaVersion: candidate.schemaVersion,
+      interactionGraph: candidate.interactionGraph,
+      ...(boardBackground ? { boardBackground } : {}),
+      fileName: typeof candidate.fileName === 'string' && candidate.fileName.trim() ? candidate.fileName : 'Untitled',
+      motionEngine: resolveMotionEngine(candidate.motionEngine),
+      layers,
+      states,
+    });
+  } catch {
+    return null;
+  }
 }
 
 function readStorage(key: string): string | null {
@@ -239,7 +245,7 @@ export function hasProjectProgress(project: ComponentProject): boolean {
   if ((project.fileName || 'Untitled').trim() !== 'Untitled') return true;
   const base = project.states[0];
   if (!base) return false;
-  if ((base.interactions?.length ?? 0) > 0) return true;
+  if (project.interactionGraph?.connections.length || (base.interactions?.length ?? 0) > 0) return true;
   return (
     (base.root.x ?? 0) !== 0 ||
     (base.root.y ?? 0) !== 0 ||
@@ -274,7 +280,7 @@ export function loadInitialWorkspace(): {
   const activeOk = collection !== null && setActiveComponentId(freshId);
   return {
     activeId: freshId,
-    project: createInitialProject(),
+    project: migrateGraph(createInitialProject()),
     stateIndex: 0,
     saved,
     saveStatus: activeOk ? 'unsaved' : 'error',
@@ -291,6 +297,12 @@ export function persistActiveComponent(
   if (!collection) return { entries: [], status: 'error' };
   const { entries: existing, items } = collection;
   const prev = existing.find(item => item.id === activeId);
+  if (!prev && items.some(item => isStoredEntry(item, activeId))) return { entries: existing, status: 'error' };
+  try {
+    project = migrateGraph(project);
+  } catch {
+    return { entries: existing, status: 'error' };
+  }
   if (!prev && !options.forceSave && !hasProjectProgress(project)) {
     return { entries: existing, status: setActiveComponentId(activeId) ? 'unsaved' : 'error' };
   }
@@ -363,7 +375,7 @@ export function openProjectFromTemplate(templateProject: ComponentProject): Temp
   }
 
   const newId = createComponentId();
-  const cloned = cloneComponentProject(templateProject);
+  const cloned = migrateGraph(cloneComponentProject(templateProject));
   const created = persistActiveComponent(newId, cloned, 0, { forceSave: true });
   const overallStatus: Exclude<SaveStatus, 'saving'> =
     preserveOk && created.status === 'saved' ? 'saved' : 'error';

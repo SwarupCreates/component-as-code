@@ -1,3 +1,4 @@
+import { projectInteractions } from './interactionGraph';
 import {
   isDirectionalAnimation,
   isSpringEasing,
@@ -59,7 +60,7 @@ function compactInteraction(i: StateInteraction, layers: LayerBase[]) {
 }
 
 export function serializeStatesMetadata(project: ComponentProject): string {
-  const payload = project.states.map(st => ({
+  const payload = projectInteractions(project).map(st => ({
     id: st.id,
     name: st.name,
     interactions: resolveStateInteractions(st, project.states)
@@ -195,7 +196,7 @@ export function buildStateMachineBody({
     `  const [activeStateId, setActiveStateId] = useState(${JSON.stringify(defaultId)});`,
     `  const [paused, setPaused] = useState(false);`,
     `  const [txState, setTxState] = useState({`,
-    `    config: (states[0]?.interactions[0]?.transition ?? { animation: 'smart-animate', easing: 'quick', spring: { stiffness: 300, damping: 20, mass: 1 }, durationMs: 300 })${ts ? ' as TransitionSpec' : ''},`,
+    `    config: (states.find(s => s.id === activeStateId)?.interactions[0]?.transition ?? { animation: 'smart-animate', easing: 'quick', spring: { stiffness: 300, damping: 20, mass: 1 }, durationMs: 300 })${ts ? ' as TransitionSpec' : ''},`,
     `    delayMs: 0,`,
     `    directionSign: 1${ts ? ' as 1 | -1' : ''},`,
     `    key: 0,`,

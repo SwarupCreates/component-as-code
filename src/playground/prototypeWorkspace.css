@@ -1,0 +1,62 @@
+.graph-board {
+  position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate;
+  background: radial-gradient(circle, var(--line) 1px, transparent 1px) 0 0/20px 20px, color-mix(in srgb, var(--tint) 30%, var(--paper));
+  color: var(--ink); touch-action: none; user-select: none; cursor: grab;
+  --accent-graph: var(--md-sys-color-primary);
+}
+.graph-plane { position: absolute; transform-origin: 0 0; }
+.graph-node, .graph-pill, .graph-tools, .graph-actions {
+  position: absolute; background: var(--paper); border: 1px solid var(--line);
+  box-shadow: 0 2px 6px #0001; transform: translate(-50%, -50%);
+}
+.graph-node { width: 192px; height: 168px; border-radius: 16px; cursor: move; }
+.graph-node.selected, .graph-node.target, .graph-pill.selected { outline: 2px solid var(--accent-graph); }
+.graph-node.target { outline-offset: 5px; }
+.graph-art { position: absolute; inset: 32px 2px 2px; border-radius: 3px 3px 14px 14px; overflow: hidden; background: var(--paper); }
+.graph-art, .graph-art * { pointer-events: none !important; }
+.graph-title, .graph-actions, .graph-tools, .graph-pill {
+  display: flex; align-items: center; border-radius: 30px; font-size: 12px; font-weight: 580;
+}
+.graph-title { height: 32px; padding: 0 6px; cursor: default; }
+.graph-title input, .graph-title button:nth-child(2) {
+  min-width: 0; flex: 1; text-align: left; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+  padding: 3px; font: inherit; color: inherit; border-radius: 6px;
+}
+.graph-title input { background: var(--tint); border: 1px solid var(--accent-graph); }
+.graph-title [role=alert] { position: absolute; bottom: 100%; background: var(--paper); padding: 6px; }
+.graph-actions, .graph-tools { padding: 3px; }
+.graph-actions { top: calc(100% + 25px); left: 50%; }
+.graph-tools { left: 50%; bottom: 12px; transform: translateX(-50%); max-width: 98%; }
+.graph-tools > span { font-variant-numeric: tabular-nums; text-align: center; min-width: 40px; }
+.graph-board :is(.graph-tools, .graph-actions) button, .graph-title button:first-child, .graph-port {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--ink);
+}
+.graph-tools button:disabled { opacity: .38; }
+.graph-title button:first-child { width: 26px; height: 26px; color: var(--muted); opacity: .5; }
+.graph-title button:first-child:disabled, .graph-port {
+  background: var(--accent-graph); color: var(--md-sys-color-on-primary); opacity: 1;
+}
+.graph-board button:not(:disabled):hover { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); opacity: 1; }
+.graph-port { position: absolute; right: -13px; top: calc(50% - 13px); width: 26px; height: 26px; cursor: crosshair; }
+.graph-wires { position: absolute; overflow: visible; }
+.graph-wires g { cursor: pointer; }
+.graph-line { fill: none; stroke: var(--accent-graph); stroke-width: 2; }
+.graph-wires .chosen .graph-line { stroke-width: 3; }
+.graph-line.pending { pointer-events: none; stroke-dasharray: 5 4; }
+.graph-pill { max-width: 118px; overflow: hidden; padding: 6px 8px; white-space: nowrap; color: var(--accent-graph); gap: 3px; font-size: 11px; }
+.graph-pill.selected { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.variant-picker { display: flex; gap: 4px; align-items: center; pointer-events: auto; min-width: 0; }
+.variant-picker .material-select { width: auto; max-width: min(13rem, 28vw); background: var(--hud-bg); border-radius: 24px; }
+.variant-picker > button:last-child { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--hud-bg); color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .graph-board { animation: reveal-graph .18s ease-out; }
+  @keyframes reveal-graph { from { opacity: .25; } }
+}
+@media (max-width: 600px) {
+  .graph-tools { bottom: 4px; }
+  .graph-tools > span { display: none; }
+}
+@media (max-width: 340px) {
+  .canvas-hud:has(.variant-picker) { flex-wrap: wrap; row-gap: 4px; }
+  .variant-picker .material-select { max-width: 60vw; }
+}

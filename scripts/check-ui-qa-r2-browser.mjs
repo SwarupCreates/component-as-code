@@ -19,7 +19,7 @@ async function check(page, origin, engine) {
     path: join(captures, engine + '-' + name + '.png'), animations: 'disabled',
   });
   const layout = () => page.evaluate(() => {
-    const dock = document.querySelector('.state-strip').getBoundingClientRect();
+    const dock = document.querySelector('.variant-picker').getBoundingClientRect();
     const toolbar = document.querySelector('.editor-floating-toolbar').getBoundingClientRect();
     const board = document.querySelector('.artboard').getBoundingClientRect();
     return {
@@ -39,7 +39,7 @@ async function check(page, origin, engine) {
     await page.setViewportSize({ width, height: width <= 960 ? 667 : 900 });
     const result = await layout();
     assert.ok(result.sw <= width && result.sh <= result.vh && result.dock <= result.vh &&
-      result.toolbar <= result.dock && result.board > 100, JSON.stringify(result));
+      result.toolbar <= result.vh && result.board > 100, JSON.stringify(result));
     if (width === 240) await shot(page, 'playground-240');
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -113,7 +113,7 @@ async function check(page, origin, engine) {
     const opacity = await field('Layer opacity').boundingBox();
     const track = await field('Layer opacity slider').boundingBox();
     assert.ok(Math.abs(track.y + track.height / 2 - opacity.y - opacity.height / 2) < 1);
-    assert.ok(track.x + track.width <= opacity.x);
+    assert.ok(opacity.x + opacity.width <= track.x);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [label, value] of [['X', '-1234.56'], ['W', '148'], ['Scale', '1.25'], ['Layer opacity', '100']]) {

@@ -15,7 +15,7 @@ export async function checkNativePaint(browser, origin) {
       const swatch = button(title + ' color');
       if (await swatch.getAttribute('aria-expanded') === 'false') await swatch.click();
     };
-    const state = name => page.locator('.state-option').filter({ hasText: name });
+    const state = name => page.locator('.graph-node').filter({ hasText: name });
     const pathRow = page.locator('.layer-item[data-layer-kind="path"] .layer-row').first();
     const groups = page.locator('.layer-item[data-layer-kind="group"] .layer-row');
     await page.goto(origin + '/#playground');
@@ -51,7 +51,7 @@ export async function checkNativePaint(browser, origin) {
     assert.equal(await groups.count(), 2);
     await button('Add state').click();
     await pathRow.click();
-    await chooseField(field('Path geometry scope'), 'state');
+    assert.equal(await page.getByLabel('Path geometry scope').count(), 0);
     await button('Edit points').click();
     const anchor = await board.locator('[data-vector-overlay="points"] [data-vector-anchor]').last().boundingBox();
     assert.ok(anchor);
@@ -99,7 +99,7 @@ export async function checkNativePaint(browser, origin) {
     await page.locator('.state-inline-name-btn').click();
     await field('State name').fill('Crossfade');
     await field('State name').press('Enter');
-    await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+    await page.locator('.graph-node').first().click();
     await button('Add interaction').click();
     await chooseField(field('Interaction trigger').last(), 'while-hovering');
     await chooseField(field('Destination state').last(), { label: 'Painted' });

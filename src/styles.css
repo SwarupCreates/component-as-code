@@ -512,8 +512,6 @@ html.is-theme-transitioning:not(.is-theme-dragging) :is(
   .workspace,
   .inspector,
   .inspector-section,
-  .state-strip,
-  .state-option,
   .mode-btn,
   .personalize-fab,
   .personalize-panel,

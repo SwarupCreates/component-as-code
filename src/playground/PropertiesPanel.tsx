@@ -24,6 +24,7 @@ import {
   getSiblingLayers,
   getTopmostSelectedIds,
 } from './hierarchy';
+import { triggerInfo } from './interactionMetadata';
 import { transitionSummary } from './motionMath';
 import { PrototypePanel } from './PrototypePanel';
 import { SelectionColorsSection } from './SelectionColorsSection';
@@ -79,7 +80,7 @@ type PropertiesPanelProps = {
   onBoardBackgroundChange: (color?: string) => void;
   pointEdit: PointEditSelection | null;
   onCommitVectorGeometry: (id: string, geometry: VectorGeometry, label: string) => void;
-  onSetVectorGeometryScope: (id: string, stateSpecific: boolean) => void;
+
   onStartPointEdit: (id: string) => void;
   onDeleteVectorAnchors: (ids: string[]) => void;
   onRenameLayer: (id: string, name: string) => void;
@@ -122,6 +123,8 @@ type PropertiesPanelProps = {
   onConvertSvg: (id: string) => SvgConversionSummary;
   onUpdateSvgSlotPaint: (layerId: string, slotId: string, paint: VectorPaint) => void;
   onRestoreSvgSlotPaint: (layerId: string, slotId: string) => void;
+  selectedEdge: string | null;
+  onSelectEdge: (id: string | null) => void;
   onRenameState: (stateId: string, name: string) => StateNameValidation;
   onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[], historyLabel?: string) => void;
 };
@@ -707,7 +710,6 @@ export function PropertiesPanel({
   onBoardBackgroundChange,
   pointEdit,
   onCommitVectorGeometry,
-  onSetVectorGeometryScope,
   onStartPointEdit,
   onDeleteVectorAnchors,
   onRenameLayer,
@@ -746,6 +748,7 @@ export function PropertiesPanel({
   onConvertSvg,
   onUpdateSvgSlotPaint,
   onRestoreSvgSlotPaint,
+  selectedEdge, onSelectEdge,
   onRenameState,
   onUpdateStateInteractions,
 }: PropertiesPanelProps) {
@@ -786,7 +789,8 @@ export function PropertiesPanel({
             ) : (
               <ul className="preview-rules-list">
                 {activeRules.map(rule => (
-                  <li key={rule.id} className="preview-rule-chip">
+                  <li key={rule.id} className="preview-rule-chip" title={triggerInfo(rule).description}>
+                    <Icon name={triggerInfo(rule).icon} size={14}/>
                     {transitionSummary(rule, states)}
                     {rule.trigger === 'after-delay' ? ` (${rule.delayMs ?? 800}ms)` : ''}
                     {rule.trigger === 'key-gamepad' && rule.key ? ` [${rule.key}]` : ''}
@@ -815,9 +819,9 @@ export function PropertiesPanel({
           { value: 'prototype', label: 'Prototype' },
         ]}
       />
-      <span className="state-pill">
+      {inspectorTab === 'design' && <span className="state-pill">
         {currentState.isBase ? `Base · ${currentState.name}` : currentState.name}
-      </span>
+      </span>}
     </div>
   );
 
@@ -833,6 +837,7 @@ export function PropertiesPanel({
           stateIndex={stateIndex}
           motionEngine={motionEngine}
           onNativeTextAnimationChange={onNativeTextAnimationChange}
+          selectedEdge={selectedEdge} onSelectEdge={onSelectEdge}
           onRenameState={onRenameState}
           onUpdateStateInteractions={onUpdateStateInteractions}
         />
@@ -1408,7 +1413,6 @@ export function PropertiesPanel({
             shapeDef.editable.endpoints ||
             shapeDef.editable.curveControl) && (
             <div className="prop-group">
-              <h5>Geometry</h5>
               {shapeDef.editable.polygonSides && (
                 <NumberInput
                   label="Sides"
@@ -1592,17 +1596,7 @@ export function PropertiesPanel({
 
         </div>}
 
-        {layer.kind === 'path' && <div className="prop-group">
-          <label className="proto-row">
-            <span className="proto-row-label">Geometry</span>
-            <MaterialSelect
-              label="Path geometry scope"
-              value={props.pathGeometry ? 'state' : 'shared'}
-              onChange={next => onSetVectorGeometryScope(layer.id, next === 'state')}
-              options={[{ value: "shared", label: "Shared across states" }, { value: "state", label: "This state only" }]}
-            />
-          </label>
-          {(() => {
+        {layer.kind === 'path' && (() => {
             const shape = pathTopology(props.pathGeometry ?? layer.geometry);
             const mismatches = states.filter(state => state.id !== currentState.id &&
               pathTopology(state.layers[layer.id]?.pathGeometry ?? layer.geometry) !== shape);
@@ -1611,8 +1605,7 @@ export function PropertiesPanel({
               : engineCapabilities(motionEngine).vectorMorph.preview === 'fallback' && states.some(state => state.layers[layer.id]?.pathGeometry)
                 ? <p className="coord-hint">CSS switches path geometry instantly. Framer Motion and Anime.js can morph matching anchors.</p>
                 : null;
-          })()}
-        </div>}
+        })()}
         {layer.kind === 'path' && <VectorInspector layer={props.pathGeometry ? { ...layer, geometry: props.pathGeometry } : layer}
           editing={pointEdit?.layerId === layer.id ? pointEdit : null} onCommit={onCommitVectorGeometry}
           onEdit={() => onStartPointEdit(layer.id)} onDelete={onDeleteVectorAnchors} onRename={onRenameLayer} />}

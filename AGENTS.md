@@ -8,6 +8,8 @@ Use this file and the handoff as the shared entry point for Codex and Antigravit
 
 Read [the product plan](docs/product.md) for scope, [the design guidelines](docs/design.md) for interface decisions, [the improvement backlog](docs/improvements.md) for active sprint tasks, [the desktop roadmap](docs/desktop.md) for the independent **CAC Desktop** workstream, and [the working rules](docs/rules.md) alongside this file for UI, motion, and safety conventions. Use TypeScript, preserve the existing CAC brand mark, preserve the HTTP sandbox isolation in `vite.config.ts` and `src/preview/` for standalone export previews, and keep any approved desktop wrapper/dependencies isolated behind platform adapters without affecting browser builds or GitHub Pages compatibility. Keep workflow rules here, enduring decisions in the relevant product or design guide, and checkpoint-specific status in the handoff.
 
+Keep schema v3 connections in the [interaction graph](docs/interactions.md). Derive state rules only for compatibility. Submit graph edits through document history and preserve unreadable saved entries. Render static variants in Prototype, keep camera changes transient and commit graph moves once per gesture. Keep secondary path edits local to their variant.
+
 ## Handoff for every push and release
 
 1. As the final documentation edit before **every push**, refresh the root `handoff.md` against the actual outgoing changes. This includes documentation-only pushes and fixes on feature branches. Include the handoff in the commits being pushed.
@@ -27,6 +29,8 @@ After each implementation assignment, update `handoff.md`, affected architecture
 
 ## UI acceptance
 
+- Give distinct functions recognizable semantic icons. Use the shared icon registry and central interaction metadata. Update the local font subset and verify all ligatures after extending the registry. Keep suggested triggers inactive and clone connections through one validated history transaction.
+
 - Keep the interface visually driven and professional. Remove redundant counts, labels, explanatory text and decorative badges. Use compact contextual controls, purposeful whitespace and a clear hierarchy with few nested containers. Prefer familiar Material Symbols with accessible names and tooltips. Preserve meaningful warnings and statuses, clear keyboard focus, established tokens and all supported themes.
 
 - Test the actual browser viewport and the independently sized inspector at 240, 260, 280, 300, 320 and 375 CSS px. Keep controls inside their panels and navigation, dialogs and popovers inside the viewport. Fix the layout at the source.
@@ -35,5 +39,5 @@ After each implementation assignment, update `handoff.md`, affected architecture
 - Verify mouse, keyboard, touch and hybrid-input behavior. Review actual browser screenshots in light, dark and custom themes. Preserve existing spring motion and reduced-motion behavior.
 - Work in small, independently verifiable batches. Run focused checks per batch, update the handoff immediately, and reserve the full regression suite for closeout.
 - Keep Playground viewport-bound with internal panels. Preserve independent application chrome, board contrast and authored artwork.
-- Use the shared inline icon, flexible Material slider and editable value with unit for bounded Design scalars. Keep specialized color controls faithful and precision grids at two columns where they fit. Expose stroke controls according to geometry and use the official Material Symbols title glyph for Text.
+- Use the shared inline icon, editable value with unit and flexible right-edge Material slider for bounded Design scalars. Keep specialized color controls faithful and precision grids at two columns where they fit. Expose stroke controls according to geometry and use the official Material Symbols title glyph for Text.
 - Prefer content-sized controls and give icon-only segments equal, accessible targets. Add permanent UI only when it serves a clear function. Use Undo/Redo for edit recovery, keep inheritance restoration contextual and leave decorative Edited badges out of the inspector.

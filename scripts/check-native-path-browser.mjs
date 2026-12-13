@@ -87,6 +87,9 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     assert.equal(await anchors('points').count(), 3);
     await page.keyboard.press('Escape');
 
+    await page.getByLabel('Stroke cap').getByLabel('Square').click();
+    assert.equal(await paths.first().getAttribute('stroke-linecap'), 'square');
+
     // B. Close a curved path and verify paint controls and shape-preserving insertion.
     await button('Pen Tool (P)').click();
     const start = p(65, 0);
@@ -100,11 +103,10 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     assert.match(await paths.last().getAttribute('d'), /C .*Z$/);
     await page.getByLabel('Fill hex value', { exact: true }).fill('#a84471');
     await chooseField(page.getByLabel('Fill rule'), 'evenodd');
-    await chooseField(page.getByLabel('Stroke cap'), 'square');
-    await chooseField(page.getByLabel('Stroke join'), 'bevel');
+    assert.equal(await page.getByLabel('Stroke cap').count(), 0);
+    await page.getByLabel('Stroke join').getByLabel('Bevel').click();
     assert.equal(await paths.last().evaluate(path => getComputedStyle(path).fill), 'rgb(168, 68, 113)');
     assert.equal(await paths.last().getAttribute('fill-rule'), 'evenodd');
-    assert.equal(await paths.last().getAttribute('stroke-linecap'), 'square');
     assert.equal(await paths.last().getAttribute('stroke-linejoin'), 'bevel');
     await button('Edit points').click();
     const fractions = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9];
@@ -190,7 +192,7 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     await page.locator('.state-inline-name-btn').click();
     await page.getByLabel('State name', { exact: true }).fill('Hover');
     await page.getByLabel('State name', { exact: true }).press('Enter');
-    await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+    await page.locator('.graph-node').first().click();
     await button('Add interaction').click();
     await chooseField(page.getByLabel('Interaction trigger').last(), 'while-hovering');
     await chooseField(page.getByLabel('Destination state').last(), { label: 'Hover' });
@@ -226,7 +228,8 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
         const active = localStorage.getItem('cac.active-component-id.v1');
         const entries = JSON.parse(localStorage.getItem('cac.saved-components.v1') ?? '[]');
         const project = entries.find(entry => entry.id === active)?.project;
-        return project?.states.find(state => state.isBase)?.interactions?.some(rule => {
+        return project?.interactionGraph?.connections.some(rule => {
+          if (rule.sourceVariantId !== project.states.find(state => state.isBase)?.id) return false;
           const timing = rule.transition.layerTiming;
           return timing?.[id]?.delayMs === 650 && timing[id].opacity?.delayMs === 0 &&
             Object.values(timing).filter(entry => entry.stagger?.intervalMs > 0).length === 2;

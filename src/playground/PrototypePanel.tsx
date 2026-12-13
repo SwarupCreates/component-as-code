@@ -1,3 +1,5 @@
+import { newInteraction } from './interactionGraph';
+import { actions, triggers, triggerInfo } from './interactionMetadata';
 import { NativeTextAnimationControls } from './NativeTextAnimationControls';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { NumberInput } from '../components/PrecisionInput';
@@ -6,11 +8,9 @@ import { CurveEditor } from './CurveEditor';
 import { Icon } from '../components/Icon';
 import { resolveTimingOverride } from './layerTiming';
 import {
-  ACTION_OPTIONS,
   ANIMATION_OPTIONS,
   BEZIER_EASING_OPTIONS,
   BEZIER_PRESETS,
-  createDefaultTransition,
   DIRECTION_OPTIONS,
   estimateSpringDurationMs,
   isDirectionalAnimation,
@@ -18,7 +18,6 @@ import {
   SPRING_EASING_OPTIONS,
   SPRING_PRESETS,
   transitionSummary,
-  TRIGGER_OPTIONS,
 } from './motionMath';
 import {
   type ComponentState,
@@ -56,15 +55,15 @@ const timingInput = {
   precision: { icon: 'progress', description: 'Time in milliseconds', decimals: 2 },
 } as const;
 
-function createRule(states: ComponentState[], currentState: ComponentState): StateInteraction {
-  const other = states.find(s => s.id !== currentState.id) ?? states[0];
-  return {
-    id: `int-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    trigger: 'on-click',
-    action: 'change-to',
-    destinationStateId: other?.id,
-    transition: createDefaultTransition({ easing: 'quick' }),
-  };
+const actionOptions = Object.entries(actions).map(([value, info]) => ({
+  value, label: info.label, description: info.description, icon: <Icon name={info.icon} size={16} />,
+}));
+
+function triggerOptions(rule: StateInteraction) {
+  return Object.keys(triggers).map(value => {
+    const info = triggerInfo({ ...rule, trigger: value as InteractionTrigger });
+    return { value, label: info.label, description: info.description, icon: <Icon name={info.icon} size={16} /> };
+  });
 }
 
 function KeyGamepadCapture({
@@ -251,6 +250,7 @@ export function PrototypePanel({
   selectedLayer,
   motionEngine,
   onNativeTextAnimationChange,
+  selectedEdge, onSelectEdge,
   onRenameState,
   onUpdateStateInteractions,
 }: {
@@ -259,12 +259,15 @@ export function PrototypePanel({
   selectedLayer?: LayerBase;
   motionEngine: MotionEngine;
   onNativeTextAnimationChange: (id: string, animation: NativeTextAnimation) => void;
+  selectedEdge: string | null;
+  onSelectEdge: (id: string | null) => void;
   onRenameState: (stateId: string, name: string) => StateNameValidation;
   onUpdateStateInteractions: (stateId: string, interactions: StateInteraction[], historyLabel?: string) => void;
 }) {
   const currentState = states[stateIndex] ?? states[0];
   const interactions = currentState.interactions ?? [];
-  const [openId, setOpenId] = useState<string | null>(() => interactions[0]?.id ?? null);
+  const openId = selectedEdge;
+  const setOpenId = onSelectEdge;
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(currentState.name);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -309,20 +312,25 @@ export function PrototypePanel({
   useEffect(() => {
     const list = currentState.interactions ?? [];
     if (!list.some(i => i.id === openId)) {
-      setOpenId(list[0]?.id ?? null);
+      setOpenId(null);
     }
   }, [currentState.id, currentState.interactions, openId]);
 
+  useEffect(() => {
+    if (openId) document.querySelector('.interaction-card.is-open .interaction-card-head')?.scrollIntoView({block: 'nearest'});
+  }, [openId]);
+
   function handleAddInteraction() {
-    const rule = createRule(states, currentState);
+    const rule = newInteraction(states, currentState.id, 'int-' + crypto.getRandomValues(new Uint32Array(4)).join('-'));
     onUpdateStateInteractions(currentState.id, [...interactions, rule]);
     setOpenId(rule.id);
   }
 
   function handlePatchInteraction(id: string, patch: Partial<StateInteraction>) {
+    const update = patch.trigger === undefined ? patch : { ...patch, suggestedTrigger: undefined };
     onUpdateStateInteractions(
       currentState.id,
-      interactions.map(item => (item.id === id ? { ...item, ...patch } : item)),
+      interactions.map(item => (item.id === id ? { ...item, ...update } : item)),
     );
   }
 
@@ -365,13 +373,6 @@ export function PrototypePanel({
           onChange={value => onNativeTextAnimationChange(selectedLayer.id, value)} />
       </details>}
       <div className="prop-group">
-        <div className="prop-group-head">
-          <h5>State Settings</h5>
-          <span className="state-pill">
-            {currentState.isBase ? `Base · ${currentState.name}` : currentState.name}
-          </span>
-        </div>
-
         <div className="state-inline-name-row">
           {editingName ? (
             <input
@@ -420,11 +421,6 @@ export function PrototypePanel({
             {nameError}
           </p>
         )}
-        {currentState.isBase && (
-          <p className="coord-hint">
-            Base baseline properties inherited by variant states unless overridden.
-          </p>
-        )}
       </div>
 
       <div className="prop-group">
@@ -449,21 +445,25 @@ export function PrototypePanel({
           <div className="interaction-cards">
             {interactions.map(rule => {
               const isOpen = openId === rule.id;
+              const meta = triggerInfo(rule);
+              const suggestion = rule.suggestedTrigger && triggers[rule.suggestedTrigger];
               const t = rule.transition;
               const springMode = isSpringEasing(t.easing);
               const needsDestination = rule.action === 'change-to';
               const showsMotion = rule.action === 'change-to' || rule.action === 'back';
 
               return (
-                <div key={rule.id} className={'interaction-card' + (isOpen ? ' is-open' : '')}>
+                <div data-edge={rule.id} key={rule.id} className={'interaction-card' + (isOpen ? ' is-open' : '')}>
                   <div className="interaction-card-head">
                     <button
                       type="button"
-                      className="interaction-summary-btn"
+                      className="interaction-summary-btn" title={meta.description}
                       aria-expanded={isOpen}
                       onClick={() => setOpenId(isOpen ? null : rule.id)}
                     >
+                      <Icon name={meta.icon} size={15}/>
                       <span>{transitionSummary(rule, states)}</span>
+                      {!needsDestination && <Icon name={actions[rule.action].icon} size={15}/>}
                     </button>
                     <button
                       type="button"
@@ -477,6 +477,15 @@ export function PrototypePanel({
 
                   {isOpen && (
                     <div className="interaction-card-body">
+                      {suggestion && <button className="tool-chip interaction-suggestion" type="button"
+                        title={'Apply suggested trigger: ' + suggestion.description}
+                        onClick={() => handlePatchInteraction(rule.id, { trigger: rule.suggestedTrigger })}>
+                        <Icon name={triggerInfo({ ...rule, trigger: rule.suggestedTrigger! }).icon} size={16} />
+                        Apply {suggestion.short}
+                      </button>}
+                      {rule.trigger !== 'none' && rule.trigger !== 'key-gamepad' &&
+                        interactions.some(other => other.id !== rule.id && other.trigger === rule.trigger && other.action !== 'none') &&
+                        <p className="coord-hint" role="status">Preview uses the first matching interaction for this trigger.</p>}
                       <label className="proto-row">
                         <span className="proto-row-label">Trigger</span>
                         <MaterialSelect
@@ -498,7 +507,7 @@ export function PrototypePanel({
                                   : rule.transition,
                             });
                           }}
-                          options={TRIGGER_OPTIONS}
+                          options={triggerOptions(rule)}
                         />
                       </label>
 
@@ -549,7 +558,7 @@ export function PrototypePanel({
                                   : rule.destinationStateId,
                             });
                           }}
-                          options={ACTION_OPTIONS}
+                          options={actionOptions}
                         />
                       </label>
 

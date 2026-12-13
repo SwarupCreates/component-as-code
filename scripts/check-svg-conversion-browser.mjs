@@ -1,3 +1,4 @@
+import { selectVariant } from './variant-fixture.mjs';
 import { launchExportFixture } from './isolated-preview-fixture.mjs';
 import { chooseExportProjectEngine } from './project-engine-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -126,7 +127,7 @@ async function checkLogo(context, origin, takeComparison) {
   await c.button('Redo (Ctrl+Shift+Z)').click();
   await c.saved();
   assert.deepEqual(await c.project(), converted);
-  await c.button('Default').click();
+  await selectVariant(page, 'Default');
   await c.deselect();
   const convertedImage = await c.crop();
   const basePixels = comparePoints(originalPoints, await screenPoints(nativePaths));

@@ -1,3 +1,4 @@
+import { projectInteractions } from './interactionGraph';
 import { analyzeSvgDecomposition, type SvgDecompositionNode } from './svgDecomposition';
 import { materializeSvgPaint, svgOpacity } from './svgDecompositionPaint';
 import { svgNumber, svgTransform, svgViewport } from './svgDecompositionTransform';
@@ -275,5 +276,13 @@ export function materializeSvg(project: ComponentProject, id: string): SvgConver
       !layer.graphic.nodes?.length || layer.graphic.preservedReason) {
     return { blocked: 'Select an imported SVG with source geometry.' };
   }
-  return planSvgConversion(project, { ...layer, graphic: layer.graphic });
+  const result = planSvgConversion({ ...project, states: projectInteractions(project) }, { ...layer, graphic: layer.graphic });
+  const graph = project.interactionGraph;
+  if (!graph || !('project' in result)) return result;
+  const timings = new Map(result.project.states.flatMap(s => (s.interactions ?? []).map(r => [r.id, r.transition] as const)));
+  return { ...result, project: {
+    ...result.project, schemaVersion: 3,
+    states: result.project.states.map(({ interactions: _, ...state }) => state),
+    interactionGraph: { ...graph, connections: graph.connections.map(c => ({ ...c, transition: timings.get(c.id) ?? c.transition })) },
+  } };
 }

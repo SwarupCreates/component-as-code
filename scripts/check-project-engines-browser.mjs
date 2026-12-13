@@ -58,6 +58,7 @@ for (const browserType of [chromium, webkit]) {
     await button('Design').click();
     await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
     assert.equal(await button('Physics animation library').count(), 0);
+    await page.getByRole('tab', { name: 'Design', exact: true }).click();
     await button('My Files').click();
     await button('Change animation engine').click();
     await settings.getByText('Current engine is Framer Motion.').waitFor();
@@ -152,6 +153,31 @@ for (const browserType of [chromium, webkit]) {
     await button('Preview').click();
     await page.locator('[data-preview-engine="css"] [data-native-text]').waitFor();
     assert.deepEqual(await marks(), []);
+    await button('Design').click();
+    await page.getByRole('tab', { name: 'Prototype', exact: true }).click();
+    const waitRules = count => page.waitForFunction(({ savedKey, count }) =>
+      JSON.parse(localStorage.getItem(savedKey)).find(entry => entry.id === 'legacy')
+        .project.interactionGraph?.connections.length === count, { savedKey, count });
+    const savedLegacy = () => page.evaluate(key =>
+      JSON.parse(localStorage.getItem(key)).find(entry => entry.id === 'legacy').project, savedKey);
+    const migrated = await savedLegacy();
+    assert.equal(migrated.schemaVersion, 3);
+    assert.equal(migrated.interactionGraph.startingVariantId, 'default');
+    assert.equal(migrated.interactionGraph.connections[0].trigger, 'while-hovering');
+    assert.ok(migrated.states.every(s => !('interactions' in s)));
+    assert.deepEqual(migrated.states[1].layers.label.textRuns, secondary.layers.label.textRuns);
+    await button('Add interaction').click();
+    await waitRules(2);
+    const edited = await savedLegacy();
+    await button('Undo (Ctrl+Z)').click();
+    await waitRules(1);
+    assert.deepEqual((await savedLegacy()).interactionGraph, migrated.interactionGraph);
+    await button('Redo (Ctrl+Shift+Z)').click();
+    await waitRules(2);
+    await page.reload();
+    await artwork.waitFor();
+    assert.deepEqual((await savedLegacy()).interactionGraph, edited.interactionGraph);
+    assert.equal((await savedLegacy()).motionEngine, 'css');
     assert.deepEqual(errors, []);
     console.log(`${browserType.name()}: migration, project creation, conversion/cancel/undo, Preview, cache and isolated ZIP/export passed; ${JSON.stringify(compiled)}`);
   } finally {

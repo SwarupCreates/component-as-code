@@ -1,3 +1,4 @@
+import { selectVariant } from './variant-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -78,7 +79,7 @@ for (const engine of [chromium, webkit]) {
     const storeProject = () => page.evaluate(key => JSON.parse(localStorage.getItem(key))[0].project, storageKey);
     await page.goto(origin + '/#playground');
     const artwork = page.locator('.artboard [data-layer-id="cac"] [data-native-text]');
-    await button('Hover').click();
+    await selectVariant(page, 'Hover');
     assert.equal(await artwork.evaluate(node => getComputedStyle(node).fontSize), '106px');
     await artwork.dblclick();
     const editor = page.getByRole('textbox', { name: 'Canvas text' });
@@ -103,7 +104,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await artwork.evaluate(node => getComputedStyle(node).fontSize), '106px');
     await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))[0].project.states[1].layers.cac.textTypography?.size === 106, storageKey);
     const saved = await storeProject();
-    await button('Default').click();
+    await selectVariant(page, 'Default');
     assert.equal(await artwork.evaluate(node => getComputedStyle(node).fontSize), '84px');
     await button('Preview').click();
     const hit = page.locator('.preview-hit');

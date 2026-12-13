@@ -29,7 +29,7 @@ User manual acceptance passed **31/31**.
 
 ## UI-QA-R5B inspector sliders and gradient stops
 
-R5B-R1 awaits visual acceptance. The separate precision layout fixture flagged the pre-existing W and H fields at 240 px in Chromium. See the [handoff](../handoff.md#ui-qa-r5b-r1-compact-inspector-controls) for evidence.
+Review the reconciled icon, left editable value and right-edge track. Visual acceptance is pending. The separate precision layout fixture flagged the pre-existing W and H fields at 240 px in Chromium. See the [handoff](../handoff.md#ui-qa-r5b-r1-compact-inspector-controls) for evidence.
 
 - [ ] **PENDING** Review all six inline rows and the compact Direction selector. Drag radius, opacity and trim with mouse, physical touch and pen. Cancel a gesture, check Shift and Alt, and confirm one Undo/Redo step. Clear an overridden numeric value and press Enter to restore inheritance.
 - [ ] **PENDING** Inspect both trim directions and a negative offset in Design and Preview. Type a decimal stroke thickness above 24 px and reload to confirm the exact value.
@@ -41,6 +41,24 @@ R5B-R1 awaits visual acceptance. The separate precision layout fixture flagged t
 - [ ] **PENDING** Choose Later, continue editing and confirm that the same update stays dismissed for the tab session.
 - [ ] **PENDING** On a fresh tab with an update available, choose Save and reload. Confirm the current route, project, preferences and imported fonts survive.
 - [ ] **PENDING** In an isolated browser profile with a blocked workspace write, confirm reload stays blocked and the current edits remain available.
+
+## INT-01A graph migration
+
+- [ ] **PENDING** Open a copy of an older project. Compare artwork, rich text, hover return, interaction order and layer timing before and after reload.
+- [ ] **PENDING** Add and edit a rule, remove a connected non-base variant, undo and redo, then compare Preview and export. Confirm the saved driver stays selected.
+
+## INT-01B visual Prototype and inspector
+
+- [ ] **PENDING** Inspect icon spacing, decimal editing and the right track edge at 240–375 px. Edit a secondary vector and check base geometry, undo and reload.
+- [ ] **PENDING** Duplicate, rename and move variants. Set playback start independently, fit all, then double-click or tap Edit in Design. Check artwork and viewport on return.
+- [ ] **PENDING** Cancel a connector, create one and configure its trigger, destination and layer timing. Verify Preview, remove it, undo and reload.
+- [ ] **PENDING** Review dense graphs, phone and tablet layouts, light/dark/custom themes, physical iPad touch and pen. The 240 px W/H precision issue remains on the 7R.5 list.
+
+## INT-01C duplication, defaults and iconography
+
+- [ ] **PENDING** Compare Click, Hover, Press, Drag, keyboard and gamepad symbols at multiple zoom levels in light, dark and custom themes.
+- [ ] **PENDING** Duplicate a connected variant. Check appearance, self-loops, links, other actions and timing. Edit the copy and verify the original. Undo, redo and reopen.
+- [ ] **PENDING** With an empty intermediate variant, draw a new connector. Check the earlier Bouncy suggestion and chosen destination, verify inactivity, then apply Hover and check Preview.
 
 ## 7R.4A typography metrics
 

@@ -53,7 +53,7 @@ export async function checkStrokeTrim(browser, origin) {
     await page.locator('.state-inline-name-btn').click();
     await page.getByLabel('State name', { exact: true }).fill('Written');
     await page.getByLabel('State name', { exact: true }).press('Enter');
-    await page.getByRole('button', { name: /Edit Default interactions/ }).click();
+    await page.locator('.graph-node').first().click();
     await button('Add interaction').click();
     await chooseField(page.getByLabel('Interaction trigger').last(), 'while-hovering');
     await chooseField(page.getByLabel('Destination state').last(), { label: 'Written' });
