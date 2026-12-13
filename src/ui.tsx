@@ -58,7 +58,7 @@ export function HamburgerIcon({ open }: { open: boolean }) {
 export function Brand() {
   return (
     <a className="brand" href="#library" aria-label="Component as Code home">
-      <AnimatedCACLogo className="brand-mark" />
+      <AnimatedCACLogo className="brand-mark" playOnMount />
       <span>Component as Code</span>
     </a>
   );

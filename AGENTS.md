@@ -8,7 +8,7 @@ Use this file and the handoff as the shared entry point for Codex and Antigravit
 
 Read [the product plan](docs/product.md) for scope, [the design guidelines](docs/design.md) for interface decisions, [the improvement backlog](docs/improvements.md) for active sprint tasks, [the desktop roadmap](docs/desktop.md) for the independent **CAC Desktop** workstream, and [the working rules](docs/rules.md) alongside this file for UI, motion, and safety conventions. Use TypeScript, preserve the existing CAC brand mark, preserve the HTTP sandbox isolation in `vite.config.ts` and `src/preview/` for standalone export previews, and keep any approved desktop wrapper/dependencies isolated behind platform adapters without affecting browser builds or GitHub Pages compatibility. Keep workflow rules here, enduring decisions in the relevant product or design guide, and checkpoint-specific status in the handoff.
 
-Keep schema v3 connections in the [interaction graph](docs/interactions.md). Derive state rules only for compatibility. Submit graph edits through document history and preserve unreadable saved entries. Render static variants in Prototype, keep camera changes transient and commit graph moves once per gesture. Keep secondary path edits local to their variant.
+Keep schema v3 connections in the [interaction graph](docs/interactions.md). Derive state rules only for compatibility. Submit graph edits through document history and preserve unreadable saved entries. Render static variants in Prototype, keep camera changes transient and commit graph moves once per gesture. Keep secondary path edits local to their variant. Share playback.ts between Preview and generated React. Keep generated type spans removable for JSX and run npm run check:playback when changing dispatch or lifecycle semantics.
 
 ## Handoff for every push and release
 
@@ -26,6 +26,10 @@ For a planned handoff, resume from the documented checkpoint. After an interrupt
 ## Documentation closeout
 
 After each implementation assignment, update `handoff.md`, affected architecture and roadmap status, and `docs/decisions.md` for new decisions. Record checks actually run, preserve unresolved manual reviews and refresh the portable `CHATGPT-CONTEXT.md` snapshot. If work is interrupted, record the exact unfinished checkpoint and its available evidence.
+
+## Loading feedback
+
+Use [shared Material 3 Expressive indicators](src/components/MaterialProgress.tsx) and [operation lifecycles](src/components/useOperation.ts). Prefer contextual feedback. Report determinate progress only from measured work. Never fabricate percentages. Start work immediately, overlap the single 1,000 ms major presentation with processing, bypass it on failure or cancellation and guard stale results. Keep ordinary editing, autosave and cache hits immediate. Provide accessible names and a static reduced-motion alternative. Run npm run check:loading after lifecycle changes.
 
 ## UI acceptance
 

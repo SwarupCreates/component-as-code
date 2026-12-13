@@ -1,3 +1,4 @@
+import { MaterialLinearProgress } from '../components/MaterialProgress';
 import { MaterialSelect } from '../components/MaterialSelect';
 import outlinedSpecimen from './symbol-specimens/outlined.svg';
 import roundedSpecimen from './symbol-specimens/rounded.svg';
@@ -221,7 +222,7 @@ export function IconsModal({
         <div className="icons-modal-status" aria-live="polite">
           <span>
             {loading
-              ? 'Searching Google Material Symbols...'
+              ? <MaterialLinearProgress wavy label="Searching Google Material Symbols" />
               : `${results.length} shown${totalMatched > results.length ? ` of ${totalMatched} matches` : ''}`}
           </span>
         </div>

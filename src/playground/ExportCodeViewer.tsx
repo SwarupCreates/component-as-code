@@ -1,3 +1,4 @@
+import { MaterialCircularProgress } from '../components/MaterialProgress';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Prism from 'prismjs';
 import 'prismjs/components/prism-typescript';
@@ -64,8 +65,8 @@ function renderSource(source: string, slices: Slice[], matches: ReturnType<typeo
   });
 }
 
-export function ExportCodeViewer({ source, format, metadata, loading }: {
-  source: string; format: 'tsx' | 'jsx'; metadata: ReactNode; loading?: string;
+export function ExportCodeViewer({ source, format, metadata, loading, contained, completing }: {
+  source: string; format: 'tsx' | 'jsx'; metadata: ReactNode; loading?: string; contained?: boolean; completing?: boolean;
 }) {
   const search = useRef<HTMLInputElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -156,7 +157,10 @@ export function ExportCodeViewer({ source, format, metadata, loading }: {
         <div className="code-view-gutter" aria-hidden="true">{numbers.map(number => <div key={number}>{number}</div>)}</div>
         <pre><code ref={code}>{markup}</code></pre>
       </div>
-      {loading && <p className="export-generation-status" role="status"><Icon name="progress" size={17} />{loading}</p>}
+      {loading && <div className={'export-generation-status'+(contained?' contained':'')}>
+        <span className="sr-only">{loading}</span>
+        <MaterialCircularProgress wavy completing={completing} label={loading} />
+      </div>}
     </div>
   </div>;
 }

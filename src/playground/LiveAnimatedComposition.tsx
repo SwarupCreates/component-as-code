@@ -942,7 +942,7 @@ function AnimeAnimatedComposition({
     }
 
     return () => {
-      for (const a of anims) a.pause();
+      for (const a of anims) a.cancel();
     };
   }, [stateIndex, activeTransition.key, reduceMotion]);
 

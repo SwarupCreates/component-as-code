@@ -1,3 +1,4 @@
+import { MaterialLinearProgress, MaterialLoadingIndicator } from '../components/MaterialProgress';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../components/Icon';
 import { MaterialSelect } from '../components/MaterialSelect';
@@ -74,7 +75,7 @@ function FamilyOption({ family, selected, choosing, onSelect }: {
     {fallback && <span className="font-specimen-status" title={previewStatus} aria-hidden="true">
       <Icon name="error" size={14} />
     </span>}
-    {selected && <Icon name="check" size={16} />}
+    {choosing ? <MaterialLoadingIndicator label="Loading font" size={16} /> : selected && <Icon name="check" size={16} />}
   </button>;
 }
 
@@ -232,7 +233,7 @@ export function NativeTextFontPicker({ current, onChange, onClose }: {
           if (files.length) void importFiles(files);
         }} />
       <button type="button" className="tool-chip typography-more-fonts" disabled={importing} onClick={() => fileInput.current?.click()}>
-        {importing ? 'Importing…' : 'Import custom font'}
+        {importing ? <MaterialLoadingIndicator label="Importing fonts" size={18} /> : 'Import custom font'}
       </button>
       {missing && <p className="coord-hint" role="status">Local font missing. Re-import the original file to restore this text.</p>}
       {localFailed && <p className="coord-hint" role="status">Local font storage is unavailable.</p>}
@@ -256,7 +257,7 @@ export function NativeTextFontPicker({ current, onChange, onClose }: {
       {filterOpen && <MaterialSelect label="Font script" value={script}
         options={[{ value: 'all', label: 'All scripts' }, ...scripts.map(value => ({ value, label: value }))]}
         onChange={next => { resetResults(); setScript(next); }} />}
-      {wantsDirectory && catalogState === 'loading' && <p className="coord-hint" role="status">Loading the font catalog…</p>}
+      {wantsDirectory && catalogState === 'loading' && <MaterialLinearProgress label="Loading the font catalog" wavy />}
       {wantsDirectory && catalogState === 'unavailable' && <div className="typography-search-row">
         <p className="coord-hint" role="status">Catalog unavailable. Showing curated fonts.</p>
         <button type="button" className="tool-chip" onClick={() => setRetry(n => n + 1)}>Retry</button>

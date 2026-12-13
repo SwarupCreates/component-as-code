@@ -1,3 +1,4 @@
+import { MaterialLoadingIndicator } from '../components/MaterialProgress';
 import React, { Suspense, useMemo, type ComponentType } from 'react';
 import { LazyMotion, domMax } from 'motion/react';
 import type { MotionEngine } from '../playground/types';
@@ -59,9 +60,7 @@ export function LibraryPreview({
         <LazyMotion features={domMax} strict={false}>
           <Suspense
             fallback={
-              <div className="lib-preview-loading" role="status">
-                Loading preview…
-              </div>
+              <MaterialLoadingIndicator label="Loading preview" size={32} />
             }
           >
             {entry.handcrafted ? (

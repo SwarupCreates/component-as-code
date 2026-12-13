@@ -306,7 +306,7 @@ footer { color: var(--muted); font-size: .82rem; }
 .lantern-stage .lib-lantern-art > svg { position: absolute; top: -133px; left: -93px; min-width: 252px; max-width: none; max-height: none; }
 .lib-playground-hit { position: absolute; display: block; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 1rem; }
 .lib-playground-hit:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
-.lib-preview-loading { font-size: .82rem; color: inherit; opacity: .75; }
+
 .lib-preview-error { display: grid; place-items: center; gap: .45rem; text-align: center; max-width: 18rem; padding: .9rem 1rem; border-radius: .85rem; background: #fff5f3; color: #7f1d1d; border: 1px solid #fecaca; font-size: .8rem; }
 .lib-preview-error p { margin: 0; font-size: .76rem; color: #991b1b; }
 .lib-card-body { display: flex; flex-direction: column; flex: 1 1 auto; gap: .52rem; padding: 1rem 1.05rem 1.05rem; }

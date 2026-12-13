@@ -1,16 +1,19 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { MaterialLoadingIndicator } from '../components/MaterialProgress';
 import { TechStackLogo } from '../components/TechStackLogo';
 import { Icon } from '../components/Icon';
 import { engineDiagnostics, getMotionEngineMeta, resolveMotionEngine, SUPPORTED_MOTION_ENGINES } from './engines';
 import type { ComponentProject, MotionEngine } from './types';
 
-export function ProjectEngineDialog({ project, onConfirm, onClose }: {
+export function ProjectEngineDialog({ project, busy, error, onConfirm, onClose }: {
   project?: ComponentProject;
+  busy: boolean;
+  error?: string;
   onConfirm: (engine: MotionEngine) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const current = resolveMotionEngine(project?.motionEngine);
+  const current = useRef(resolveMotionEngine(project?.motionEngine)).current;
   const [selected, setSelected] = useState(current);
   const changed = selected !== current;
   useLayoutEffect(() => {
@@ -37,7 +40,7 @@ export function ProjectEngineDialog({ project, onConfirm, onClose }: {
         {SUPPORTED_MOTION_ENGINES.map(engine => <button key={engine.id} type="button"
           aria-pressed={selected === engine.id} aria-label={engine.label}
           className={'engine-selector-option' + (selected === engine.id ? ' is-selected' : '')}
-          onClick={() => setSelected(engine.id)}>
+          disabled={busy} onClick={() => setSelected(engine.id)}>
           <TechStackLogo id={engine.techLogoId} size={26} />
           <span className="engine-selector-option-copy">
             <span className="engine-selector-option-title">{engine.label}</span>
@@ -51,10 +54,13 @@ export function ProjectEngineDialog({ project, onConfirm, onClose }: {
         {selected === 'css' && <p>CSS uses sampled spring curves.</p>}
         {[...new Set(diagnostics)].map(message => <p key={message}>{message}</p>)}
       </div>}
+      {error && <p role="alert">{error}</p>}
       <div className="export-foot">
-        <button type="button" className="workbar-tool-btn" onClick={onClose}>Cancel</button>
-        <button type="button" className="export-primary-btn" disabled={Boolean(project && !changed)}
-          onClick={() => onConfirm(selected)}>{project ? 'Apply engine' : 'Create component'}</button>
+        <button type="button" className="workbar-tool-btn" onClick={onClose}>{busy ? 'Close' : 'Cancel'}</button>
+        <button type="button" className="export-primary-btn" aria-label={project ? 'Apply engine' : 'Create component'} aria-busy={busy} aria-disabled={busy} disabled={Boolean(project && !changed && !busy)}
+          onClick={() => { if (!busy) onConfirm(selected); }}>
+          {busy && <MaterialLoadingIndicator contained size={24} label={project ? 'Changing engine' : 'Creating project'} />}
+          <span style={{visibility: busy ? 'hidden' : 'visible'}}>{project ? 'Apply engine' : 'Create component'}</span></button>
       </div>
     </div>
   </dialog>;

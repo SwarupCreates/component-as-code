@@ -1,5 +1,49 @@
 # CAC Handoff
 
+## UX-LOAD-01-R1 technically verified · 2026-12-13
+
+Branch `feature/firstcommit-v1.0` at `7f11aa3`. Existing INT-01C-R2 and INT-01D work preserved. No commit or push. [Loading design](docs/design.md#loading-and-progress) · [Manual review](docs/overnight-review.md) · [Context](CHATGPT-CONTEXT.md)
+
+- R1 replaces the underlying full track with cap-aware complementary paths in shared flat and wavy indicators. Export and ZIP close to a full ring only on success. The live nine-state CAC logo transfers into the responsive navbar after the startup hold, followed by staggered navigation. Reduced motion skips travel.
+- Production and Pages builds, check:navbar, loading and UI-QA-R4 browser checks passed. [Progress checks](scripts/check-progress-browser.mjs) on Chromium and WebKit covered 0/5/25/50/75/95/100%, seven moving frames per browser, wrap boundaries, reduced motion and Export completion. Reviewed light, dark and custom captures against Material examples. Minimum sampled gap rounded to 4 reference px. Mobile transfer stacking corrected and recaptured. Evidence in C:/workspace/cac-progress-evidence.zip. Local port 4317 returned HTTP 200.
+- Manual visual acceptance pending. Review startup, wave motion, gaps and completion before moving on. APP-01A untouched.
+
+### Prior UX-LOAD-01 baseline
+
+- Local seven-shape SVG loader, contained variant and flat/wavy linear/circular progress. Startup uses the existing palette preinit and CAC mark. Project opens, template handoff, creation, conversion, uncached component generation and ZIP preparation use one overlapping 1,000 ms presentation. Cache hits and ordinary edits stay immediate. Minor feedback covers Library previews, font catalog/selection/import, SVG reading, symbols, palette generation and saving. SVG conversion remains synchronous.
+- Production and Pages builds, check:exports, check:prototype, check:interaction-defaults, project engine and UI-QA-R4 browser regressions passed. [check:loading](scripts/check-loading-browser.mjs) on Chrome and WebKit covered supersession, duplicate submits, cache, clipboard, downloads, exact licensed Roboto Flex bytes after reload, reduced motion, themes and widths 240–375. Set CAC_QA_ROBOTO_FLEX_TTF for font checks and CAC_QA_CAPTURE for captures. Evidence in C:/workspace/cac-loading-evidence.zip.
+- Fixture elapsed ms for instant / 500 / 1,250 / error / cancellation requests, including the test’s 18 ms observation step and browser scheduling, were 1261 / 1027 / 1277 / 22 / 23 in Chrome and 1062 / 1060 / 1290 / 32 / 32 in WebKit. Work launched within 1 ms. Cached switch with Playwright took 280 / 281 ms, no loader or extra compile. JS+CSS assets 1,494,756 → 1,502,280 bytes, summed gzip 448,326 → 450,851. No dependency added. Existing bundle warnings remain.
+- Compiler and archive assembly still run synchronously on the main thread. Cancellation prevents stale publication and cannot undo an already committed save. Physical devices, manual interaction and loading reviews, 240 px W/H precision issue and 7R.5 remain open.
+- **Next assignment** [APP-01A — first Windows EXE](docs/distribution.md). Native work has not started.
+
+
+## INT-01D technically verified · 2026-12-13
+
+Branch `feature/firstcommit-v1.0` at `7f11aa3`. Preserved R1/R2 work, no commit or push. [Portable context](CHATGPT-CONTEXT.md) · [Playback contract](docs/interactions.md#int-01d-playback) · [Review](docs/overnight-review.md)
+
+- Preview and generated React now use [the same controller](src/playground/playback.ts) for the saved start, ordered graph dispatch, press/hover returns, playback history, input cleanup and rapid automatic cycle protection. Retained the R2 curves and all existing engine boundaries. Anime.js cancels replaced animations.
+- Production and Pages builds passed. Passed check:interactions, check:timing, check:exports, check:vectors, check:prototype, check:interaction-defaults, check-project-engines-browser and check-native-typography-exports. [check:playback](scripts/check-playback.mjs) passed Chrome and WebKit on Preview plus all six engine/format Starter builds. Observed actual opacity, Lantern state changes, interruption, reduced motion and two-instance isolation. No compilation during routine graph edits or Preview. Hook cleanup returned tracked subscriptions, timers and frames to zero. Local captures and logs in C:/workspace/cac-intd-evidence.zip. Vite responded on 127.0.0.1:4317.
+- Manual INT-01A/B/C/R2/D, earlier UI/export reviews and physical devices remain pending. Gamepad input was simulated. Component targets only, sampled CSS springs and static rich-text export remain intentional. Animated typography export stays in A4–A5. Preserve the 240 px W/H issue for 7R.5. Full regression deferred. Nonblocking bundle warnings and concurrent test HMR port warnings observed.
+- **Next assignment** [APP-01A — Tauri integration and first Windows EXE](docs/distribution.md). Read native readiness before implementation. No native work started.
+
+## Earlier checkpoints
+
+
+## INT-01C-R2 technically verified · 2026-12-13
+
+Branch `feature/firstcommit-v1.0` at `7f11aa3`. Uncommitted changes preserved. R1 passed technical checks but failed visual acceptance. [Fluid Bézier curves](docs/interactions.md#connector-routing) replace orthogonal routing and separate gesture geometry. Retained open arrows, semantic pills and selection. Overlaps are acceptable. No model or execution changes.
+
+- Passed production and Pages builds, check:interactions, check:prototype, check:interaction-defaults and [focused routing](scripts/check-routing-browser.mjs). Chromium and WebKit captured Lantern before movement, at seven drag positions and after release. Verified pill attachment, identical release geometry, undo/redo, reload and zero editing compilation marks. Reviewed frames in C:/workspace/cac-r2. Dense optimization suite retired.
+- [Manual R2 review](docs/overnight-review.md) and prior pending reviews remain open. INT-01D is next, followed by [APP-01A–D](docs/distribution.md). Neither started.
+
+## INT-01C-R1 historical · visually rejected
+
+
+Branch `feature/firstcommit-v1.0` at `7f11aa3`. Working changes only. Verified open SVG chevrons separately after capturing the original Lantern graph in both browsers. Added [bounded routing and performance results](docs/interactions.md#connector-routing), measured pills, separate lanes and live incident-edge stretching. No schema, artwork, execution or export changes.
+
+- Passed production and Pages builds (existing bundle warnings), check:interactions, check:prototype, check:interaction-defaults and [routing checks](scripts/check-routing-browser.mjs) in Chromium and WebKit for the browser suites. Reviewed screenshots in C:/workspace/cac-routing. Local Vite on 127.0.0.1:4317.
+- No fallback through 30 nodes and 60 links in stress fixtures. Full committed reroute can shift later lanes. Blocked fallback can cross nodes. Enlarged controls and transient paths may overlap. [Manual review](docs/overnight-review.md) and earlier pending reviews remain open. INT-01D unstarted.
+
 ## INT-01C technically verified · 2026-12-13
 
 Branch `feature/firstcommit-v1.0` at `b127341`. Existing INT-01A/B edits preserved, no commit or push. [Portable context](CHATGPT-CONTEXT.md) · [Duplication and defaults](docs/interactions.md#int-01c-duplication-and-defaults) · [Manual review](docs/overnight-review.md)

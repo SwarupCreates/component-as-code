@@ -1,6 +1,6 @@
 # CAC Desktop — Planning and architecture specification
 
-**Workstream status:** Registered (planning only; awaiting explicit approval per milestone D1–D4 before adding desktop dependencies or runtime wrappers).
+**Workstream status** — Planning only. [APP-01A–D distribution](distribution.md) supersedes the historical D1–D4 sequence and wrapper options below. Tauri follows INT-01D.
 **Target platform:** Standalone Chromium-based Windows desktop application (Figma Desktop-class experience) powered by the single shared React/TypeScript frontend in `src/`.
 
 ## 1. Objective

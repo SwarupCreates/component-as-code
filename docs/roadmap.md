@@ -9,17 +9,19 @@
    - UI-QA-R5B follows with shared Material 3 inspector sliders, stroke trim controls and responsive gradient rows.
 5. INT-01A canonical directed interaction graph and migration. [Technically verified](interactions.md), manual review pending.
 6. INT-01B visual Prototype workspace. [Technically verified](interactions.md#int-01b-visual-authoring), manual review pending.
-7. INT-01C intelligent variant duplication and interaction defaults. [Technically verified](interactions.md#int-01c-duplication-and-defaults), manual review pending.
-8. INT-01D graph execution and export verification. Next assignment.
-9. 7R.4M-A4–A5 animated typography export parity and acceptance.
-10. 7R.4M-B state-triggered Text Motion presets.
-11. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.
-12. 7R.4M-D integrated Text Motion verification.
-13. 7R.5 comprehensive regression, including WOFF2 metadata compatibility and deferred manual acceptance.
-14. WEB-01 Home and Components experience.
-15. Responsive layout, advanced geometry, production and multi-framework exports, performance, portability, cloud and the community registry in dependency order.
+7. INT-01C intelligent variant duplication and interaction defaults. [Technically verified](interactions.md#int-01c-duplication-and-defaults), with [INT-01C-R2 fluid curves](interactions.md#connector-routing) replacing visually rejected R1 routing. R2 manual review pending.
+8. INT-01D [graph playback and export verification](interactions.md#int-01d-playback). Technically verified, manual acceptance pending.
+   - UX-LOAD-01 and R1 shared progress geometry and branded startup technically verified after INT-01D. Manual review pending.
+9. Next assignment **APP-01A — Tauri integration and first Windows EXE**. [APP-01A–D Windows distribution](distribution.md) in order — Tauri EXE, Actions builds, installation and offline persistence, versioned releases and secure updates.
+10. 7R.4M-A4–A5 animated typography export parity and acceptance.
+11. 7R.4M-B state-triggered Text Motion presets.
+12. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.
+13. 7R.4M-D integrated Text Motion verification.
+14. 7R.5 comprehensive regression, including WOFF2 metadata compatibility and deferred manual acceptance.
+15. WEB-01 Home and Components experience.
+16. Responsive layout, advanced geometry, production and multi-framework exports, performance, portability, cloud and the community registry in dependency order.
 
-An earlier homepage foundation requires separate authorization. Milestones after INT-01C are approved and planned unless marked exploratory. Technical and manual acceptance are pending for those milestones.
+An earlier homepage foundation requires separate authorization. Milestones after INT-01D are approved and planned unless marked exploratory. Technical and manual acceptance are pending for those milestones.
 
 ## INT-01 directed interaction graph
 

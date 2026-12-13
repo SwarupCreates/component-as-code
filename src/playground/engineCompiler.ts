@@ -10,6 +10,10 @@ type CompiledComponent = ReturnType<typeof generateComponentCode> & {
 const COMPILER_VERSION = 1;
 const cached = new WeakMap<ComponentProject, Map<string, CompiledComponent>>();
 
+export function cachedProject(project: ComponentProject, format: Format, engine: MotionEngine) {
+  return cached.get(project)?.get(`${COMPILER_VERSION}:${engine}:${format}`);
+}
+
 // The live editor replaces the immutable project snapshot after each edit, including
 // resolved frame metrics. Font identities and external font references travel with it.
 export function compileProject(project: ComponentProject, format: Format,

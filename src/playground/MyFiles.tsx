@@ -1,5 +1,6 @@
 import { useId, type Ref } from 'react';
 import { LayoutGroup, m } from 'motion/react';
+import { MaterialLoadingIndicator } from '../components/MaterialProgress';
 import { Icon } from '../components/Icon';
 import { layoutSpring, selectionSpring, useLayoutMotion } from '../motion';
 import type { SavedComponentEntry } from './storage';
@@ -7,6 +8,7 @@ import type { SavedComponentEntry } from './storage';
 type MyFilesProps = {
   open: boolean;
   activeId: string;
+  openingId?: string;
   entries: SavedComponentEntry[];
   sectionRef: Ref<HTMLElement>;
   onToggle: () => void;
@@ -18,7 +20,7 @@ type MyFilesProps = {
   onRetrySave?: () => void;
 };
 
-export function MyFiles({ open, activeId, entries, sectionRef, onToggle, onOpen, onNew, onChangeEngine, onDuplicate, onDelete, onRetrySave }: MyFilesProps) {
+export function MyFiles({ open, openingId, activeId, entries, sectionRef, onToggle, onOpen, onNew, onChangeEngine, onDuplicate, onDelete, onRetrySave }: MyFilesProps) {
   const id = useId();
   const animateLayout = useLayoutMotion();
   return (
@@ -60,7 +62,7 @@ export function MyFiles({ open, activeId, entries, sectionRef, onToggle, onOpen,
                   <button type="button" className="layer-row my-file-open" title={name}
                     aria-label={`Open ${name}`} aria-current={current ? 'true' : undefined}
                     onClick={() => onOpen(entry.id)}>
-                    <Icon name="file" size={15} />
+                    {openingId === entry.id ? <MaterialLoadingIndicator size={18} label={'Opening '+name} /> : <Icon name="file" size={15} />}
                     <span className="layer-name">{name}</span>
                     {entry.exportedAt && <span className="layer-badge" aria-label="Exported"
                       title={`Exported ${(entry.lastExportFormat ?? 'tsx').toUpperCase()}`}>

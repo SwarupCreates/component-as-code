@@ -148,7 +148,8 @@ for (const browserType of [chromium, webkit]) {
     await button('Design').click();
     await button('My Files').click();
     await button('Open Legacy changed').click();
-    await artwork.waitFor();
+    await page.waitForFunction(key=>localStorage.getItem(key)==='legacy',activeKey);
+    await page.locator('.artboard [data-native-text]').filter({hasText:'CAC'}).waitFor();
     assert.equal(await artwork.innerHTML(), authored);
     await button('Preview').click();
     await page.locator('[data-preview-engine="css"] [data-native-text]').waitFor();

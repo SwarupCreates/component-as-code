@@ -11,7 +11,7 @@ function section(source, start, end) {
   const endIndex = source.indexOf(end, startIndex);
   assert.notEqual(startIndex, -1, `Missing source marker: ${start}`);
   assert.notEqual(endIndex, -1, `Missing source marker: ${end}`);
-  return source.slice(startIndex, endIndex);
+  return source.slice(startIndex, endIndex).replaceAll('\r\n', '\n');
 }
 
 const authoredStates = 'const states: StateSpec[] = [';
@@ -49,6 +49,9 @@ try {
 
   await page.goto(origin + '/#library');
   const mark = page.locator('.brand-mark');
+  await page.waitForFunction(() => document.querySelector('.brand-mark')?.dataset.cacLogoPlaying === 'true');
+  await page.waitForFunction(() => document.querySelector('.brand-mark')?.dataset.cacLogoPlaying === 'false');
+  await page.locator('.cac-startup').waitFor({state:'hidden'});
   await mark.waitFor();
   await page.waitForFunction(() => document.querySelector('.brand-mark')?.dataset.cacLogoReady === 'true');
   assert.equal(await mark.getAttribute('data-cac-logo-state'), 'state-default');

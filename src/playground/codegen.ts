@@ -5,7 +5,7 @@ import { localFontDependency, type LocalFontDependency } from './localFontExport
 import { nativeTextAnimationCss, segmentNativeText } from './nativeTextAnimation';
 import { googleFontStylesheetUrl, nativeTextFontCss, nativeTextFontStack } from './googleFonts';
 import {
-  buildInteractionButtonProps,
+  buildPlaybackHook,
   buildMotionHelpers,
   buildStateMachineBody,
   buildStateMachineTypes,
@@ -1088,7 +1088,7 @@ export function generateComponentCode(
 
   const interactions = interactionStates(project.states);
   const defaultStateId = project.interactionGraph?.startingVariantId ?? project.states[interactions.base].id;
-  const selectedStateId = project.states[interactions.selected]?.id;
+
 
   const rootEntries = project.states.map((st, idx) => {
     const r = resolveRootProps(project.states, idx);
@@ -1147,7 +1147,7 @@ export function generateComponentCode(
       ? 'useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore'
       : 'useEffect, useId, useRef, useState, useSyncExternalStore';
   const reactTypeImports = ts
-    ? `, type CSSProperties as cssProperties, type PointerEvent as reactPointerEvent${hasNativePaint ? ', type ElementType' : ''}${decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
+    ? `, type CSSProperties as cssProperties${hasNativePaint ? ', type ElementType' : ''}${decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
     : '';
   const fragmentImport = hasArtworkPaint || rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
   const fontStacks = visibleLayers.flatMap(layer => layer.kind === 'text' ? [
@@ -1208,7 +1208,6 @@ export function generateComponentCode(
   const stateMachineBody = buildStateMachineBody({
     statesJson,
     defaultId: defaultStateId,
-    selectedId: selectedStateId,
     ts,
   });
 
@@ -1309,7 +1308,7 @@ export function generateComponentCode(
       `    }\n` +
       `    if (rootRef.current) anims.push(animate(rootRef.current, { translateX: rootCurrent.x, translateY: rootCurrent.y, rotate: rootCurrent.rotate, scale: rootCurrent.scale, ...timingOpts }));\n` +
       (animeLayerCalls ? `${animeLayerCalls}\n` : '') +
-      `    return () => { for (const a of anims) a.pause(); };\n` +
+      `    return () => { for (const a of anims) a.cancel(); };\n` +
       `  }, [activeState, txState.key, reduceMotion]);\n`;
 
     rootMarkup =
@@ -1407,7 +1406,7 @@ export function generateComponentCode(
     `      className={className}\n` +
     `      aria-pressed={isSelected}\n` +
     `      aria-label={${JSON.stringify(project.fileName || componentName)}}\n` +
-    `${buildInteractionButtonProps(ts)}\n` +
+    `      {...handlers}\n` +
     `      style={buttonStyle}\n` +
     `    >\n` +
     (textProbes.length ? `      <span aria-hidden="true" style={{ position: 'fixed', inset: 0, visibility: 'hidden', pointerEvents: 'none', contain: 'strict' }}>\n${textProbes.join('\n')}\n      </span>\n` : '') +
@@ -1450,7 +1449,7 @@ function fitNativeTextFrame(frame${ts ? ': GroupLayerFrame' : ''}, metrics${ts ?
 ` : '') +
     '\n\n';
 
-  const code = imports + tsFrameTypes + propsType + motionPreamble + body;
+  const code = imports + tsFrameTypes + propsType + motionPreamble + buildPlaybackHook(ts) + body;
   performance.measure(`cac:compile:${engine}:${format}`, { start: started, end: performance.now() });
   return {
     componentName,

@@ -1,3 +1,4 @@
+import { MaterialLinearProgress } from '../components/MaterialProgress';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { layoutSpring, useLayoutMotion } from '../motion';
@@ -699,7 +700,7 @@ export function PersonalizeLauncher({
                       </div>
                       <span className="custom-preview-meta">
                         {isLoadingGenerator
-                          ? 'Generating tones…'
+                          ? <MaterialLinearProgress label="Generating tones" size={100} />
                           : previewContrast !== null
                             ? `Min contrast ${previewContrast}:1`
                             : 'Material You tonal palette'}

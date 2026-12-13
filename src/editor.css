@@ -79,12 +79,6 @@
   justify-self: end;
 }
 
-@keyframes cac-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .workbar-new-btn,
 .save-status {
   flex: 0 0 auto;
@@ -123,16 +117,6 @@
 .save-status-pill.is-error {
   background: var(--md-sys-color-error-container);
   color: var(--md-sys-color-on-error-container);
-}
-
-.save-spinner {
-  animation: cac-spin 700ms linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .save-spinner {
-    animation: none;
-  }
 }
 
 .file-icon {

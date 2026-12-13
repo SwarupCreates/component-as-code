@@ -13,6 +13,8 @@ import type { ComponentProject } from './playground/types';
 import Library from './Library';
 import Playground, { type PlaygroundHandoff } from './Playground';
 import { Coffee, Contribute } from './Community';
+import { MaterialLoadingIndicator } from './components/MaterialProgress';
+import { MAJOR_LOADING_MS } from './components/useOperation';
 import './styles.css';
 import './editor.css';
 
@@ -28,6 +30,7 @@ function currentRoute(): Route {
   return Object.hasOwn(pages, key) ? (key as Route) : 'library';
 }
 function App() {
+  const [starting, setStarting] = useState(true);
   const [route, setRoute] = useState(currentRoute);
   const [menuOpen, setMenuOpen] = useState(false);
   const [personalizeOpen, setPersonalizeOpen] = useState(false);
@@ -44,6 +47,49 @@ function App() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const personalization = usePersonalization();
   const animateLayout = useLayoutMotion();
+  React.useLayoutEffect(() => {
+    if (!starting) return;
+    const nav = topbarRef.current;
+    const mark = nav?.querySelector<HTMLElement>('.brand-mark');
+    const splash = document.querySelector<HTMLElement>('.cac-startup');
+    if (!nav || !mark || !splash || document.querySelector('[data-save-status="error"]')) {
+      setStarting(false);
+      return;
+    }
+    // Move the live mark itself. The untransformed link remains the destination
+    // even when the viewport changes between the hold and the landing.
+    const link = mark.parentElement!;
+    const place = (remaining: number) => {
+      const rect = link.getBoundingClientRect();
+      const dx = innerWidth/2 - rect.left - mark.offsetWidth/2;
+      const dy = innerHeight/2 - 32 - rect.top - rect.height/2;
+      const scale = Math.min(124,innerWidth*.38)/mark.offsetWidth;
+      mark.style.transform = `translate(${dx*remaining}px,${dy*remaining}px) scale(${1+(scale-1)*remaining})`;
+    };
+    let frame = 0;
+    let start = 0;
+    const draw = (now: number) => {
+      if (!start) start = now;
+      const elapsed = now-start-MAJOR_LOADING_MS;
+      const phase = Math.max(0, Math.min(1, elapsed/480));
+      const smooth = phase*phase*(3-2*phase);
+      place(1-smooth);
+      splash.style.opacity = String(1-smooth);
+      splash.style.setProperty('--loader-alpha', String(Math.max(0,1-phase*4)));
+      if (elapsed < 0 || (animateLayout && phase<1)) frame = requestAnimationFrame(draw);
+      else {
+        setStarting(false);
+        if (animateLayout) {
+          const items = nav.querySelectorAll<HTMLElement>('.brand > span:last-child, .nav-link, .nav-right > :not(nav)');
+          items.forEach((item,i) => item.animate([{opacity:0,translate:'0 6px'},{opacity:1,translate:'none'}],
+            {duration:280, delay:i*45, fill:'backwards', easing:'cubic-bezier(.2,0,0,1)'}));
+        }
+      }
+    };
+    place(1);
+    frame = requestAnimationFrame(draw);
+    return () => { cancelAnimationFrame(frame); mark.style.removeProperty('transform'); };
+  }, [starting,animateLayout]);
   useEffect(() => {
     const root = document.documentElement;
     const pointer = () => root.setAttribute('data-pointer-focus', '');
@@ -141,7 +187,11 @@ function App() {
 
   const isPlayground = route === 'playground';
   return (
-    <div className={'app-shell' + (isPlayground ? ' is-playground' : '')}>
+    <>
+    {starting && <div className="cac-startup">
+      <MaterialLoadingIndicator label="Starting Component as Code" />
+    </div>}
+    <div inert={starting} aria-busy={starting} className={'app-shell' + (isPlayground ? ' is-playground' : '')}>
       <a
         className="skip"
         href="#main"
@@ -340,6 +390,7 @@ function App() {
         if (fallbackDraft?.hasProgress) return 'Return to Playground and save your unsaved edits first.';
       }} />
     </div>
+    </>
   );
 }
 

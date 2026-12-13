@@ -6,6 +6,7 @@ import { getWorldBoundingBox } from './transforms';
 import { DEFAULT_BOARD_BACKGROUND } from './defaults';
 import { triggerInfo } from './interactionMetadata';
 import type { ComponentProject, StateNameValidation } from './types';
+import { connectorCurves } from './connectorRouting';
 import './prototypeWorkspace.css';
 
 type Point = { x: number; y: number };
@@ -41,28 +42,6 @@ const Artwork = memo(function Artwork({ project, index }: Pick<Props, 'project' 
   </div>;
 });
 
-// Node centers are graph coordinates. Reserve overhead lanes for links spanning intermediate nodes.
-function route(a: Point, b: Point, lane: number, count: number) {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const offset = (lane - (count - 1) / 2) * 38;
-  const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
-  if (a === b) {
-    const top = a.y - 128 - lane * 38;
-    return { x, y: top, d: `M${x-55} ${y-84} Q${x-88} ${top} ${x} ${top} Q${x+88} ${top} ${x+55} ${y-87}` };
-  }
-  if (Math.abs(dx) > 480 && Math.abs(dy) < 180 || Math.abs(dx) < 290 && Math.abs(dy) < 200) {
-    const top = Math.min(a.y, b.y) - 132 - lane * 40;
-    return { x, y: top, d: `M${a.x} ${a.y-84} Q${a.x} ${top} ${x} ${top} Q${b.x} ${top} ${b.x} ${b.y-89}` };
-  }
-  const shift = Math.max(-48, Math.min(48, offset));
-  if (Math.abs(dx) < 290) {
-    const start = a.y + Math.sign(dy)*85, end = b.y - Math.sign(dy)*89;
-    return { x: x + offset, y, d: `M${a.x+shift} ${start} C${a.x+shift} ${y} ${b.x+shift} ${y} ${b.x+shift} ${end}` };
-  }
-  const start = a.x + Math.sign(dx)*96, end = b.x - Math.sign(dx)*102;
-  return { x, y: y + offset, d: `M${start} ${a.y+shift} C${x} ${a.y+shift} ${x} ${b.y+shift} ${end} ${b.y+shift}` };
-}
-
 export function PrototypeWorkspace(props: Props) {
   const { project, index, camera, onSelect } = props;
   const { states } = project;
@@ -81,10 +60,10 @@ export function PrototypeWorkspace(props: Props) {
   }] : []);
   const bounds = (selected: boolean) => {
     const list = selected ? [points[index]] : points;
-    const xs = list.map(p => p.x), ys = list.map(p => p.y);
+    const extent = selected ? list : list.concat(connectorCurves(points,edges));
+    const xs = extent.map(p => p.x), ys = extent.map(p => p.y);
     const left = Math.min(...xs), right = Math.max(...xs);
-    const top = Math.min(...ys) - (!selected && edges.some(e => Math.abs(points[e.from].x - points[e.to].x) > 480 || e.to === e.from) ? 84 : 0);
-    const bottom = Math.max(...ys);
+    const top = Math.min(...ys), bottom = Math.max(...ys);
     return { x: (left+right)/2, y: (top+bottom)/2, zoom: Math.max(.08, Math.min(
       list.length === 1 ? 1.55 : 1.15, (size.width-32)/(right-left+248), (size.height-80)/(bottom-top+238))) };
   };
@@ -163,10 +142,7 @@ export function PrototypeWorkspace(props: Props) {
   }
   const rect = drag && host.current?.getBoundingClientRect();
   const controlScale = Math.min(2.5, Math.max(1, .85 / zoom));
-  const paths = edges.map(({ c, from, to }) => {
-    const pair = edges.filter(e => e.from === from && e.to === to || e.from === to && e.to === from);
-    return { c, from, to, ...route(points[from],points[to],pair.findIndex(e => e.c === c),pair.length) };
-  });
+  const paths = connectorCurves(points,edges);
   return <div className="workspace">
     <dialog ref={confirm} className="icons-modal project-engine-dialog variant-confirm" aria-label="Delete variant">
       <div className="icons-modal-inner">
@@ -185,13 +161,13 @@ export function PrototypeWorkspace(props: Props) {
       onPointerMove={e => track(e)} onPointerUp={e => track(e,true)} onPointerCancel={() => setDrag(undefined)}>
       <div className="graph-plane" style={{ transform: `translate(${offsetX}px,${offsetY}px) scale(${zoom})` }}>
         <svg className="graph-wires" width="1" height="1">
-          <defs><marker id="graph-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M0 0 L10 5 L0 10Z" fill="var(--md-sys-color-primary)" /></marker></defs>
+          <defs><marker id="graph-tip" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M2 1.5 L10 6 L2 10.5" fill="none" stroke="var(--accent-graph)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></marker></defs>
           {paths.map(({ c, from, d }) => <g key={c.id} className={props.edge === c.id ? 'chosen' : ''}
             onPointerDown={e => e.stopPropagation()} onClick={() => onSelect(from,c.id)}>
             <path d={d} stroke="transparent" strokeWidth={16} fill="none" />
             <path className="graph-line" d={d} markerEnd="url(#graph-tip)" /></g>)}
-          {drag?.kind === 'connect' && rect && <path className="graph-line pending"
+          {drag?.kind === 'connect' && rect && <path className="graph-line pending" markerEnd="url(#graph-tip)"
             d={`M${points[drag.index].x+96} ${points[drag.index].y} L${(drag.to.x-rect.left-offsetX)/zoom} ${(drag.to.y-rect.top-offsetY)/zoom}`} />}
         </svg>
         {states.map((s,i) => {

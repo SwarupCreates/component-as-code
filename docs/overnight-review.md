@@ -93,3 +93,27 @@ Review the reconciled icon, left editable value and right-edge track. Visual acc
 - [ ] **PENDING** Compare mixed-script and variable lettering in Design, Playground Preview and Standalone Preview. Check text selection on touch and composition with an OS-level IME.
 - [ ] **PENDING** After A4, compare variable glyphs and layout during interrupted transitions across Playground, Standalone Preview and generated exports.
 - [ ] **PENDING** In Playground, author a different verified axis on each letter of one CAC layer in Hover and Pressed. Check Default isolation, range and whole-layer Reset, rapid reversal, and the difference between Auto width, Auto height and Fixed size. The export check for state typography belongs to A4.
+
+## INT-01C-R2 · pending manual review
+
+R1 passed technical checks and failed visual acceptance. Review the restored curves.
+
+- Open Pull-Cord Lantern in Prototype and Fit all. Follow all six directions including both Click links between Off and Lit. Check chevrons at several zoom levels and in dark mode.
+- Add a third link, select each pill and line, edit one trigger and delete that connection. Check its siblings and undo. Drag from a port and cancel with Escape.
+- Drag Lit above, below and across Pulling (Off). Check for continuous curves and attached pills without a release jump. Undo, redo and reload. Occasional overlap is acceptable. Check touch and hybrid devices.
+
+## INT-01D · technical checks passed, manual acceptance pending
+
+- Set a non-base start, select another variant, run Preview, reopen, switch projects and reload. Verify the saved start and artwork.
+- Branch on Click, Hover and key input. Add competing Click rules, check the priority warning, test an explicit reverse and interrupt an animation halfway.
+- Hold, release, cancel and rapidly toggle the original Lantern. Check release outside, keyboard focus, touch and physical gamepad input.
+- Check delayed transitions, pause/resume, a cycle, Back with empty history and safe links. Close Preview during a delay and confirm no late action.
+- Compare all three engines with a generated Starter. Check reduced motion and two independent instances. Keep prior reviews, physical devices and the 240 px W/H precision-field issue open.
+
+## UX-LOAD-01 · pending manual acceptance
+
+- Review R1 complementary gaps across wraparound and near completion. Check logo transfer during resize, navbar stagger and the successful full ring before source reveal.
+- Cold-start Library and Playground in light, dark and custom themes. Inspect the mark, morph loop, contrast and reduced-motion alternative.
+- Edit a file, quickly select two others, reopen the active one and test failed storage. Check artwork, fonts, engine and graph. Double-submit creation and confirm conversion undo/redo.
+- Export uncached TSX, switch engines rapidly, switch formats and return to cached output. Check keyboard search, clipboard, source filename and ZIP contents. Confirm a single ZIP with licensed fonts.
+- Review phone widths, keyboard focus and real touch devices. Verify ordinary editing stays immediate. Keep the prior 240 px W/H precision-field issue for 7R.5.

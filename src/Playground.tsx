@@ -1,3 +1,5 @@
+import { MaterialLoadingIndicator } from './components/MaterialProgress';
+import { MAJOR_LOADING_MS, useOperation } from './components/useOperation';
 import { PrototypeWorkspace, type GraphView } from './playground/PrototypeWorkspace';
 import { duplicateVariant, newInteraction, addConnection, moveVariant, setStartingVariant, deleteVariant, migrateGraph, projectInteractions, replaceOutgoing } from './playground/interactionGraph';
 import { calculateLayoutUpdates, type LayoutAction, type LayoutReference } from './playground/layoutActions';
@@ -200,6 +202,10 @@ export default function Playground({
   const [edge, setEdge] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('design');
   const [preview, setPreview] = useState(false);
+  const opening = useOperation();
+  const conversion = useOperation(true);
+  const [openingId, setOpeningId] = useState<string>();
+  const template = useOperation();
   const [engineDialog, setEngineDialog] = useState<'new' | 'change' | null>(null);
   // A rich-text scrub may first publish pending text as its own history entry.
   const scrubDocument = textEditLayerId ? null : authoredProject;
@@ -345,6 +351,7 @@ export default function Playground({
 
   useEffect(() => {
     if (initialHandoff) {
+      if (initialHandoff.status !== 'error') void template.run(() => undefined, () => {}, MAJOR_LOADING_MS);
       onConsumeHandoff?.();
     }
     const onUnload = () => { flushPendingSave(undefined, false); };
@@ -401,6 +408,7 @@ export default function Playground({
     iconsModal.open || shapeModalOpen || svgModalOpen || exportModalOpen || Boolean(engineDialog);
   const machine = useStateInteractionMachine(project.states, {
     startingVariantId: project.interactionGraph?.startingVariantId,
+    session: JSON.stringify([activeId,motionEngine]),
     enabled: preview && !anyModalOpen,
   });
   const previewStateIndex = machine.resolvedStateIndex;
@@ -1565,45 +1573,60 @@ export default function Playground({
   }
 
   function handleNewComponent() {
+    opening.cancel();
     setEngineDialog('new');
   }
 
-  function confirmProjectEngine(engine: MotionEngine) {
-    if (engineDialog === 'new') {
-      if (!prepareProjectSwitch()) return;
-      const id = createComponentId();
-      const next = migrateGraph({ ...createInitialProject(), motionEngine: engine });
-      const result = persistActiveComponent(id, next, 0, { forceSave: true });
-      if (result.status === 'saved') {
-        setSavedEntries(result.entries);
-        loadComponentSnapshot(id, next, 0, 'saved');
-      } else {
-        reportWorkspaceProblem('Could not save the new component. Your current project is still open.');
-        setMyFilesOpen(true);
-      }
-    } else {
-      handleChangeMotionEngine(engine);
-    }
+  function closeEngineDialog() {
+    conversion.cancel();
     setEngineDialog(null);
   }
 
+  function confirmProjectEngine(engine: MotionEngine) {
+    if (conversion.busy) return;
+    void conversion.run(() => {
+      if (engineDialog === 'new') {
+        if (!prepareProjectSwitch()) throw new Error('Save the current project before creating another.');
+        const id = createComponentId();
+        const next = migrateGraph({ ...createInitialProject(), motionEngine: engine });
+        const result = persistActiveComponent(id, next, 0, { forceSave: true });
+        if (result.status !== 'saved') throw new Error('Could not save the new component. Your current project is still open.');
+        setSavedEntries(result.entries);
+        loadComponentSnapshot(id, next, 0, 'saved');
+      } else {
+        handleChangeMotionEngine(engine);
+        if (!flushPendingSave()) throw new Error('Engine changed locally. Retry saving in My Files.');
+      }
+    }, () => setEngineDialog(null), MAJOR_LOADING_MS);
+  }
+
   function handleOpenSaved(id: string) {
+    opening.cancel();
     if (id === activeIdRef.current) {
       myFilesRef.current?.querySelector<HTMLButtonElement>('.my-files-toggle')?.focus();
       setMyFilesOpen(false);
       return;
     }
     if (!prepareProjectSwitch()) return;
-    const entry = loadSavedComponent(id);
-    if (!entry) {
-      setSavedEntries(loadSavedComponents());
-      reportWorkspaceProblem('This project is unavailable in browser storage. Your current project is still open.');
-      return;
-    }
-    activateProject(id, entry.project, entry.stateIndex ?? 0, 'saved');
+    setOpeningId(id);
+    void opening.run(() => {
+      const entry = loadSavedComponent(id);
+      if (!entry) {
+        setSavedEntries(loadSavedComponents());
+        throw new Error('This project is unavailable in browser storage. Your current project is still open.');
+      }
+      return entry;
+    }, entry => {
+      if (flushPendingSave()) activateProject(id, entry.project, entry.stateIndex ?? 0, 'saved');
+    }, MAJOR_LOADING_MS);
   }
 
+  useEffect(() => {
+    if (!myFilesOpen && opening.busy) opening.cancel();
+  }, [myFilesOpen, opening.busy, opening.cancel]);
+
   function handleDuplicateSaved(id: string) {
+    opening.cancel();
     if (!prepareProjectSwitch()) return;
     const { saved, created } = duplicateSavedComponentEntry(id);
     if (!created) return reportWorkspaceProblem('Could not duplicate the project. Check browser storage and retry.');
@@ -1612,6 +1635,7 @@ export default function Playground({
   }
 
   function handleDeleteSaved(id: string) {
+    opening.cancel();
     const newId = id === activeIdRef.current ? createComponentId() : undefined;
     const remaining = deleteSavedComponentEntry(id, newId);
     if (!remaining) return reportWorkspaceProblem('Could not delete the project. Check browser storage and retry.');
@@ -1919,7 +1943,14 @@ export default function Playground({
       className="editor-page is-fullscreen"
     >
       {textLayout.probes}
-      <section className="workbench is-fullscreen" aria-label="Component playground" onClickCapture={e => {
+      {template.busy && <div className="template-loading"><MaterialLoadingIndicator contained label="Opening template" /></div>}
+      <section className="workbench is-fullscreen" inert={template.busy}
+        onFocusCapture={event => {
+          if (opening.busy && !myFilesRef.current?.contains(event.target)) opening.cancel();
+        }}
+        onPointerDownCapture={event => {
+          if (opening.busy && !(event.target as Element).closest('.my-file-open')) opening.cancel();
+        }} aria-label="Component playground" onClickCapture={e => {
         if (myFilesOpen && !anyModalOpen && !isOpenDropdownInDom() &&
           e.target instanceof Element && e.target.closest('.workspace, .inspector')) {
           setMyFilesOpen(false);
@@ -2032,9 +2063,9 @@ export default function Playground({
 
         <div className="workbody">
           <div className="left-sidebar">
-            <MyFiles open={myFilesOpen} activeId={activeId} entries={savedEntries} sectionRef={myFilesRef}
+            <MyFiles openingId={opening.busy ? openingId : undefined} open={myFilesOpen} activeId={activeId} entries={savedEntries} sectionRef={myFilesRef}
               onToggle={() => setMyFilesOpen(open => !open)}
-              onNew={handleNewComponent} onChangeEngine={() => setEngineDialog('change')}
+              onNew={handleNewComponent} onChangeEngine={() => { opening.cancel(); setEngineDialog('change'); }}
               onDuplicate={handleDuplicateSaved} onDelete={handleDeleteSaved}
               onOpen={handleOpenSaved}
               onRetrySave={saveStatus === 'error' ? () => {
@@ -2230,7 +2261,9 @@ export default function Playground({
           </PrecisionScrubContext.Provider>
         </div>
 
-        {handoffNotice && (
+        {opening.error && <div className="template-handoff-toast" role="alert">{opening.error}
+          <button className="tool-chip" onClick={opening.cancel}>Dismiss</button></div>}
+        {!template.busy && handoffNotice && (
           <div className="template-handoff-toast" role="status">
             <span>{handoffNotice}</span>
             <button
@@ -2286,7 +2319,7 @@ export default function Playground({
         /></Suspense>
       )}
       {engineDialog && <ProjectEngineDialog project={engineDialog === 'change' ? authoredProject : undefined}
-        onConfirm={confirmProjectEngine} onClose={() => setEngineDialog(null)} />}
+        busy={conversion.busy} error={conversion.error} onConfirm={confirmProjectEngine} onClose={closeEngineDialog} />}
     </main>
   );
 

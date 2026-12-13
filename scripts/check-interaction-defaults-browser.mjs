@@ -140,6 +140,7 @@ for (const engine of [chromium,webkit]) {
     await button('My Files').click(); await button('Open Alternate').click();
     await page.getByLabel('Design variant',{exact:true}).waitFor();
     await button('My Files').click(); await button('Open Modes').click();
+    await page.waitForFunction(()=>localStorage.getItem('cac.active-component-id.v1')==='a');
     await page.reload(); await prototype(); await pill(copy.id).waitFor();
     assert.deepEqual(await graph(),saved);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cac.saved-components.v1')).find(e=>e.id==='a').project.motionEngine),'animejs');

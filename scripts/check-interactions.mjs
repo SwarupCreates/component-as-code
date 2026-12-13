@@ -54,7 +54,7 @@ try {
   assert.equal(serializeStatesMetadata(migrated), serializeStatesMetadata(legacy));
   p = g.setStartingVariant(p, 'Active');
   assert.equal(p.motionEngine, 'animejs');
-  assert.match(generateComponentCode(p, 'tsx').code, /useState\("Active"\)/);
+  assert.match(generateComponentCode(p, 'tsx').code, /useGraphPlayback\(states, "Active",/);
   assert.throws(() => g.deleteVariant(p, 'Active'));
   const selection = { type: 'none' };
   const before = h.pushHistoryEntry(h.createEmptyHistory(), p, selection, 'Delete');

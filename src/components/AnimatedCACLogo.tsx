@@ -33,6 +33,7 @@ type StateSpec = {
 };
 export interface CACLogoAnimation1Props {
   className?: string;
+  playOnMount?: boolean;
 }
 
 const motionQuery = '(prefers-reduced-motion: reduce)';
@@ -80,7 +81,7 @@ function themeStroke(stroke: string | undefined): string {
 }
 
 export function CACLogoAnimation1({
-  className = '',
+  className = '', playOnMount = false,
 }: CACLogoAnimation1Props) {
   const reduceMotion = useSyncExternalStore(subscribeMotion, prefersReducedMotion, () => true);
   const states: StateSpec[] = [
@@ -312,7 +313,10 @@ export function CACLogoAnimation1({
     setIsPlaying(false);
   }, [activeState]);
 
-  useEffect(() => setIsReady(true), []);
+  useEffect(() => {
+    setIsReady(true);
+    if (playOnMount) startPlayback();
+  }, []);
 
   useEffect(() => {
     const updateVisibility = () => setIsVisible(!document.hidden);

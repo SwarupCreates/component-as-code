@@ -1,3 +1,5 @@
+import { MaterialCircularProgress } from '../components/MaterialProgress';
+import { useOperation } from '../components/useOperation';
 import { renderGraphicNodes } from './renderGraphicNodes';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TechStackLogo } from '../components/TechStackLogo';
@@ -18,6 +20,7 @@ const SAMPLE_SVG = `<svg width="64" height="64" viewBox="0 0 64 64" fill="none" 
 
 export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps) {
   const instance = useId();
+  const read = useOperation();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('ReactComponent');
@@ -26,6 +29,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    if (!open) read.cancel();
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
@@ -33,7 +37,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
     } else if (!open && dialog.open) {
       dialog.close();
     }
-  }, [open]);
+  }, [open,read.cancel]);
 
   const parsed = useMemo(() => {
     if (typeof DOMParser === 'undefined') return null;
@@ -60,8 +64,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
     const file = e.target.files?.[0];
     if (!file) return;
     const baseName = file.name.replace(/\.svg$/i, '') || 'CustomSvg';
-    setName(baseName);
-    file.text().then(text => setMarkup(text));
+    void read.run(() => file.text(), text => { setName(baseName); setMarkup(text); });
     e.target.value = '';
   }
 
@@ -130,9 +133,10 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
             className="workbar-tool-btn"
             onClick={() => fileInputRef.current?.click()}
           >
-            <Icon name="upload" size={15} />
+            {read.busy ? <MaterialCircularProgress label="Reading SVG" size={15} /> : <Icon name="upload" size={15} />}
             <span>Choose .svg file</span>
           </button>
+          {read.error && <span role="alert">{read.error}</span>}
 
           <label className="svg-preserve-toggle">
             <input
@@ -151,7 +155,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
               aria-label="Raw SVG markup"
               spellCheck={false}
               value={markup}
-              onChange={e => setMarkup(e.target.value)}
+              onChange={e => { read.cancel(); setMarkup(e.target.value); }}
             />
           </div>
 
@@ -202,7 +206,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
             <button
               type="button"
               className="export-primary-btn"
-              disabled={!parsed}
+              disabled={!parsed || read.busy}
               onClick={() => {
                 if (!parsed) return;
                 onImport(parsed.graphic);

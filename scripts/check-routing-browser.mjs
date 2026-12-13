@@ -1,8 +1,9 @@
+import {checkMovement} from './routing-fixtures.mjs';
 import { chromium, webkit } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 
-const phase = process.argv[2] ?? 'after';
+const phase = 'curves';
 const output = process.env.CAC_QA_CAPTURE;
 if (output) await mkdir(output, {recursive:true});
 for (const engine of [chromium, webkit]) {
@@ -16,18 +17,16 @@ for (const engine of [chromium, webkit]) {
     await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/,r=>r.abort());
     await page.goto('http://127.0.0.1:4317/');
     async function load(name) {
+      await page.goto('http://127.0.0.1:4317/');
       await page.evaluate(async name=>{
         const {createPullCordLanternProject} = await import('/src/library/templates/lanternTemplate.ts');
         const {migrateGraph} = await import('/src/playground/interactionGraph.ts');
         const project=migrateGraph(createPullCordLanternProject());
         const graph=project.interactionGraph;
-        if(name!=='lantern'){
-          const positions = name==='parallel' ? [[0,0],[360,0],[720,0],[360,320]]
-            : name==='dense' ? [[0,0],[225,0],[0,220],[225,220]] : [[0,0],[345,0],[690,0],[345,315]];
+        if(name==='parallel'){
+          const positions = [[0,0],[360,0],[720,0],[360,320]];
           project.states.forEach((s,i)=>{const [x,y]=positions[i];graph.positions[s.id]={x,y};});
-          const pairs=name==='parallel' ? [[0,1],[1,0],[0,1],[1,2],[1,3],[2,2]]
-            : name==='dense' ? Array.from({length:12},(_,i)=>[i%4,(i+1+Math.floor(i/4))%4])
-            : [[0,2],[0,3],[1,3],[3,2],[2,0]];
+          const pairs=[[0,1],[1,0],[0,1],[1,2],[1,3],[2,2]];
           graph.connections=pairs.map(([a,b],i)=>({...graph.connections[0],id:'e'+i,
             sourceVariantId:project.states[a].id,destinationStateId:project.states[b].id,
             trigger:['on-click','while-hovering','on-drag','mouse-up','after-delay','while-pressing'][i%6]}));
@@ -46,16 +45,42 @@ for (const engine of [chromium, webkit]) {
     const shot=async name=>{
       if(output) await board.screenshot({path:output+'/'+engine.name()+'-'+phase+'-'+name+'.png'});
     };
-    for(const name of ['lantern','parallel','obstacle','dense']){
+    for(const name of ['lantern','parallel']){
       await load(name);
       const lines=board.locator('.graph-line');
       const pills=board.locator('.graph-pill');
       assert.equal(await lines.count(),await pills.count());
       await shot(name);
-      if(phase==='before') continue;
+      assert.equal(await lines.count(),6);
       assert.equal(await board.locator('marker').getAttribute('orient'),'auto');
       assert.equal(await board.locator('marker path').getAttribute('fill'),'none');
       assert.ok(await lines.evaluateAll(ls=>ls.every(l=>l.getAttribute('marker-end')==='url(#graph-tip)' && l.getTotalLength()>0)));
+      {
+        const paths=()=>lines.evaluateAll(ls=>ls.map(l=>l.getAttribute('d')));
+        const d=await paths();
+        await page.getByLabel('Zoom out',{exact:true}).click();
+        assert.deepEqual(await paths(),d);
+        await page.getByLabel('Fit all variants').click();
+        if(name==='lantern'){
+          await load(name);
+          assert.deepEqual(await paths(),d);
+          await checkMovement(page,board,shot);
+        }
+        if(name==='parallel'){
+          const ys=await pills.evaluateAll(ps=>ps.slice(0,3).map(p=>parseFloat(p.style.top)));
+          assert.ok(ys[1]-ys[0]>=30 && ys[2]-ys[1]>=30);
+          for(let i=0;i<3;i++){
+            await pills.nth(i).click();
+            assert.equal(await board.locator('g.chosen path.graph-line').getAttribute('d'),d[i]);
+          }
+          const hit=await lines.first().evaluate(l=>{
+            const p=l.getPointAtLength(12).matrixTransform(l.getScreenCTM());
+            return {x:p.x,y:p.y+3};
+          });
+          await page.mouse.click(hit.x,hit.y);
+          assert.equal(await pills.first().evaluate(p=>p.classList.contains('selected')),true);
+        }
+      }
       if(name==='parallel'){
         await pills.first().click();
         await page.getByLabel('Zoom in',{exact:true}).click();

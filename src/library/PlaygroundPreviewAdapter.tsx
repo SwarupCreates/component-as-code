@@ -18,7 +18,7 @@ export default function PlaygroundPreviewAdapter({
   onStateChange?: (stateName: string) => void;
 }) {
   const states = useMemo(() => projectInteractions(project), [project]);
-  const machine = useStateInteractionMachine(states, { enabled: true, startingVariantId: project.interactionGraph?.startingVariantId });
+  const machine = useStateInteractionMachine(states, { enabled: true, session: project, startingVariantId: project.interactionGraph?.startingVariantId });
   const layout = useNativeTextLayout(project);
   const stage = useMemo(() => {
     const ids = flattenVisibleInTreeOrder(project.layers).filter(layer => layer.kind !== 'group').map(layer => layer.id);

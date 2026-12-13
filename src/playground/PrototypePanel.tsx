@@ -483,8 +483,10 @@ export function PrototypePanel({
                         <Icon name={triggerInfo({ ...rule, trigger: rule.suggestedTrigger! }).icon} size={16} />
                         Apply {suggestion.short}
                       </button>}
-                      {rule.trigger !== 'none' && rule.trigger !== 'key-gamepad' &&
-                        interactions.some(other => other.id !== rule.id && other.trigger === rule.trigger && other.action !== 'none') &&
+                      {rule.trigger !== 'none' && rule.action !== 'none' &&
+                        interactions.some(other => other.id !== rule.id && other.trigger === rule.trigger && other.action !== 'none' &&
+                          (rule.trigger !== 'key-gamepad' || (rule.key && rule.key === other.key) ||
+                            (rule.gamepadButton !== undefined && rule.gamepadButton === other.gamepadButton))) &&
                         <p className="coord-hint" role="status">Preview uses the first matching interaction for this trigger.</p>}
                       <label className="proto-row">
                         <span className="proto-row-label">Trigger</span>

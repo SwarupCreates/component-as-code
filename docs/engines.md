@@ -44,7 +44,7 @@ The focused Chromium and WebKit fixture observed zero compilations during both o
 
 The main production script is 958,469 bytes raw, down 123,678 bytes from A3. The separate export compiler chunk is 90,119 bytes raw and the Anime.js chunk is 120,357 bytes raw. Vite reported approximately 297.05, 25.34 and 42.80 kB gzip for those three chunks. The browser fixture observed Anime.js loading on Anime Preview and absent during Framer Preview. The standalone HTML remains 743,049 bytes raw. Residency still depends on which features the user opens.
 
-The [v3 graph](interactions.md) supplies ordered rules and an explicit start to Preview and on-demand compilation for all drivers. Arbitrary graph execution parity is deferred to INT-01D. GSAP and a separate Three.js 3D contract remain future work.
+The [v3 graph](interactions.md) supplies ordered rules and an explicit start to Preview and on-demand compilation for all drivers. The [shared playback hook](interactions.md#int-01d-playback) is embedded at compile time for both React formats. It requires no editor service or hosted runtime. GSAP and a separate Three.js 3D contract remain future work.
 
 ## EXPORT-03 multiple target frameworks
 
@@ -56,3 +56,11 @@ Angular is the planned second output target. CAC itself remains React and TypeSc
 | Angular | React-specific API requires a distinct adapter | Initial research candidate | Initial research candidate |
 
 Show unsupported combinations and alternatives without changing the project engine. Load only requested framework and engine compiler modules where practical. Extend the existing cache key with target framework and keep source emission and packages on demand. Avoid bundling Angular's application runtime into ordinary CAC editing. Verify emitted dependencies, bundle size and latency during implementation. Preserve room for Vue, Svelte and vanilla JavaScript.
+
+## INT-01D driver verification
+
+The graph chooses the destination and the shared transition before interpolation. Framer Motion retargets compatible motion values. Lazy Anime.js effects cancel replaced JSAnimation instances and start from current DOM values. CSS uses browser transitions with sampled linear() spring timing. CSS approximates the curve without reproducing physical velocity. Instant, reduced-motion and incompatible topology paths may switch discretely. Scene entrances can restart. Timing, stagger, reverse channels, clamping and geometry compatibility remain in the existing property renderers. No new animated typography export support.
+
+Chromium and WebKit exercised Preview and six independently built React Starter ZIPs. Normal-motion Preview and TSX showed an intermediate opacity and settled on the expected destination after reversal. JSX ran reduced motion. The unmodified Lantern ran reduced-motion Preview for each engine. Separate export checks covered static local variable fonts, native geometry, paint, trim and strict TypeScript. This is representative parity, not exhaustive overshoot testing of every property or engine.
+
+The isolated engine fixture measured three requested CSS compilations across cache and edit checks, 3.6/0.5/0.3 ms in Chromium and 5/0/1 ms in WebKit at browser timer resolution. Routine graph work and Preview recorded zero compilation marks. See [execution fixtures](../scripts/check-playback.mjs).

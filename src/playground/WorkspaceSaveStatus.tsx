@@ -1,3 +1,4 @@
+import { MaterialCircularProgress } from '../components/MaterialProgress';
 import { AnimatePresence, m } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
@@ -36,7 +37,7 @@ export function WorkspaceSaveStatus({ status, receipt }: { status: SaveStatus; r
             transition={animate ? layoutSpring : { duration: 0 }}
           >
             <span className={`save-status-pill is-${status}`}>
-              <Icon name={icon} size={14} className={status === 'saving' ? 'save-spinner' : undefined} />
+              {status === 'saving' ? <MaterialCircularProgress label={label} size={14} /> : <Icon name={icon} size={14} />}
               {label}
             </span>
           </m.span>

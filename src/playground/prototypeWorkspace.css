@@ -41,7 +41,7 @@
 .graph-wires { position: absolute; overflow: visible; }
 .graph-wires g { cursor: pointer; }
 .graph-line { fill: none; stroke: var(--accent-graph); stroke-width: 2; }
-.graph-wires .chosen .graph-line { stroke-width: 3; }
+.graph-wires g:hover .graph-line, .graph-wires .chosen .graph-line { stroke-width: 3; }
 .graph-line.pending { pointer-events: none; stroke-dasharray: 5 4; }
 .graph-pill { max-width: 118px; overflow: hidden; padding: 6px 8px; white-space: nowrap; color: var(--accent-graph); gap: 3px; font-size: 11px; }
 .graph-pill.selected { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }

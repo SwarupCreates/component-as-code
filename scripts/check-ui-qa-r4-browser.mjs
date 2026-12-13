@@ -199,6 +199,7 @@ try {
       await button('JSX').click();
       const jsx = page.getByRole('dialog', { name: 'Export Untitled.jsx' });
       await jsx.waitFor();
+      await jsx.locator('.export-code-box[aria-busy="false"]').waitFor();
       assert.equal(await find.inputValue(), 'function');
       assert.ok(await jsx.locator('.code-token.tag').count() > 0);
       assert.equal(await compilations(), 2);
@@ -266,6 +267,7 @@ try {
       await screenshot(dialog, 'after-export-custom');
 
       await button('JSX').click();
+      await dialog.locator('.export-code-box[aria-busy="false"]').waitFor();
       const exportedCode = dialog.locator('.export-code-box code');
       const selectEngine = dialog.getByRole('combobox', { name: 'Export engine' });
       await find.fill('import {');
@@ -289,7 +291,8 @@ try {
         const option = dialog.getByRole('option', { name: label, exact: true });
         assert.equal(await option.locator(`[data-tech-id="${id}"] svg`).count(), 1);
         await option.click();
-        await page.waitForFunction(label => window.fixtureGeneration.some(entry => entry.message.includes(label) && entry.busy === 'true' && entry.disabled), label);
+        if (id !== 'animejs') await page.waitForFunction(label => window.fixtureGeneration.some(entry => entry.message.includes(label) && entry.busy === 'true' && entry.disabled), label);
+        else assert.equal(await dialog.locator('.export-generation-status').count(),0,'cached JSX returns immediately');
         await dialog.locator('.export-code-box[aria-busy="false"]').waitFor();
         const source = await exportedCode.textContent();
         assert.equal(source.includes("from 'motion/react'"), id === 'framer-motion');
@@ -318,6 +321,7 @@ try {
       await dialog.getByRole('option', { name: 'CSS', exact: true }).click();
       await dialog.locator('.export-code-box[aria-busy="false"]').waitFor();
       await button('TSX').click();
+      await dialog.locator('.export-code-box[aria-busy="false"]').waitFor();
       assert.match(await dialog.locator('h2').textContent(), /^Export .+\.tsx$/);
       assert.equal((await exportedCode.textContent()).includes("from 'animejs'"), false);
       await button('Close export modal').click();
