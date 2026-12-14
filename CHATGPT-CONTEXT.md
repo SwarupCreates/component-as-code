@@ -1,6 +1,6 @@
 # Component as Code project context
 
-Snapshot dated 2026-12-15. Branch `feature/firstcommit-v1.0` at `59fddd8` with the mobile-only navbar and Library filter refinements uncommitted. APP-01B, updater and Settings work remain separate. This file is a portable summary. Check the [handoff](handoff.md) and actual checkout when resuming.
+Snapshot dated 2026-12-15. Branch `feature/firstcommit-v1.0` at `2788491` with an uncommitted fix for the missing Windows updater CI check. The mobile-only navbar and Library filter refinements are recorded in the [handoff](handoff.md). APP-01B remains in progress; the CI rerun is pending. This file is a portable summary. Check the [handoff](handoff.md) and actual checkout when resuming.
 
 ## Product and users
 
@@ -24,6 +24,7 @@ React, TypeScript and Vite. Motion for React animates application chrome. A proj
 
 | Status | Scope |
 | --- | --- |
+| APP-01B updater CI check restored | Added the missing `scripts/check-updates.mjs` referenced by `npm run check:updates`. Focused release metadata, channel, signed-package and update lifecycle assertions pass locally. Windows CI rerun and native installation remain unverified; see the [handoff](handoff.md). |
 | Mobile navbar and Library filter refinements technically verified | At 320–600px the CAC mark is 2.1rem with a 16px Library navbar inset; the mobile `filter_list` control opens an accessible Material 3 sheet beside the search field. Production build and focused Library checks passed, including touch taps, immediate selection, keyboard/backdrop dismissal, focus restoration and reduced motion. Actual preview preserved tablet/desktop category pills from 601px and had no measured horizontal overflow. The full navbar check stops later at an unresolved open-eye trim assertion (`state-mx93gqfh-9`); see the [handoff](handoff.md). |
 | Implemented and technically verified | Workspace, native vectors and SVG, Library previews, transition timing, local font persistence, rich-text authoring, A3 Playground variable-font motion, project engines, static React exports, and R4/R5 Library and Export refinements. R5 passed focused Chromium and WebKit checks for temporary export targets and output integrity, production and Pages builds, and the export gate. Evidence is in the [handoff](handoff.md). |
 | UI-QA-R5B through INT-01B | Radius, layer opacity, trim and thickness use a 16 px icon, a 4 px gap, a compact 52 px editable value and a flexible Expressive track to the right edge. A 6–8 px gap separates the column from the track. Values use tabular digits and adjacent units. Long input expands on focus in an overlay, with fixed track endpoints. Trim Direction uses equal, content-sized segments. Playground uses Undo/Redo for edit recovery and contextual restoration in supported fields. Shared gradient rows keep flexible HEX and place Remove beside opacity. See the [design rules](docs/design.md#shared-editor-controls) and [handoff](handoff.md). |

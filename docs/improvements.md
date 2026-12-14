@@ -6,6 +6,11 @@ The [approved execution order and expanded roadmap](roadmap.md) supersede earlie
 
 Baseline: user-reported successful independent React ZIP test with Default, Hover and Select states, custom springs and Bézier curves. Preserve existing export and preview behavior. Findings below come from the guided UX walkthrough, not an independent source-code audit. Reconcile with current branch and handoff before implementation; skip completed items.
 
+## APP-01B updater CI check repair — technically verified
+
+- Restored the missing `scripts/check-updates.mjs` referenced by `npm run check:updates`. The focused, browser-free check covers release metadata validation and ordering, release channels, signed Windows package gating, save protection, download progress, install lifecycle and failure handling.
+- `npm run check:updates` and `git diff --check` passed locally. The Windows workflow has not yet been rerun; no live release or native installation was tested. See the [handoff](../handoff.md).
+
 ## Phase 1 — UI polish (next sprint)
 
 ### Mobile navbar and Library filters — implemented 2026-12-15

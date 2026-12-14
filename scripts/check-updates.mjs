@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+
+const server = await createServer({
+  appType: 'custom',
+  optimizeDeps: { noDiscovery: true },
+  server: { middlewareMode: true, hmr: false },
+});
+
+try {
+  const { channel, choose, controller, history } = await server.ssrLoadModule('/src/releases.ts');
+  const rows = [
+    { tag_name: 'v0.1.0-alpha.3', published_at: '2026-12-10T00:00:00Z', assets: [{ name: 'alpha.exe' }] },
+    { tag_name: 'v0.1.0-beta.1', published_at: '2026-12-11T00:00:00Z', assets: [{ name: 'beta.exe' }] },
+    { tag_name: 'v0.1.0-canary.1', published_at: '2026-12-12T00:00:00Z', assets: [{ name: 'canary.exe' }] },
+    { tag_name: 'v0.1.0', published_at: '2026-12-13T00:00:00Z', assets: [
+      { name: 'latest.json' }, { name: 'latest.json.sig' }, { name: 'CAC-0.1.0-windows-x64-setup.exe' },
+    ] },
+    { tag_name: 'v0.2.0', published_at: '2026-12-14T00:00:00Z', draft: true, assets: [] },
+    { tag_name: 'invalid', published_at: '2026-12-14T00:00:00Z', assets: [] },
+    { tag_name: 'v0.3.0', published_at: 'not-a-date', assets: [] },
+  ];
+  let requestUrl;
+  let requestOptions;
+  const releases = await history(async (url, options) => {
+    requestUrl = url;
+    requestOptions = options;
+    return new Response(JSON.stringify(rows), { status: 200 });
+  });
+
+  assert.equal(requestUrl, 'https://api.github.com/repos/SwarupCreates/component-as-code/releases?per_page=30');
+  assert.equal(requestOptions.credentials, 'omit');
+  assert.equal(requestOptions.referrerPolicy, 'no-referrer');
+  assert.deepEqual(releases.map(release => release.version), ['0.1.0', '0.1.0-canary.1', '0.1.0-beta.1', '0.1.0-alpha.3']);
+  assert.equal(channel('0.1.0-alpha.1'), 'alpha');
+  assert.equal(channel('0.1.0'), 'stable');
+
+  const alphaChoice = choose(releases, '0.1.0-alpha.2');
+  assert.equal(alphaChoice.latest.version, '0.1.0');
+  assert.equal(alphaChoice.newer, true);
+  assert.equal(alphaChoice.canary.version, '0.1.0-canary.1');
+  assert.equal(choose(releases, '0.1.0').newer, false);
+  assert.equal(choose(releases, '0.1.0-canary.1').latest, undefined);
+  console.log('Release metadata validation, ordering and channel selection passed');
+
+  await assert.rejects(
+    history(async () => new Response(null, { status: 403 })),
+    /GitHub request limit reached/,
+  );
+  await assert.rejects(
+    history(async () => new Response(JSON.stringify({ releases: [] }), { status: 200 })),
+    /Invalid release list/,
+  );
+  await assert.rejects(
+    history(async () => new Response(JSON.stringify([{ tag_name: 'invalid' }]), { status: 200 })),
+    /Invalid release metadata/,
+  );
+  console.log('Release service error handling passed');
+
+  const installed = '0.1.0-alpha.2';
+  const nativeCalls = [];
+  let saveError = 'Save before updating';
+  const service = controller(installed, {
+    version: async () => installed,
+    verify: async version => { nativeCalls.push(['verify', version]); },
+    download: async progress => {
+      nativeCalls.push(['download']);
+      progress(40, 100);
+    },
+    install: async () => { nativeCalls.push(['install']); },
+  }, () => saveError, async () => releases);
+  const snapshots = [];
+  const unsubscribe = service.subscribe(() => snapshots.push(service.snapshot()));
+
+  await service.check();
+  assert.equal(service.snapshot().phase, 'available');
+  assert.deepEqual(nativeCalls, [['verify', '0.1.0']]);
+
+  await service.apply();
+  assert.equal(service.snapshot().phase, 'available');
+  assert.equal(service.snapshot().error, 'Save before updating');
+
+  saveError = undefined;
+  await service.apply();
+  assert.equal(service.snapshot().phase, 'ready');
+  assert.ok(snapshots.some(snapshot => snapshot.phase === 'downloading' && snapshot.progress === 0.4));
+  await service.apply();
+  assert.equal(service.snapshot().phase, 'installing');
+  assert.deepEqual(nativeCalls, [['verify', '0.1.0'], ['download'], ['install']]);
+  unsubscribe();
+  console.log('Signed update gating, save protection, download progress and install lifecycle passed');
+
+  const missingPackage = controller(installed, {
+    version: async () => installed,
+    verify: async () => { throw new Error('must not verify an incomplete package'); },
+    download: async () => {},
+    install: async () => {},
+  }, () => undefined, async () => [{ version: '0.1.0', date: '2026-12-13', notes: '', files: [] }]);
+  await missingPackage.check();
+  assert.equal(missingPackage.snapshot().phase, 'unavailable');
+  assert.match(missingPackage.snapshot().error, /No signed Windows x64 package/);
+
+  const verificationFailure = controller(installed, {
+    version: async () => installed,
+    verify: async () => { throw new Error('signature check failed'); },
+    download: async () => {},
+    install: async () => {},
+  }, () => undefined, async () => releases);
+  await verificationFailure.check();
+  assert.equal(verificationFailure.snapshot().phase, 'failed');
+  assert.equal(verificationFailure.snapshot().error, 'signature check failed');
+  console.log('Incomplete package and signature-verification failures passed');
+} finally {
+  await server.close();
+}

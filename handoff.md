@@ -1,6 +1,15 @@
 # CAC Handoff
 
-APP-01A manual acceptance 59/59 on 2026-12-15. See [breakdown](docs/distribution.md). APP-01B/D and Settings remain separate in-progress work.
+APP-01A manual acceptance 59/59 on 2026-12-15. See [breakdown](docs/distribution.md). APP-01B validation is in progress; APP-01D and Settings remain separate.
+
+## Repairing the Windows updater CI check · 2026-12-15
+
+Branch `feature/firstcommit-v1.0` at `2788491`, with this fix uncommitted. The Windows workflow failed at `npm run check:updates` because `package.json` invoked `scripts/check-updates.mjs`, which was absent from the checked-out commit. The update assertions never ran.
+
+- Added the missing browser-free check for release metadata validation and ordering, channel selection, signed-package gating, save-before-update protection, download progress, install lifecycle and error paths.
+- `npm run check:updates` passed locally. `git diff --check` passed. No build, full regression suite, CI rerun, commit or push was performed.
+- Changed: `scripts/check-updates.mjs`, `docs/distribution.md`, `docs/improvements.md`, `handoff.md` and `CHATGPT-CONTEXT.md`.
+- Next: review the focused test and rerun the Windows workflow after the change is pushed. This test does not verify a live GitHub release or a native Windows installation.
 
 ## Mobile-only navbar and Library filter refinements · 2026-12-15
 

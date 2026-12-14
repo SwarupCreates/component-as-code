@@ -57,7 +57,7 @@ The final release EXE ran without port 4317 and with external DNS blocked in a d
 
 ### APP-01B plan
 
-Use the authoritative repository on Windows runners. Validate web, focused browser and native builds. Cache npm downloads and Cargo inputs keyed by both locks, cancel superseded builds and upload development EXE and NSIS artifacts for successful feature-branch pushes with revision and SHA-256 manifest. Only approved release tags may publish versioned GitHub Releases. No publishing or automation in APP-01A.
+Use the authoritative repository on Windows runners. Validate web, focused browser and native builds. `npm run check:updates` exercises release metadata validation, channel selection, signed-package gating and the frontend update lifecycle without requiring a browser or native installer; it does not verify a live GitHub release or installation. Cache npm downloads and Cargo inputs keyed by both locks, cancel superseded builds and upload development EXE and NSIS artifacts for successful feature-branch pushes with revision and SHA-256 manifest. Only approved release tags may publish versioned GitHub Releases. No publishing or automation in APP-01A.
 
 ## Original compatibility checklist
 
