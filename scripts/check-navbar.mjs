@@ -77,6 +77,11 @@ try {
     const bounds = await mark.boundingBox();
     assert.ok(bounds.width > 0 && bounds.height > 0, `Navbar logo has a size at ${width}px`);
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width, `Navbar logo remains in viewport at ${width}px`);
+    if (width === 375) {
+      const shell = await page.locator('.nav-shell').boundingBox();
+      assert.ok(Math.abs(bounds.width - 33.6) <= 0.5, `Mobile navbar logo grows to 2.1rem: ${bounds.width}px`);
+      assert.ok(Math.abs(shell.x - 16) <= 0.5, `Mobile navbar starts with 16px inset: ${shell.x}px`);
+    }
     await assertArtworkFits(`${width}px`);
   }
   await page.setViewportSize({ width: 1280, height: 900 });

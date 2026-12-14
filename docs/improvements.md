@@ -8,6 +8,13 @@ Baseline: user-reported successful independent React ZIP test with Default, Hove
 
 ## Phase 1 — UI polish (next sprint)
 
+### Mobile navbar and Library filters — implemented 2026-12-15
+
+- At `max-width: 600px`, increased the CAC navbar mark to 2.1rem with a proportionally adjusted animation scale and set the Library navbar inset to 16px. Desktop and tablet styles remain unchanged.
+- Replaced the mobile category pills with a compact `filter_list` button beside the flexible search field. The Material 3 bottom sheet presents the existing categories and supports immediate selection, touch, keyboard dismissal and focus handling, backdrop dismissal, and reduced motion. Added the official ligature to the local font subset.
+- `npm run build` and focused `npm run check:library` passed. A production preview showed the mobile treatment at 320/375/600px and the unchanged pills at 601/768/1280px, without horizontal overflow.
+- `npm run check:navbar` did not complete: after the responsive assertions, its eye-animation check observed a transparent trim at `state-mx93gqfh-9` where it expected the theme-colored open-eye trim. Keep this animation verification open; it was not changed in this task.
+
 - **7R.5 WOFF2 compatibility.** Close local WOFF2 metadata decoding and variable-axis parity in browsers without native Brotli decompression. 7R.3B passed the user's 26 manual checks. Keep its storage, font identity and export contracts intact.
 
 - The genuine 1,961-family snapshot is generated. The authored face stays separate from chrome and enabled axes depend on the loaded binary. 7R.3A-R4 verified the supplied Google Sans Flex and Roboto Flex release files in Chromium and WebKit. Live remote delivery is a separate check.

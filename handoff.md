@@ -1,6 +1,16 @@
 # CAC Handoff
 
-APP-01A manual acceptance 59/59 on 2026-12-15. See [breakdown](docs/distribution.md). APP-01B/D and Settings in progress on 5fbf09f.
+APP-01A manual acceptance 59/59 on 2026-12-15. See [breakdown](docs/distribution.md). APP-01B/D and Settings remain separate in-progress work.
+
+## Mobile-only navbar and Library filter refinements · 2026-12-15
+
+Branch `feature/firstcommit-v1.0` at `59fddd8` plus this uncommitted UI work. APP-01B, updater and Settings implementation remain untouched.
+
+- At the existing `max-width: 600px` breakpoint, the CAC mark is 2.1rem with its animation scale adjusted to preserve proportions; the Library navbar inset is 16px. Desktop and tablet rules remain unchanged. The animated mark remains the startup destination.
+- Mobile Library category pills become one `filter_list` Filter control beside a flexible search field. The Material 3 bottom sheet includes every registry category, selected-state styling, immediate apply/dismiss, backdrop and Escape dismissal, keyboard focus containment/restoration, touch selection, scroll locking and reduced-motion behavior. The bundled official icon subset and notice were updated.
+- `npm run build` and `npm run check:library` passed. The focused Library test covers mobile sizing, touch selection, immediate filtering, Escape, backdrop dismissal, focus restoration and reduced motion. Production preview measurements at 320, 375 and 600px showed a 33.59px mark and 16px left inset; at 601, 768 and 1280px the desktop/tablet pills remained and the mobile trigger was hidden. No horizontal overflow was measured.
+- `npm run check:navbar` reached and passed the added mobile dimensions before failing later at its authored eye-animation assertion: `state-mx93gqfh-9` expected a theme-colored open-eye trim but computed transparent. This animation check remains unresolved; no logo animation geometry or state was edited.
+- Changed: `src/Library.tsx`, `src/styles.css`, `src/components/iconRegistry.ts`, `public/fonts/material-symbols.woff2`, `THIRD_PARTY_NOTICES.md`, `scripts/check-library.mjs`, `scripts/check-navbar.mjs`, `handoff.md`, `docs/improvements.md`, and `CHATGPT-CONTEXT.md`. No commit or push.
 
 ## APP-01A Windows alpha · 2026-12-14
 

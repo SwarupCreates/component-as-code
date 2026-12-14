@@ -1,7 +1,10 @@
 import { useLibraryEntrance } from './interfaceEntrance';
+import { AnimatePresence, m } from 'motion/react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
 import { LibraryPreview } from './library/LibraryPreview';
+import { layoutSpring, useLayoutMotion } from './motion';
 import {
   filterLibraryComponents,
   LIBRARY_CATEGORIES,
@@ -61,8 +64,12 @@ export default function Library({
   const entrance = useLibraryEntrance(!starting, entries.length > 0);
   const [category, setCategory] = useState<LibraryCategory>(LIBRARY_CATEGORIES[0]);
   const [query, setQuery] = useState('');
+  const [filterOpen, setFilterOpen] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLElement>(null);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const filterSheet = useRef<HTMLElement>(null);
+  const animate = useLayoutMotion();
 
   useEffect(() => {
     let active = true;
@@ -73,6 +80,49 @@ export default function Library({
       active = false;
     };
   }, [registry]);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setFilterOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const buttons = filterSheet.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+      if (!buttons?.length) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    const desktop = window.matchMedia('(min-width: 601px)');
+    const onDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setFilterOpen(false);
+    };
+    const focusSelected = requestAnimationFrame(() => {
+      filterSheet.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+    });
+    document.addEventListener('keydown', onKeyDown);
+    desktop.addEventListener('change', onDesktop);
+    return () => {
+      cancelAnimationFrame(focusSelected);
+      document.removeEventListener('keydown', onKeyDown);
+      desktop.removeEventListener('change', onDesktop);
+      document.body.style.overflow = previousOverflow;
+      if (window.matchMedia('(max-width: 600px)').matches) {
+        filterTrigger.current?.focus({ preventScroll: true });
+      }
+    };
+  }, [filterOpen]);
 
   const visible = useMemo(
     () =>
@@ -130,6 +180,18 @@ export default function Library({
 
         <div className="filter-row">
           <div className="filter-groups">
+            <button
+              ref={filterTrigger}
+              type="button"
+              className={'mobile-filter-trigger' + (category !== LIBRARY_CATEGORIES[0] ? ' is-active' : '')}
+              aria-label={`Filter components: ${category}`}
+              aria-haspopup="dialog"
+              aria-expanded={filterOpen}
+              onClick={() => setFilterOpen(true)}
+            >
+              <Icon name="filterList" />
+              <span>Filter</span>
+            </button>
             <AnimatedSegmentedControl<LibraryCategory>
               ariaLabel="Component category"
               className="chips-segmented"
@@ -170,6 +232,72 @@ export default function Library({
             </button>}
           </div>
         </div>
+
+        {typeof document !== 'undefined' && createPortal(
+          <AnimatePresence initial={false}>
+            {filterOpen && (
+              <div className="mobile-filter-layer">
+                <m.button
+                  type="button"
+                  className="mobile-filter-scrim"
+                  aria-label="Dismiss category filters"
+                  initial={animate ? { opacity: 0 } : false}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={animate ? { duration: 0.18 } : { duration: 0.01 }}
+                  onClick={() => setFilterOpen(false)}
+                />
+                <m.section
+                  ref={filterSheet}
+                  className="mobile-filter-sheet"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="mobile-filter-title"
+                  tabIndex={-1}
+                  initial={animate ? { y: '100%' } : false}
+                  animate={{ y: 0 }}
+                  exit={{ y: animate ? '100%' : 0 }}
+                  transition={animate ? layoutSpring : { duration: 0.01 }}
+                >
+                  <div className="mobile-filter-handle" aria-hidden="true" />
+                  <header className="mobile-filter-head">
+                    <div>
+                      <h2 id="mobile-filter-title">Filter components</h2>
+                      <p>Choose a category</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Close category filters"
+                      title="Close category filters"
+                      onClick={() => setFilterOpen(false)}
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </header>
+                  <div className="mobile-filter-options" role="group" aria-label="Component category">
+                    {LIBRARY_CATEGORIES.map(option => (
+                      <button
+                        key={option}
+                        type="button"
+                        className="mobile-filter-option"
+                        aria-pressed={category === option}
+                        onClick={() => {
+                          setCategory(option);
+                          setFilterOpen(false);
+                        }}
+                      >
+                        <span>{option}</span>
+                        {category === option && <Icon name="check" />}
+                      </button>
+                    ))}
+                  </div>
+                </m.section>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
 
         {visible.length ? (
           <div className="card-grid lib-grid">

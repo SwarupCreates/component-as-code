@@ -12,6 +12,7 @@ import { webkit } from 'playwright-core';
 import ts from 'typescript';
 import { createServer } from 'vite';
 import { buildStarter } from './build-starter.mjs';
+import { checkRenderedSymbols } from './symbol-fixture.mjs';
 
 function checkStrictTsx(source, fileName = 'LibraryCheck.tsx') {
   const options = {
@@ -377,7 +378,7 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
 
   browser = await webkit.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, hasTouch: true });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
   const page = await ctx.newPage();
   const pageErrors = [];
@@ -386,6 +387,7 @@ try {
   await page.goto(origin + '/__fixture-library.html');
   await page.locator('.lib-card').nth(2).waitFor({ timeout: 10000 });
   assert.deepEqual(pageErrors, [], `Unexpected pageerror under LazyMotion strict: ${JSON.stringify(pageErrors)}`);
+  await checkRenderedSymbols(page, ['filter_list']);
 
   assert.equal(await page.locator('.lib-card').count(), 3);
   assert.equal(await page.locator('.lib-card button[aria-label*="Copy"], .lib-card button[aria-label*="Download"]').count(), 0);
@@ -431,6 +433,62 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 
+  await page.setViewportSize({ width: 375, height: 844 });
+  const filterTrigger = page.getByRole('button', { name: 'Filter components: All components' });
+  const filterTriggerState = await page.locator('.mobile-filter-trigger').evaluate(element => ({
+    display: getComputedStyle(element).display,
+    visibility: getComputedStyle(element).visibility,
+    viewport: innerWidth,
+    rect: element.getBoundingClientRect().toJSON(),
+  }));
+  assert.equal(await filterTrigger.isVisible(), true, JSON.stringify(filterTriggerState));
+  assert.equal(await page.locator('.filter-groups > .animated-segmented').isVisible(), false);
+  const filterBounds = await filterTrigger.boundingBox();
+  const searchBounds = await page.getByRole('searchbox', { name: 'Search components' }).boundingBox();
+  assert.ok(searchBounds.x >= filterBounds.x + filterBounds.width, 'Mobile search follows the Filter button');
+  assert.ok(searchBounds.width > 150, 'Mobile search uses the remaining row width');
+
+  await page.touchscreen.tap(filterBounds.x + filterBounds.width / 2, filterBounds.y + filterBounds.height / 2);
+  const filterSheet = page.getByRole('dialog', { name: 'Filter components' });
+  await filterSheet.waitFor();
+  assert.equal(await filterSheet.getByRole('button', { name: 'All components', exact: true }).getAttribute('aria-pressed'), 'true');
+  const toggles = filterSheet.getByRole('button', { name: 'Toggles', exact: true });
+  const togglesBounds = await toggles.boundingBox();
+  await page.touchscreen.tap(togglesBounds.x + togglesBounds.width / 2, togglesBounds.y + togglesBounds.height / 2);
+  await filterSheet.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.lib-card').count(), 1, 'Selecting a category applies it immediately');
+  assert.equal(await page.locator('.lib-card h3').textContent(), 'Pull-Cord Lantern');
+
+  await page.getByRole('button', { name: 'Filter components: Toggles' }).press('Enter');
+  await filterSheet.waitFor();
+  await filterSheet.getByRole('button', { name: 'Loaders', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Close category filters',
+    'Tab wraps within the modal sheet');
+  await page.keyboard.press('Escape');
+  await filterSheet.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => Boolean(document.activeElement?.classList.contains('mobile-filter-trigger'))), true,
+    'Escape dismisses the sheet and restores trigger focus');
+
+  await page.getByRole('button', { name: 'Filter components: Toggles' }).click();
+  await filterSheet.waitFor();
+  await page.locator('.mobile-filter-scrim').click({ position: { x: 8, y: 8 } });
+  await filterSheet.waitFor({ state: 'hidden' });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Filter components: Toggles' }).click();
+  await filterSheet.waitFor();
+  const sheetOffset = await filterSheet.evaluate(element => {
+    const transform = getComputedStyle(element).transform;
+    return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+  });
+  assert.ok(Math.abs(sheetOffset) <= 1, 'Reduced motion opens the sheet without a slide transition');
+  await filterSheet.getByRole('button', { name: 'All components', exact: true }).click();
+  await filterSheet.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.lib-card').count(), 3);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   assert.equal(await page.getByRole('group', { name: 'Component origin' }).count(), 0);
   await page.getByRole('searchbox', { name: 'Search components' }).fill('lantern');
   assert.equal(await page.locator('.lib-card').count(), 1);
@@ -447,7 +505,7 @@ try {
   await page.getByTestId('recovered-preview').waitFor();
 
   await ctx.close();
-  console.log('Passed: three-component public registry, internal logo project fixture, CloudStack and Lantern native templates, strict exports, responsive cards, LazyMotion isolation and direct Inspect handoff.');
+  console.log('Passed: three-component public registry, internal logo project fixture, native templates and strict exports, responsive cards and mobile filter sheet, LazyMotion isolation and direct Inspect handoff.');
 } finally {
   await browser?.close();
   await server.close();

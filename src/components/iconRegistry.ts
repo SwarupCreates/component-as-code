@@ -23,6 +23,7 @@ export const iconRegistry = {
   add: 'add',
   remove: 'remove',
   search: 'search',
+  filterList: 'filter_list',
   close: 'close',
   reset: 'restart_alt',
   design: 'design_services',
