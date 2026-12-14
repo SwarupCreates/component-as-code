@@ -5,6 +5,7 @@ import { layoutSpring, selectionSpring, useLayoutMotion } from './motion';
 import { Brand, HamburgerIcon, Icon } from './ui';
 import { usePersonalization } from './theme';
 import { PersonalizeLauncher } from './components/PersonalizeLauncher';
+import { useReleases, UpdateBanner } from './components/ReleaseSettings';
 import { DeploymentUpdate } from './components/DeploymentUpdate';
 import { localLibraryRegistry } from './library/registry';
 import type { LibraryComponentEntry } from './library/types';
@@ -186,12 +187,29 @@ function App() {
   }
 
   const isPlayground = route === 'playground';
+  const [showNotes,setShowNotes]=useState(false);
+  const prepareReload = () => {
+    if (isPlayground) return preparePlaygroundReload.current
+      ? preparePlaygroundReload.current()
+      : 'Wait for Playground to finish opening, then try again.';
+    if (fallbackDraft?.hasProgress) return 'Return to Playground and save your unsaved edits first.';
+  };
+  const releases=useReleases(starting,prepareReload);
+  const installing=releases.data.phase==='installing';
+  useEffect(()=>{if(!personalizeOpen)setShowNotes(false);},[personalizeOpen]);
+  useEffect(()=>{
+    if(!installing)return;
+    const block=(event:KeyboardEvent)=>{event.preventDefault();event.stopImmediatePropagation();};
+    window.addEventListener('keydown',block,true);
+    return ()=>window.removeEventListener('keydown',block,true);
+  },[installing]);
   return (
     <>
     {starting && <div className="cac-startup">
       <MaterialLoadingIndicator label="Starting Component as Code" />
     </div>}
-    <div inert={starting} aria-busy={starting} className={'app-shell' + (isPlayground ? ' is-playground' : '')}>
+    {installing && <div className="install-lock" role="status">Starting the Windows installer…</div>}
+    <div inert={starting || installing} aria-busy={starting || installing} className={'app-shell' + (isPlayground ? ' is-playground' : '')}>
       <a
         className="skip"
         href="#main"
@@ -315,9 +333,13 @@ function App() {
         )}
       </m.header>
 
-      {route === 'library' && <Library onInspectComponent={entry => openEntryInPlayground(entry)} />}
+      {route === 'library' && <Library starting={starting} banner={<UpdateBanner model={releases} notes={()=>{
+        setShowNotes(true);
+        setPersonalizeOpen(true);
+      }}/> } onInspectComponent={entry => openEntryInPlayground(entry)} />}
       {route === 'playground' && (
         <Playground
+          starting={starting}
           initialHandoff={pendingHandoff}
           onConsumeHandoff={() => setPendingHandoff(null)}
           onFallbackDraftChange={setFallbackDraft}
@@ -376,19 +398,14 @@ function App() {
         )}
       </dialog>
 
-      <PersonalizeLauncher
+      <PersonalizeLauncher releases={releases} showNotes={showNotes}
         personalization={personalization}
         open={personalizeOpen}
         onOpenChange={setPersonalizeOpen}
         mobileSheet={!desktopNav}
         returnFocusRef={menuButton}
       />
-      <DeploymentUpdate prepareReload={() => {
-        if (isPlayground) return preparePlaygroundReload.current
-          ? preparePlaygroundReload.current()
-          : 'Wait for Playground to finish opening, then try again.';
-        if (fallbackDraft?.hasProgress) return 'Return to Playground and save your unsaved edits first.';
-      }} />
+      {!__CAC_NATIVE__ && <DeploymentUpdate prepareReload={prepareReload} />}
     </div>
     </>
   );

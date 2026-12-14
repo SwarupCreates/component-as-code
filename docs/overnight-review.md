@@ -110,6 +110,19 @@ R1 passed technical checks and failed visual acceptance. Review the restored cur
 - Check delayed transitions, pause/resume, a cycle, Back with empty history and safe links. Close Preview during a delay and confirm no late action.
 - Compare all three engines with a generated Starter. Check reduced motion and two independent instances. Keep prior reviews, physical devices and the 240 px W/H precision-field issue open.
 
+## APP-01A · pending manual acceptance
+
+- Verify SHA-256 against [distribution](distribution.md) and review unsigned publisher warnings. Install the per-user setup on a disposable Windows account. Check shortcuts, launch without Vite, close, relaunch and uninstall. Preserve existing app data.
+- Inspect the native title bar, logo landing, Library cards and board choreography at 100%, 125% and 150% scaling. Drag, resize, maximize and restore. Repeat rapid maximize, minimize, restore and close and confirm the process exits in Task Manager. Try real touch, pen and Windows reduced motion.
+- Create a disposable design, import SVG and licensed local fonts through the OS chooser, connect variants and Preview. Reopen offline. Confirm a separate browser project stays untouched.
+- Check the external browser destination, clipboard paste, source and ZIP save/cancel paths and local font bytes. Test missing WebView2 bootstrap separately. Keep upgrade and portability testing open for APP-01C.
+
+## UX-LOAD-01-R2 · pending manual acceptance
+
+- Check the logo landing into the Library hero, controls and cards. Search and interact with all three previews without replay.
+- Enter Playground directly and from Library. Review board, workbar, panel, tool and artwork order on desktop and phone. Interrupt with input and rapid navigation. Check the camera, handles and text editing.
+- Switch saved files and confirm only the composition springs in. Verify a blank file, slow fonts, reduced motion and system preference changes on real devices. Browser evidence is in C:/workspace/r2-evidence.zip.
+
 ## UX-LOAD-01 · pending manual acceptance
 
 - Review R1 complementary gaps across wraparound and near completion. Check logo transfer during resize, navbar stagger and the successful full ring before source reveal.

@@ -1,3 +1,4 @@
+import { useLibraryEntrance } from './interfaceEntrance';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from './components/AnimatedSegmentedControl';
 import { LibraryPreview } from './library/LibraryPreview';
@@ -46,13 +47,18 @@ function MotionSample() {
 }
 
 export default function Library({
+  banner,
+  starting = false,
   registry = localLibraryRegistry,
   onInspectComponent,
 }: {
+  banner?: React.ReactNode;
+  starting?: boolean;
   registry?: LibraryRegistryProvider;
   onInspectComponent?: (entry: LibraryComponentEntry) => void;
 }) {
   const [entries, setEntries] = useState<LibraryComponentEntry[]>([]);
+  const entrance = useLibraryEntrance(!starting, entries.length > 0);
   const [category, setCategory] = useState<LibraryCategory>(LIBRARY_CATEGORIES[0]);
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
@@ -86,7 +92,8 @@ export default function Library({
   }
 
   return (
-    <main id="main" tabIndex={-1} className="page library-page">
+    <main ref={entrance} id="main" tabIndex={-1} className="page library-page">
+      {banner}
       <section className="hero">
         <div className="hero-copy">
           <h1>

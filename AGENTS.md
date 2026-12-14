@@ -27,6 +27,10 @@ For a planned handoff, resume from the documented checkpoint. After an interrupt
 
 After each implementation assignment, update `handoff.md`, affected architecture and roadmap status, and `docs/decisions.md` for new decisions. Record checks actually run, preserve unresolved manual reviews and refresh the portable `CHATGPT-CONTEXT.md` snapshot. If work is interrupted, record the exact unfinished checkpoint and its available evidence.
 
+## Desktop engineering
+
+Use the same React editor and schema in every shell. Keep native logic in src-tauri and launch scripts. Preserve the application identifier and HTTPS WebView origin across upgrades. Keep native capabilities explicit and minimal. Never enable the HTTP-only generated-code harness on the native origin. Maintain Cargo.lock and package-lock.json, keep build products ignored and verify the real release binary with a disposable profile. Follow [distribution](docs/distribution.md) for build and test commands.
+
 ## Loading feedback
 
 Use [shared Material 3 Expressive indicators](src/components/MaterialProgress.tsx) and [operation lifecycles](src/components/useOperation.ts). Prefer contextual feedback. Report determinate progress only from measured work. Never fabricate percentages. Start work immediately, overlap the single 1,000 ms major presentation with processing, bypass it on failure or cancellation and guard stale results. Keep ordinary editing, autosave and cache hits immediate. Provide accessible names and a static reduced-motion alternative. Run npm run check:loading after lifecycle changes.

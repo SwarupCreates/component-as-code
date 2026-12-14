@@ -33,6 +33,7 @@
   z-index: 9999;
   background: var(--md-sys-color-surface);
 }
+.cac-startup + .app-shell > :is(.library-page, .editor-page, footer) { opacity: 0; }
 .cac-startup .material-loader { transform: translateY(56px); opacity: var(--loader-alpha,1); }
 .cac-startup + .app-shell[aria-busy=true] .topbar {
   z-index: 10000;

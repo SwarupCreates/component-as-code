@@ -1,9 +1,14 @@
 {
   "name": "component-as-code",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.2",
   "type": "module",
   "scripts": {
+    "dev:desktop": "node scripts/desktop.mjs dev",
+    "build:desktop": "node scripts/desktop.mjs build",
+    "build:desktop-ui": "tsc --noEmit && vite build --mode desktop --outDir dist-desktop",
+    "check:updates": "node scripts/check-updates.mjs",
+    "check:desktop": "node scripts/check-desktop.mjs",
     "check:library": "node scripts/check-library.mjs",
     "check:lantern": "node scripts/check-lantern.mjs",
     "check:navbar": "node scripts/check-navbar.mjs",
@@ -31,17 +36,21 @@
   },
   "dependencies": {
     "@material/material-color-utilities": "^0.4.0",
+    "@tauri-apps/api": "2.13.0",
     "animejs": "^4.5.0",
     "motion": "^12.43.0",
     "prismjs": "^1.30.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "semver": "7.8.6",
     "sucrase": "^3.35.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
     "@types/prismjs": "^1.26.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/semver": "7.8.0",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.65.1",
     "tech-stack-icons": "^3.7.10",

@@ -1,0 +1,45 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "version": "../package.json",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUxNDJDNjFFOUJCRTY1ODIKUldTQ1piNmJIc1pDVVh1TFZzcWxKWlhoTmNrZWNWaEs4UXFIRjlYMURKbHdvNW9wYnZ5S1dKMm0K",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  },
+  "productName": "Component as Code",
+  "identifier": "com.swarupcreates.componentascode",
+  "build": {
+    "devUrl": "http://127.0.0.1:4317",
+    "beforeBuildCommand": "npm run build:desktop-ui",
+    "frontendDist": "../dist-desktop"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "create": false,
+      "title": "Component as Code",
+      "width": 1360, "height": 880,
+      "minWidth": 420, "minHeight": 540,
+      "center": true,
+      "useHttpsScheme": true,
+      "dragDropEnabled": false,
+      "backgroundColor": "#171b20"
+    }],
+    "security": {
+      "capabilities": [{ "identifier": "editor", "windows": ["main"], "permissions": ["core:app:allow-version", "allow-check-update", "allow-download-update", "allow-install-update"] }],
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: blob: https://fonts.gstatic.com; connect-src 'self' https://fonts.gstatic.com https://fonts.google.com https://api.fontsource.org https://api.github.com https://raw.githubusercontent.com https://api.iconify.design; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico","icons/icon.png"],
+    "publisher": "SwarupCreates",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 /* Full-screen playground shell */
 .app-shell.is-playground {
   height: 100dvh;
+  overflow: clip; /* Keep panel entrance travel inside the native viewport. */
   display: flex;
   flex-direction: column;
 }
@@ -952,7 +953,9 @@
   transition: var(--composition-root-transition);
 }
 
-.canvas-viewport > .composition-root {
+/* Dedicated presentation plane. The camera and editor overlays stay unscaled. */
+.artwork-presentation,
+.artwork-presentation > .composition-root {
   position: absolute;
   left: 0;
   top: 0;

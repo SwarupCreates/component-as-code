@@ -1,4 +1,5 @@
 import { MaterialLinearProgress } from '../components/MaterialProgress';
+import { ReleaseSettings, type Model } from './ReleaseSettings';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { layoutSpring, useLayoutMotion } from '../motion';
@@ -61,12 +62,15 @@ function PaletteSwatch({
 }
 
 export function PersonalizeLauncher({
+  releases, showNotes,
   personalization,
   open: controlledOpen,
   onOpenChange,
   mobileSheet = false,
   returnFocusRef,
 }: {
+  releases: Model;
+  showNotes: boolean;
   personalization: PersonalizationController;
   open?: boolean;
   onOpenChange?: (next: boolean) => void;
@@ -98,6 +102,8 @@ export function PersonalizeLauncher({
     if (!isControlled) setInternalOpen(next);
     onOpenChange?.(next);
   };
+  const [section,setSection]=useState<'theme'|'settings'>('theme');
+  useEffect(()=>{ if(!open || showNotes)setSection(open?'settings':'theme'); },[open,showNotes]);
   const [view, setView] = useState<PanelView>('browse');
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [draftName, setDraftName] = useState('Custom Theme');
@@ -378,12 +384,10 @@ export function PersonalizeLauncher({
                   transition={animateMotion ? layoutSpring : { duration: 0.01 }}
                 >
                   <header className="personalize-head">
-                    <div>
-                      <h2>Personalize</h2>
-                      <p className="personalize-sub">
-                        {resolved.paletteLabel} · {resolved.appearance === 'dark' ? 'Dark' : 'Light'}
-                      </p>
-                    </div>
+                    <AnimatedSegmentedControl<'theme'|'settings'> ariaLabel="Preferences" role="tablist"
+                      arrowNavigation tone="primary-container" className="release-tabs"
+                      value={section} onChange={setSection}
+                      options={[{value:'theme',label:'Theme'},{value:'settings',label:'Settings'}]} />
                     <button
                       type="button"
                       className="icon-button personalize-close"
@@ -395,7 +399,8 @@ export function PersonalizeLauncher({
                     </button>
                   </header>
 
-                  <div className="personalize-body">
+                  {section==='settings' ? <ReleaseSettings model={releases}/> : <>
+                  <div className="personalize-body" role="tabpanel" aria-label="Theme">
                     <div className="personalize-block">
                       <span className="personalize-label">Appearance</span>
                       <AnimatedSegmentedControl<'light' | 'dark' | 'system'>
@@ -548,6 +553,7 @@ export function PersonalizeLauncher({
                       <span>Reset Personalization</span>
                     </button>
                   </div>
+                  </>}
                 </m.div>
               ) : (
                 <m.div

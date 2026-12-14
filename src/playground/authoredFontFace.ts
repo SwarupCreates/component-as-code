@@ -174,6 +174,13 @@ export function authoredFontCss(font: NativeTextFont | undefined, text: string, 
   };
 }
 
+// Join the same cached face and fallback requests used by the text renderer.
+export async function prepareTextFaces(font: NativeTextFont | undefined, text: string) {
+  const face = font && await loadAuthoredFace(font);
+  await Promise.all(nativeTextFontStack(font, text).map(candidate =>
+    candidate.family !== font?.family || !face ? loadNativeGoogleFont(candidate) : undefined));
+}
+
 export function useAuthoredFontCss(font: NativeTextFont | undefined, text: string, motion = false) {
   const { face, pending } = useAuthoredFontFace(font);
   useEffect(() => {

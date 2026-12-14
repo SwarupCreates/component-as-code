@@ -12,7 +12,8 @@
 7. INT-01C intelligent variant duplication and interaction defaults. [Technically verified](interactions.md#int-01c-duplication-and-defaults), with [INT-01C-R2 fluid curves](interactions.md#connector-routing) replacing visually rejected R1 routing. R2 manual review pending.
 8. INT-01D [graph playback and export verification](interactions.md#int-01d-playback). Technically verified, manual acceptance pending.
    - UX-LOAD-01 and R1 shared progress geometry and branded startup technically verified after INT-01D. Manual review pending.
-9. Next assignment **APP-01A — Tauri integration and first Windows EXE**. [APP-01A–D Windows distribution](distribution.md) in order — Tauri EXE, Actions builds, installation and offline persistence, versioned releases and secure updates.
+   - UX-LOAD-01-R2 [interface entrances](design.md#interface-entrances) technically verified. Manual acceptance pending.
+9. APP-01A Windows x64 alpha technically verified. Manual installation pending. Next assignment **APP-01B — GitHub Actions automated Windows builds**. [APP-01A–D Windows distribution](distribution.md) in order — Tauri EXE, Actions builds, installation and offline persistence, versioned releases and secure updates.
 10. 7R.4M-A4–A5 animated typography export parity and acceptance.
 11. 7R.4M-B state-triggered Text Motion presets.
 12. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.

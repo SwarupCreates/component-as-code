@@ -1,0 +1,108 @@
+name: Windows validation and distribution
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Blank for CI. For a release, enter the existing approved vX.Y.Z tag at main HEAD.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ inputs.release_tag || github.ref }}
+  cancel-in-progress: ${{ !inputs.release_tag }}
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || '' }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.17.1
+          cache: npm
+      - run: npm ci
+      - id: version
+        run: node scripts/distribution.mjs
+      - run: npm run build
+      - run: npm run check:interactions
+      - run: npm run check:exports
+      - run: npm run check:updates
+      - run: cargo metadata --manifest-path src-tauri/Cargo.toml --locked --no-deps --format-version 1
+  package:
+    needs: validate
+    runs-on: windows-2022
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+      CAC_BUILD_KIND: ${{ inputs.release_tag && 'release' || 'ci' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.17.1
+          cache: npm
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: cac-win-x64-1.100.1-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: cac-win-x64-1.100.1-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - run: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
+      - run: npm ci
+      - run: npm run build:desktop
+      - run: node scripts/distribution.mjs collect
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ needs.validate.outputs.name }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    needs: [validate, package]
+    runs-on: windows-2022
+    environment: windows-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.17.1
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.validate.outputs.name }}
+          path: delivery/
+      - name: Sign the NSIS package and update manifest
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/distribution.mjs sign
+      - name: Publish verified tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = (Get-ChildItem delivery -File).FullName
+          $flags = @('--verify-tag','--notes-file','delivery/notes.md')
+          if ($env:RELEASE_TAG.Contains('-')) { $flags += '--prerelease' }
+          gh release create $env:RELEASE_TAG @flags @assets

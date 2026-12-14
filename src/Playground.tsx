@@ -1,3 +1,5 @@
+import { useWorkspaceEntrance } from './interfaceEntrance';
+import { prepareTextFaces } from './playground/authoredFontFace';
 import { MaterialLoadingIndicator } from './components/MaterialProgress';
 import { MAJOR_LOADING_MS, useOperation } from './components/useOperation';
 import { PrototypeWorkspace, type GraphView } from './playground/PrototypeWorkspace';
@@ -140,11 +142,13 @@ export type PlaygroundHandoff = {
 };
 
 export default function Playground({
+  starting = false,
   initialHandoff,
   onConsumeHandoff,
   onFallbackDraftChange,
   prepareReloadRef,
 }: {
+  starting?: boolean;
   initialHandoff?: PlaygroundHandoff | null;
   onConsumeHandoff?: () => void;
   onFallbackDraftChange?: (draft: { id: string; project: ComponentProject; hasProgress: boolean } | null) => void;
@@ -215,6 +219,15 @@ export default function Playground({
   const displayProject = scrubPreview?.scope === scrubScope ? scrubPreview.project : authoredProject;
   const textLayout = useNativeTextLayout(displayProject);
   const project = useMemo(() => ({ ...displayProject, states: projectInteractions({ ...displayProject, states: textLayout.states }) }), [displayProject, textLayout.states]);
+  const entrance = useWorkspaceEntrance(!starting && !template.busy && !initialHandoff, activeId,
+    project.layers.some(layer => layer.visible !== false), async () => {
+      await Promise.all(project.layers.flatMap(layer => {
+        if (layer.kind !== 'text' || layer.visible === false) return [];
+        const text = resolveStateText(layer, project.states, stateIndex);
+        return [prepareTextFaces(text.font, text.text), ...(text.runs ?? []).map(run =>
+          run.style.font && prepareTextFaces(run.style.font, text.text.slice(run.start, run.end)))];
+      }));
+    });
   const layoutProjectRef = useRef(project);
   layoutProjectRef.current = project;
   const boardBackground = project.boardBackground ?? DEFAULT_BOARD_BACKGROUND;
@@ -989,6 +1002,8 @@ export default function Playground({
   useLayoutEffect(() => {
     if (!prepareReloadRef) return;
     prepareReloadRef.current = () => {
+      if (conversion.busy || opening.busy || template.busy || engineDialog || document.querySelector('dialog[open]'))
+        return 'Finish the current operation before restarting.';
       if (textEditLayerId || editingTitle || document.querySelector('.native-text-draft .native-text-input') ||
         gestureSnapshotRef.current || precisionSessionRef.current) {
         return 'Finish your current edit before reloading.';
@@ -997,7 +1012,7 @@ export default function Playground({
       if (!flushPendingSave()) return 'Your project could not be saved. Retry local save before reloading.';
     };
     return () => { prepareReloadRef.current = null; };
-  }, [prepareReloadRef, textEditLayerId, editingTitle, activeTool, flushPendingSave]);
+  }, [prepareReloadRef, textEditLayerId, editingTitle, activeTool, flushPendingSave, conversion.busy, opening.busy, template.busy, engineDialog]);
 
   function chooseTool(tool: 'select' | 'pan' | 'pen' | 'shape' | 'text', shapeType?: ShapeType) {
     if (activeTool === 'pen') {
@@ -1938,6 +1953,7 @@ export default function Playground({
 
   return (
     <main
+      ref={entrance}
       id="main"
       tabIndex={-1}
       className="editor-page is-fullscreen"

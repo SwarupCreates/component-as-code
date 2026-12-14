@@ -1,5 +1,26 @@
 # CAC Handoff
 
+APP-01A manual acceptance 59/59 on 2026-12-15. See [breakdown](docs/distribution.md). APP-01B/D and Settings in progress on 5fbf09f.
+
+## APP-01A Windows alpha · 2026-12-14
+
+Branch `feature/firstcommit-v1.0`, base `5fbf09f` plus uncommitted UX-LOAD-01-R2 and APP-01A. No commit, tag, push or publication. [Build, install, hashes and limitations](docs/distribution.md) · [Native checks](scripts/check-desktop.mjs) · [Review](docs/overnight-review.md)
+
+- Tauri 2.13.1 wraps the shared production editor at HTTPS tauri.localhost. Standard Windows frame, real CAC icon, no JS command grants, external browser dispatch and no generated-code harness in the native bundle. Keep `com.swarupcreates.componentascode` stable. LocalStorage and IndexedDB are separate from browser data. Fixed narrow hero overlap, transient panel overflow and garbled coordinate/Preview separators. Excluded packaging output from Vite reloads.
+- Unsigned 0.1.0-alpha.1 in `C:/workspace/CAC-0.1.0-alpha.1-x64/` with SHA256SUMS.txt and evidence.zip. x64 EXE 9,087,488 bytes, current-user NSIS setup 2,483,226 bytes. Frontend 2,302,196 bytes. Installer generated, not installed. Missing WebView2 needs network access.
+- Production, Pages, desktop release, check:library, check:exports, check:loading, R2 entrance and UI-QA-R4 Chromium/WebKit checks passed. Native WebView2 without Vite or external DNS passed creation, shape/text, font and SVG inputs, CSS, Prototype connection, State 2 Preview, TSX/JSX clipboard writes, source and SVG downloads, ZIP font bytes, theme persistence, reduced motion emulation and relaunch. Startup to logo landing 2.545 / 2.495 s. Verified CSP and command denial. External browser handoff passed before final layout rebuild. Web dev server restored on 4317.
+- Repeat rapid native window control/close manually. Synchronous automation with captures left a residual process twice. Clean close and state-checked window control runs passed. Real installer, DPI, touch, pen, chooser and save-dialog UX, editable portability and all earlier manual reviews remain open.
+- Next assignment **APP-01B — GitHub Actions automated Windows builds**. No workflow added.
+
+## UX-LOAD-01-R2 technically verified · 2026-12-14
+
+Branch `feature/firstcommit-v1.0` at `5fbf09f`. R1 was already committed on resume. R2 remains uncommitted. No push. [Design](docs/design.md#interface-entrances) · [Focused browser check](scripts/check-entrance-browser.mjs) · [Manual review](docs/overnight-review.md)
+
+- Shared Motion spring samples and browser animations reveal the Library hero, controls and up to six visible cards alongside navbar entry. Design shows the fixed board, workbar, panels, HUD and drawing tools before the composition. File switches animate artwork only. Input or reduced motion settles immediately. A delayed font service skips the spring after 1.6 s.
+- Production and Pages builds, check:library, check:vectors, check:loading with local Roboto Flex, and the focused entrance check passed. Chromium and WebKit covered shell interruption, search, no compile or saved document change on entry, unchanged board and layer geometry, drag, resize, touch zoom, text, Pen, Undo/Redo, Prototype, Preview, empty files and switching. Checked desktop, tablet, narrow viewports and separate inspector widths 240/260/280/300/320/375. One immediate WebKit overflow assertion failed during rapid resize. Two width sweeps and the final run synchronized to the requested viewport passed.
+- Production timings without capture in ms (Chromium / WebKit), from navigation to last entrance finish, were 2917 / 2580 for Library and 2650 / 2843 for direct Playground. Library reveal 810 / 781, routed Design 1009 / 996, active artwork 450–468 across both. During concurrent captures WebKit direct startup reached 3291 ms. No frame rate claim. Local dist JS+CSS 1,505,567 → 1,508,982 bytes, summed gzip 452,364 → 453,560. No dependency added. Existing bundle warnings remain.
+- Reviewed 119 captured frames across light, dark and custom runs. Evidence in C:/workspace/r2-evidence.zip. Local 4317 returned HTTP 200. Manual visual acceptance, real devices and earlier open issues remain pending. Next is APP-01A, untouched.
+
 ## UX-LOAD-01-R1 technically verified · 2026-12-13
 
 Branch `feature/firstcommit-v1.0` at `7f11aa3`. Existing INT-01C-R2 and INT-01D work preserved. No commit or push. [Loading design](docs/design.md#loading-and-progress) · [Manual review](docs/overnight-review.md) · [Context](CHATGPT-CONTEXT.md)
@@ -14,7 +35,7 @@ Branch `feature/firstcommit-v1.0` at `7f11aa3`. Existing INT-01C-R2 and INT-01D 
 - Production and Pages builds, check:exports, check:prototype, check:interaction-defaults, project engine and UI-QA-R4 browser regressions passed. [check:loading](scripts/check-loading-browser.mjs) on Chrome and WebKit covered supersession, duplicate submits, cache, clipboard, downloads, exact licensed Roboto Flex bytes after reload, reduced motion, themes and widths 240–375. Set CAC_QA_ROBOTO_FLEX_TTF for font checks and CAC_QA_CAPTURE for captures. Evidence in C:/workspace/cac-loading-evidence.zip.
 - Fixture elapsed ms for instant / 500 / 1,250 / error / cancellation requests, including the test’s 18 ms observation step and browser scheduling, were 1261 / 1027 / 1277 / 22 / 23 in Chrome and 1062 / 1060 / 1290 / 32 / 32 in WebKit. Work launched within 1 ms. Cached switch with Playwright took 280 / 281 ms, no loader or extra compile. JS+CSS assets 1,494,756 → 1,502,280 bytes, summed gzip 448,326 → 450,851. No dependency added. Existing bundle warnings remain.
 - Compiler and archive assembly still run synchronously on the main thread. Cancellation prevents stale publication and cannot undo an already committed save. Physical devices, manual interaction and loading reviews, 240 px W/H precision issue and 7R.5 remain open.
-- **Next assignment** [APP-01A — first Windows EXE](docs/distribution.md). Native work has not started.
+- APP-01A followed this checkpoint. See the current record above.
 
 
 ## INT-01D technically verified · 2026-12-13

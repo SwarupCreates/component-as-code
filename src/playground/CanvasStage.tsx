@@ -1737,35 +1737,37 @@ export function CanvasStage({
               transform: `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})`,
             }}
           >
-            <ComponentComposition
-              layers={displayLayers}
-              states={displayStates}
-              stateIndex={stateIndex}
-              interactive
-              selectedIds={editingPoints || penContinuation ? [] : selectedIds}
-              rootSelected={selection.type === 'root'}
-              enteredGroupId={enteredGroupId}
-              enteringLayerIds={enteringLayerIds}
-              onLayerEnterComplete={onLayerEnterComplete}
-              onPointerDownRoot={handlePointerDownRoot}
-              onPointerDownLayer={handlePointerDownLayer}
-              onClickLayer={handleClickLayer}
-              textEditLayerId={textEditLayerId}
-              onFinishTextEdit={onFinishTextEdit}
-              onRichTextDraft={onRichTextDraft}
-              onRichTextHistory={onRichTextHistory}
-              textPlacement={textPlacement}
-              textSketch={textSketch}
-              onFinishTextPlacement={(content, size) => {
-                if (!textPlacement) return;
-                setTextPlacement(null);
-                if (textPlacement.sizing !== 'auto-width') onFinishTextPlacement(textPlacement, content);
-                else if (size) onFinishTextPlacement({ ...textPlacement, ...size,
-                  x: cleanNumber(textPlacement.x + size.width / 2),
-                  y: cleanNumber(textPlacement.y - size.height / 2) }, content);
-              }}
-              onPointerDownHandle={handlePointerDownHandle}
-            />
+            <div className="artwork-presentation" data-canvas-bg="true">
+              <ComponentComposition
+                layers={displayLayers}
+                states={displayStates}
+                stateIndex={stateIndex}
+                interactive
+                selectedIds={editingPoints || penContinuation ? [] : selectedIds}
+                rootSelected={selection.type === 'root'}
+                enteredGroupId={enteredGroupId}
+                enteringLayerIds={enteringLayerIds}
+                onLayerEnterComplete={onLayerEnterComplete}
+                onPointerDownRoot={handlePointerDownRoot}
+                onPointerDownLayer={handlePointerDownLayer}
+                onClickLayer={handleClickLayer}
+                textEditLayerId={textEditLayerId}
+                onFinishTextEdit={onFinishTextEdit}
+                onRichTextDraft={onRichTextDraft}
+                onRichTextHistory={onRichTextHistory}
+                textPlacement={textPlacement}
+                textSketch={textSketch}
+                onFinishTextPlacement={(content, size) => {
+                  if (!textPlacement) return;
+                  setTextPlacement(null);
+                  if (textPlacement.sizing !== 'auto-width') onFinishTextPlacement(textPlacement, content);
+                  else if (size) onFinishTextPlacement({ ...textPlacement, ...size,
+                    x: cleanNumber(textPlacement.x + size.width / 2),
+                    y: cleanNumber(textPlacement.y - size.height / 2) }, content);
+                }}
+                onPointerDownHandle={handlePointerDownHandle}
+              />
+            </div>
             {gradientKey && gradientDefinition && gradientProps && gradientWorld &&
               Math.abs(gradientWorld.scale) > 1e-6 && gradientLayer && gradientPaint?.kind === 'gradient' &&
               <GradientOverlay key={gradientKey} gradient={gradientDefinition} draft={gradientDraftValue}

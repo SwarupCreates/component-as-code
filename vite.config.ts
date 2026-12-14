@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 const file = 'export-preview.html';
 const buildId = randomUUID();
+const appVersion = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const headers = {
   'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
   'Referrer-Policy': 'no-referrer',
@@ -140,9 +141,18 @@ function personalizePreinit(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: {
+    __CAC_VERSION__: JSON.stringify(appVersion),
+    __CAC_NATIVE__: mode === 'desktop',
+    __CAC_CI__: process.env.CAC_BUILD_KIND === 'ci',
+  },
+  // Native packaging writes HTML under both directories. Don't reload the live editor.
+  server: { watch: { ignored: ['**/src-tauri/**', '**/dist-desktop/**'] } },
   plugins: [
-    selectiveTechStackIcons(), personalizePreinit(), isolatedPreview(),
+    selectiveTechStackIcons(), personalizePreinit(),
+    // The opaque-origin test harness requires the HTTP sandbox response header.
+    mode !== 'desktop' && isolatedPreview(),
     {
       name: 'cac-deployment-version',
       apply: 'build',
@@ -150,8 +160,8 @@ export default defineConfig({
         return { define: { __CAC_BUILD_ID__: JSON.stringify(buildId) } };
       },
       generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ buildId }) });
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ buildId, version: appVersion }) });
       },
     },
   ],
-});
+}));

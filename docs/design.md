@@ -182,6 +182,15 @@ the text layer so reopening and exporting can work offline. Refresh the snapshot
 `node scripts/refresh-font-catalog.mjs` or pass a locally downloaded Google directory JSON as the first argument.
 Without a snapshot, search tries the Google directory and then the Fontsource metadata mirror. Local fonts use the same contextual browser and shared typography controls. Import is opt-in, local specimens use the imported face, and missing assets get a recovery message. See [the font catalog](font-catalog.md) and [the Text Motion architecture](text-motion.md).
 
+## Interface entrances
+
+Use the [shared interface sequence](../src/interfaceEntrance.ts) for route reveals. Reserve final layout space first. Composite opacity and independent translation or scale with native Web Animations and Motion spring samples. Keep this presentation outside the project engine, history, storage and compiler. Release effects on finish or unmount. Input settles the scene immediately. Skip travel and stagger for reduced motion, including changes during playback.
+
+- Start alongside the navbar reveal after the logo lands. Show the Library hero, heading, filters and visible outer cards. Limit the first stagger to six cards at 75 ms intervals. Leave previews live and do not replay on search or filtering. Reuse this bounded pattern for future collections.
+- Reveal Design in overlapping stages. Board opacity starts at entry. The workbar descends at 150 ms, panels slide inward at 250/300 ms, HUD and tools arrive at 380/400 ms. Leave the camera, coordinates and panel sizes fixed.
+- Use one artwork presentation plane for the complete Design composition. Begin at 92% scale, settle to the authored size over 450 ms and wait for text resources before playback. Start no earlier than 550 ms on route entry. If resources stall for 1.6 seconds, skip the animation and show the normal renderer. Empty files skip the effect.
+- Switching files plays only the artwork entrance. Keep Prototype, Preview, edits, history, selections, themes and autosave independent. Check the [browser sequence](../scripts/check-entrance-browser.mjs) with CAC_QA_CAPTURE set to a local evidence directory.
+
 ## Loading and progress
 
 Follow the [Material loading indicator](https://m3.material.io/components/loading-indicator/overview) and [progress indicators](https://m3.material.io/components/progress-indicators/overview). The [shared components](../src/components/MaterialProgress.tsx) use original local SVG outlines inspired by the [AndroidX sequence](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/LoadingIndicator.kt) and [wavy progress guidance](https://developer.android.com/develop/ui/compose/components/progress). Rotate and interpolate seven equal-point shapes in a fixed box. Use primary on surface or on-primary-container on a circular primary container. Round stroke ends and use the secondary container for tracks. Include a status or progressbar name. Reduced motion removes rotation, morph and sweep while preserving status and measured fill.

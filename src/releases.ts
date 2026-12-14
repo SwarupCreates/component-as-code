@@ -1,0 +1,99 @@
+import valid from 'semver/functions/valid';
+import gt from 'semver/functions/gt';
+import rcompare from 'semver/functions/rcompare';
+import prerelease from 'semver/functions/prerelease';
+
+export const repo = 'SwarupCreates/component-as-code';
+export const channel = (version: string) => String(prerelease(version)?.[0] ?? 'stable');
+export type Release = { version: string; date: string; notes: string; files: string[] };
+const tracks = ['alpha','beta','stable'];
+
+export async function history(request = fetch): Promise<Release[]> {
+  const response = await request('https://api.github.com/repos/'+repo+'/releases?per_page=30', {
+    signal: AbortSignal.timeout(10000), credentials:'omit', referrerPolicy:'no-referrer',
+  });
+  if ([403,429].includes(response.status)) throw Error('GitHub request limit reached. Try again later.');
+  if (!response.ok) throw Error('Release information is unavailable.');
+  const rows: unknown = await response.json();
+  if (!Array.isArray(rows)) throw Error('Invalid release list.');
+  const items: Release[] = [];
+  for (const row of rows) {
+    if (row?.draft) continue;
+    const version = typeof row?.tag_name==='string' ? row.tag_name.slice(1) : '';
+    if (!version || valid(version)!==version || row.tag_name!=='v'+version ||
+        !Number.isFinite(Date.parse(row.published_at)) || !Array.isArray(row.assets)) continue;
+    items.push({version, date:row.published_at.slice(0,10), notes:String(row.body || '').slice(0,16000),
+      files:row.assets.map((f:{name:string})=>f?.name)});
+  }
+  if (rows.length && !items.length) throw Error('Invalid release metadata.');
+  return items.sort((a,b)=>rcompare(a.version,b.version));
+}
+
+export function choose(items: Release[], version: string) {
+  const rank = tracks.indexOf(channel(version));
+  const latest = items.find(r=>rank>=0 && tracks.indexOf(channel(r.version))>=rank);
+  const canary = items.find(r=>channel(r.version)==='canary');
+  return {latest,canary,newer:!!latest && gt(latest.version,version)};
+}
+
+export type Native = {
+  version():Promise<string>;
+  verify(version:string):Promise<void>;
+  download(progress:(received:number,total?:number)=>void):Promise<void>;
+  install():Promise<void>;
+};
+type Phase = 'idle'|'checking'|'current'|'unavailable'|'available'|'downloading'|'ready'|'installing'|'failed';
+export type Snapshot = {
+  phase:Phase; version:string; releases:Release[]; error?:string; progress?:number;
+};
+export function controller(version: string, native: Native | undefined, prepare:()=>string|undefined,
+  list=history) {
+  let state:Snapshot={phase:'idle',version,releases:[]};
+  const listeners = new Set<()=>void>();
+  function set(phase:Phase, patch:Partial<Snapshot>={}) {
+    state = {...state,phase,error:undefined,progress:undefined,...patch};
+    listeners.forEach(fn=>fn());
+  }
+  const problem = (e:unknown) => typeof e==='string' ? e :
+    e instanceof Error && !['TypeError','TimeoutError','AbortError'].includes(e.name)
+    ? e.message : 'Release service unavailable. Check your connection.';
+  async function check() {
+    if (['checking','downloading','installing','ready'].includes(state.phase)) return;
+    set('checking',{releases:[]});
+    try {
+      if (native) {
+        version=await native.version();
+        set('checking',{version});
+      }
+      const releases=await list();
+      const {latest,newer}=choose(releases,version);
+      if (!latest) return set('unavailable',{releases,error:'No compatible release published.'});
+      if (!native || !newer) return set('current',{releases});
+      const expected=['latest.json','latest.json.sig','CAC-'+latest.version+'-windows-x64-setup.exe'];
+      if (!expected.every(file=>latest.files.includes(file)))
+        return set('unavailable',{releases,error:'No signed Windows x64 package for this version.'});
+      await native.verify(latest.version);
+      set('available',{releases});
+    } catch(e) {set('failed',{error:problem(e)});}
+  }
+  async function apply() {
+    const phase=state.phase;
+    if (!native || (phase!=='available' && phase!=='ready')) return;
+    try {
+      const error=prepare();
+      if (error) return set(phase,{error});
+      if (phase==='available') {
+        set('downloading');
+        await native.download((received,total)=>{
+          if (state.phase==='downloading') set('downloading',{progress:total ? received/total : undefined});
+        });
+        set('ready');
+      } else {
+        set('installing');
+        await native.install();
+      }
+    } catch(e) {set('failed',{error:problem(e)});}
+  }
+  return {check,apply, native:!!native, snapshot:()=>state,
+    subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn);};}};
+}
