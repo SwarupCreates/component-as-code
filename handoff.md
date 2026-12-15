@@ -1,5 +1,9 @@
 # CAC Handoff
 
+## Release stopped before signing · 2026-12-15
+
+Source 7f1af8d9cb88d8075e510521122827cdc638c85a reached feature and main with passing Windows and Pages workflows. Tag v0.1.0-alpha.3 and handoff verified remotely. Both secrets present under protected windows-release. [Release run 49487457029](https://github.com/SwarupCreates/component-as-code/actions/runs/49487457029) cancelled during reviewer wait. Downloaded revision.json reported dirty=true on both main and release builds. No signing, publication or installation. [Evidence](docs/distribution.md). This feature follow-up logs source changes and rejects dirty CI builds before upload. Investigate Windows runner state and keep the existing tag intact. User handles real OTA after verified publication. REL-01 remains gated.
+
 ## Authorized alpha.3 publication · 2026-12-15
 
 Outgoing feature/firstcommit-v1.0 from 675eb83 includes the verified Settings, Windows workflow, updater, tests and release documentation below. Intended GitHub prerelease v0.1.0-alpha.3 provides signed Windows delivery. Local release verification passed. The protected main-only environment and both signing secrets are configured. Review by sole collaborator SwarupCreates is required, with admin bypass disabled. Await remote checks before merging, tagging and dispatching. The user reserves live OTA acceptance on installed alpha.2. Do not run setup. REL-01 remains gated. Earlier entries are historical.

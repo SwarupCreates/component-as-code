@@ -41,7 +41,13 @@ if(command==='collect'){
   const root='src-tauri/target/release/';
   copyFileSync(root+'component-as-code.exe',dir+binary);
   copyFileSync(root+'bundle/nsis/Component as Code_'+version+'_x64-setup.exe',dir+installer);
-  write(dir+'revision.json',JSON.stringify({sha,version,channel,kind:release?'release':process.env.GITHUB_ACTIONS?'ci':'local',dirty:!!git('status','--porcelain')},null,2));
+  const changes=git('status','--porcelain','--untracked-files=all');
+  if(process.env.GITHUB_ACTIONS && changes){
+    console.error('Windows packaging changed the checkout. Refusing to upload artifacts.');
+    console.error(changes);
+    throw Error('A clean build checkout is required');
+  }
+  write(dir+'revision.json',JSON.stringify({sha,version,channel,kind:release?'release':process.env.GITHUB_ACTIONS?'ci':'local',dirty:!!changes},null,2));
   write(dir+'notes.md',notes.trim()+'\n');
   write(dir+'SHA256SUMS.txt',[binary,installer].map(f=>createHash('sha256').update(read(dir+f)).digest('hex')+'  '+f+'\n').join(''));
 }

@@ -65,7 +65,17 @@ jobs:
           restore-keys: cac-win-x64-1.100.1-${{ hashFiles('src-tauri/Cargo.lock') }}-
       - run: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
       - run: npm ci
+      - name: Check source before packaging
+        run: |
+          git status --porcelain
+          git ls-files --eol src-tauri
+          git diff --exit-code --stat
       - run: npm run build:desktop
+      - name: Check source after packaging
+        run: |
+          git status --porcelain
+          git ls-files --eol src-tauri
+          git diff --stat
       - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
       - run: node scripts/distribution.mjs collect
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

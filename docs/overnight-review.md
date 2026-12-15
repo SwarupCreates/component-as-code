@@ -128,7 +128,7 @@ User-confirmed on 2026-12-15. APP-01A remains accepted 59/59.
 ## APP-01C and APP-01D · live alpha.2 to alpha.3 upgrade pending
 
 - The [local storage rehearsal](distribution.md) passed. The user will perform live OTA acceptance in the existing alpha.2 installation after release verification. Preserve valuable work and use a disposable test project with a shape, vector path, text with an imported font, two variants, a connection, manually positioned nodes, CSS engine and nondefault theme. Record version, project, font identity and preferences after reopening.
-- After publication approval record workflow SHA, prerelease URL, checksums and signatures. Capture the automatic alpha.3 offer, both dots, desktop action and Settings versions. Dismiss the banner and verify the dots and action persist. Restart and confirm the session dismissal resets.
+- Wait for a verified published release. The initial run was cancelled before signing because the build checkout was dirty. After publication record workflow SHA, prerelease URL, checksums and signatures. Capture the automatic alpha.3 offer, both dots, desktop action and Settings versions. Dismiss the banner and verify the dots and action persist. Restart and confirm the session dismissal resets.
 - Capture actual transferred bytes and progress, save, install from CAC and observe automatic relaunch. Verify installed version and identity, preserved project and assets, cleared indicators and terminated old processes. Keep failure experiments isolated from the public channel. No automatic rollback is assumed.
 
 ## APP-01A · accepted 59/59 on 2026-12-15
