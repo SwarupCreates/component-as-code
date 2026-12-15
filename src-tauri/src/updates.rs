@@ -33,42 +33,101 @@ fn verified_json(data: &[u8], sig: &str, key: &str) -> Result<Value> {
     serde_json::from_slice(data).map_err(|_| INVALID)
 }
 
-async fn small(client: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
-    let mut response = client.get(url).send().await.map_err(|_| "Update service unreachable.")?
-        .error_for_status().map_err(|_| "Signed release files unavailable.")?;
+const NETWORK: &str = "Update service unreachable. Check your connection and retry.";
+const TIMEOUT: &str = "Update check timed out. Try again.";
+const UNAVAILABLE: &str = "Signed release files unavailable.";
+const CONNECT: Duration = Duration::from_secs(8);
+
+fn metadata_budget() -> Duration {
+    let seconds = std::env::var("CAC_UPDATE_METADATA_TIMEOUT_SECS")
+        .ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(45);
+    Duration::from_secs(seconds.clamp(10, 120))
+}
+
+// Hyper divides this budget among resolved addresses. Avoid waiting for the
+// Windows TCP timeout on one unresponsive CDN address. Never pin CDN IPs.
+fn transport(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder.https_only(true).connect_timeout(CONNECT)
+}
+
+enum FetchError {
+    Transient,
+    Stop(&'static str),
+}
+
+fn network_error(error: reqwest::Error) -> FetchError {
+    if error.is_timeout() || error.is_connect() || error.is_body() {
+        FetchError::Transient
+    } else {
+        FetchError::Stop(NETWORK)
+    }
+}
+
+async fn fetch_once(client: &reqwest::Client, url: &str) -> std::result::Result<Vec<u8>, FetchError> {
+    let mut response = client.get(url).send().await.map_err(network_error)?;
+    match response.status().as_u16() {
+        200 => (),
+        408 | 500 | 502 | 503 | 504 if !response.headers().contains_key(reqwest::header::RETRY_AFTER) =>
+            return Err(FetchError::Transient),
+        429 => return Err(FetchError::Stop("Release request limit reached. Try again later.")),
+        _ => return Err(FetchError::Stop(UNAVAILABLE)),
+    }
     let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| INVALID)? {
-        if data.len()+chunk.len()>65536 {return Err(INVALID)}
+    while let Some(chunk) = response.chunk().await.map_err(network_error)? {
+        if data.len() + chunk.len() > 65536 { return Err(FetchError::Stop(INVALID)); }
         data.extend_from_slice(&chunk);
     }
     Ok(data)
 }
 
-#[tauri::command]
-pub async fn check_update(app: AppHandle, pending: State<'_, Pending>, version: String) -> Result<()> {
-    let mut slot = pending.0.try_lock().map_err(|_| BUSY)?;
-    *slot = None;
-    let next = Version::parse(&version).map_err(|_| INVALID)?;
+async fn retry_metadata<F>(mut attempt: impl FnMut() -> F) -> Result<Vec<u8>>
+where F: std::future::Future<Output = std::result::Result<Vec<u8>, FetchError>> {
+    for delay in [0, 350, 1050] {
+        if delay > 0 { tokio::time::sleep(Duration::from_millis(delay)).await; }
+        match attempt().await {
+            Ok(bytes) => return Ok(bytes),
+            Err(FetchError::Stop(reason)) => return Err(reason),
+            Err(FetchError::Transient) => continue,
+        }
+    }
+    Err(NETWORK)
+}
+
+async fn discover(app: &AppHandle, version: &str) -> Result<Update> {
+    let next = Version::parse(version).map_err(|_| INVALID)?;
     if !cfg!(all(target_os="windows",target_arch="x86_64",not(debug_assertions)))
         || !compatible(&app.package_info().version, &next) { return Err(INVALID) }
     let root = format!("{BASE}/v{next}");
     let endpoint = format!("{root}/latest.json");
-    let client = reqwest::Client::builder().https_only(true).timeout(Duration::from_secs(12))
+    let client = transport(reqwest::Client::builder()).timeout(Duration::from_secs(15))
         .build().map_err(|_| INVALID)?;
-    let raw = small(&client,&endpoint).await?;
-    let sig = small(&client,&format!("{endpoint}.sig")).await?;
+    let raw = retry_metadata(|| fetch_once(&client, &endpoint)).await?;
+    let signature_url = format!("{endpoint}.sig");
+    let sig = retry_metadata(|| fetch_once(&client, &signature_url)).await?;
     let key = app.config().plugins.0["updater"]["pubkey"].as_str().ok_or(INVALID)?;
     let manifest = verified_json(&raw,std::str::from_utf8(&sig).map_err(|_| INVALID)?,key)?;
     let asset = format!("{root}/CAC-{next}-windows-x64-setup.exe");
     let target = &manifest["platforms"]["windows-x86_64"];
     if manifest["version"] != version || target["url"] != asset {return Err(INVALID)}
     Signature::decode(&decode(target["signature"].as_str().ok_or(INVALID)?)?).map_err(|_|INVALID)?;
-    // Require the plugin's own parsed response to equal the signed document.
+    // Only pass the authenticated document to Tauri. restore_update performs
+    // target/version selection and requires a version-bound package signature.
     let update = app.updater_builder().endpoints(vec![endpoint.parse().map_err(|_| INVALID)?])
-        .map_err(|_| INVALID)?.restart_after_install(true).timeout(Duration::from_secs(90)).build().map_err(|_| INVALID)?
-        .check().await.map_err(|_| INVALID)?.ok_or(INVALID)?;
+        .map_err(|_| INVALID)?.restart_after_install(true).timeout(Duration::from_secs(90))
+        .configure_client(transport).build().map_err(|_| INVALID)?
+        .restore_update(manifest.clone()).map_err(|_| INVALID)?.ok_or(INVALID)?;
     if update.raw_json != manifest || update.version != version || update.download_url.as_str()!=asset
         || target["signature"] != update.signature {return Err(INVALID)}
+    Ok(update)
+}
+
+#[tauri::command]
+pub async fn check_update(app: AppHandle, pending: State<'_, Pending>, version: String) -> Result<()> {
+    let mut slot = pending.0.try_lock().map_err(|_| BUSY)?;
+    if matches!(*slot, Some((_, Some(_)))) { return Err(BUSY); }
+    *slot = None;
+    let update = tokio::time::timeout(metadata_budget(), discover(&app, &version))
+        .await.map_err(|_| TIMEOUT)??;
     *slot = Some((update,None));
     Ok(())
 }
@@ -140,6 +199,47 @@ mod tests {
         bytes[100]^=1;
         assert!(update.verify(&bytes).is_err());
         assert!(public.verify(&bytes,&signature,true).is_err());
+    }
+
+    #[test]
+    fn transient_retry_limit_and_permanent_failure() {
+        tauri::async_runtime::block_on(async {
+            let mut tries = 0;
+            let failed = retry_metadata(|| {
+                tries += 1;
+                std::future::ready(Err(FetchError::Transient))
+            }).await;
+            assert_eq!((failed, tries), (Err(NETWORK), 3));
+            let stopped = retry_metadata(|| {
+                tries += 1;
+                std::future::ready(Err(FetchError::Stop(INVALID)))
+            }).await;
+            assert_eq!((stopped, tries), (Err(INVALID), 4));
+            let recovered = retry_metadata(|| {
+                tries += 1;
+                std::future::ready(if tries == 5 { Err(FetchError::Transient) } else { Ok(vec![1]) })
+            }).await;
+            assert_eq!((recovered, tries), (Ok(vec![1]), 6));
+        });
+    }
+
+    #[test]
+    #[ignore = "live GitHub check, downloads and verifies without installing"]
+    fn live_alpha4() {
+        let mut context = tauri::generate_context!();
+        context.package_info_mut().version = Version::parse("0.1.0-alpha.2").unwrap();
+        let app = tauri::Builder::default().any_thread()
+            .plugin(tauri_plugin_updater::Builder::new().build()).build(context).unwrap();
+        tauri::async_runtime::block_on(async {
+            let start = std::time::Instant::now();
+            let update = tokio::time::timeout(metadata_budget(), discover(app.handle(),"0.1.0-alpha.4"))
+                .await.unwrap().unwrap();
+            println!("Authenticated discovery {:?}", start.elapsed());
+            let start = std::time::Instant::now();
+            let bytes = update.download(|_,_|{},||{}).await.unwrap();
+            update.verify(&bytes).unwrap();
+            println!("Verified {} bytes in {:?}", bytes.len(), start.elapsed());
+        });
     }
 
     #[test]

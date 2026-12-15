@@ -1,5 +1,21 @@
 # Component as Code
 
+## 0.1.0-alpha.5 — Windows update reliability and Settings
+
+### New features
+- Expand individual releases in Settings. Bundled notes remain available offline.
+
+### Improvements
+- Follow Theme and Settings with a horizontal selection indicator and distinct Material Symbols.
+- Check for web deployments without interrupting edits. Save pending work before explicit reload.
+
+### Fixes
+- Recover from slow GitHub metadata requests with bounded retries and a verified fallback. Share concurrent checks and distinguish connectivity failures from no compatible update.
+
+### Known limitations
+- Published alpha.4 still has a 12-second timeout. If it repeatedly fails, use the official in-place installer once this release is published.
+- Native updates are Windows x64 only.
+
 ## 0.1.0-alpha.4 — Signed Windows update verification
 
 ### Distribution

@@ -402,7 +402,7 @@ export function PersonalizeLauncher({
                     </button>
                   </header>
 
-                  {section==='settings' ? <ReleaseSettings model={releases}/> : <>
+                  {section==='settings' ? <ReleaseSettings model={releases} openNotes={showNotes}/> : <>
                   <div className="personalize-body" role="tabpanel" aria-label="Theme">
                     <div className="personalize-block">
                       <span className="personalize-label">Appearance</span>

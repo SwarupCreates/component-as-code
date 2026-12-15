@@ -20,12 +20,15 @@ try {
     const browser = await engine.launch(engine === chromium ? { channel: 'chrome' } : {});
     try {
       const page = await browser.newPage();
+      page.setDefaultTimeout(10000);
       let buildId = manifest.buildId;
       await page.route(/^https?:\/\//, route => route.request().url().startsWith(origin + '/') ? route.fallback() : route.abort());
       await page.route(manifestUrl, route => route.fulfill({ json: { buildId } }));
       const matched = page.waitForResponse(manifestUrl);
       await page.goto(origin + base + '#playground');
       await matched;
+      await page.locator('.cac-startup').waitFor({state:'hidden'});
+      await page.locator('.artboard').waitFor();
       const update = page.getByRole('complementary', { name: 'App update' });
       assert.equal(await update.count(), 0);
       const rename = async name => {
@@ -39,9 +42,16 @@ try {
         await page.evaluate(() => window.dispatchEvent(new Event('online')));
         await update.waitFor();
       };
-      await rename('Before update');
-      await page.locator('.save-status[data-save-status="saved"]').waitFor();
+      await page.getByRole('button', { name: /File name:/ }).click();
+      const draft=page.getByRole('textbox',{name:'Component file name'});
+      await draft.fill('Before update');
+      const started=await page.evaluate(()=>performance.timeOrigin);
       await detect();
+      await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+      assert.equal(await draft.inputValue(),'Before update');
+      assert.equal(await page.evaluate(()=>performance.timeOrigin),started);
+      await draft.press('Enter');
+      await page.locator('.save-status[data-save-status="saved"]').waitFor();
       await update.getByRole('button', { name: 'Later' }).click();
       await update.waitFor({ state: 'detached' });
       await detect();
@@ -92,5 +102,5 @@ try {
     }
   }
 } finally {
-  await new Promise(resolve => server.httpServer.close(resolve));
+  await server.close();
 }

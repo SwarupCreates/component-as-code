@@ -9,9 +9,52 @@ Windows first, zero-cost-first. Keep the shared [interface entrances](design.md#
 
 Future targets include a PWA, Android APK, macOS DMG and experimental xtool-based iPadOS/iOS sideloading. Paid Apple Developer Program membership is deferred. Google Play registration requires thorough Android tablet testing followed by explicit user approval.
 
-## Alpha.4 release procedure
+## Alpha.5 candidate · local only
 
-Start from the verified LF correction at bf7e6f6. Preserve v0.1.0-alpha.3 at 7f1af8d as tagged and unpublished. The next approved prerelease is v0.1.0-alpha.4. Validate both branches, verify clean checksummed artifacts and dispatch from the exact tagged main SHA. Only the protected release build may be signed. Verify all eight published assets and the signed version against the existing alpha.2 trust anchor before the user performs the in-app update. Alpha.2 enumerates prereleases and can skip unpublished versions. No manual installer is needed for alpha.2.
+[Installation](installation.md) · [Version policy](versioning.md) · [Protected release checklist](release-process.md)
+
+User-confirmed genuine OTA from local alpha.2.1 to published alpha.4 passed. Original alpha.2 failed. The recovery updater, native adapter, controller and Tauri configuration matched the working sources byte for byte. A fresh corrected discovery in the alpha.2 context took 2.89 s, then verified 3,698,018 bytes in 2.57 s. No installation during verification. Alpha.4 can accept a newer signed alpha or regular version if its requests finish in time. Persistent timeout may require one verified in-place update after publication.
+
+Local build and NSIS product versions both report 0.1.0-alpha.5. Disposable WebView2 passed isolation, offline Settings, Preview, export and persisted graph/layers/engine. Both browsers passed deployment-change simulation and Settings checks. Live Pages still reports alpha.4. Windows and Pages actions now pin Node 24 revisions (including the composite Pages uploader's Node 24 artifact action). The application build still runs Node 22. Actionlint passed locally. Await remote validation and protected approval. Do not distribute local binaries.
+
+For signed delivery tests, use a disposable checkout of the exact release with matching assets in delivery/ and desktop UI built. Run `cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol signed_delivery -- --ignored`. The live_alpha4 diagnostic requires an older package context. Never lower the authoritative version to run it.
+
+## Alpha.4 verification record
+
+Branch feature/firstcommit-v1.0, main and the annotated v0.1.0-alpha.4 tag all resolve to [5ffccb11cb14bc42d7b2cf6c11ec8eb924b5715d](https://github.com/SwarupCreates/component-as-code/commit/5ffccb11cb14bc42d7b2cf6c11ec8eb924b5715d). Verified the handoff blob on each. [Feature Windows](https://github.com/SwarupCreates/component-as-code/actions/runs/49490844073), [feature Pages](https://github.com/SwarupCreates/component-as-code/actions/runs/49490844071), [main Windows](https://github.com/SwarupCreates/component-as-code/actions/runs/49491927376) and [main Pages](https://github.com/SwarupCreates/component-as-code/actions/runs/49491927356) passed. The deployed version.json reported alpha.4.
+
+[Protected dispatch 49492507589](https://github.com/SwarupCreates/component-as-code/actions/runs/49492507589) passed source validation and Windows packaging. All three artifacts were downloaded, checksummed and verified against the source SHA and alpha.2 public key. The dedicated release build reports dirty=false and kind=release. Its EXE is 13,135,872 bytes with SHA-256 95090c46ea6e90da5a0e1f59e032c55bcc15c29dc0739a4252b26b7f1fd594eb. Its installer is 3,698,018 bytes with SHA-256 bc1bd515c04e95e6096f63227f48a49718d05d185c196f637e2cbe824d50d949. The required review was approved. All three jobs succeeded. [Published GitHub prerelease](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0-alpha.4) on 2026-12-15 at 08:09:58 UTC. All eight public HTTPS downloads matched GitHub sizes and SHA-256 digests. Both binaries also matched the packaged SHA256SUMS.txt. The release body matched notes.md and the manifest. The annotated tag, clean revision.json and workflow SHA match. Verified latest.json.sig, the exact x64 installer URL, detached setup signature, Tauri signed version and installer bytes against the key embedded in installed alpha.2. Negative tests rejected changed bytes, a wrong version and a wrong architecture. The standalone EXE is checksummed. The OTA signature covers NSIS, separate from Windows Authenticode.
+
+All three job warnings concern [Node 20 action deprecation](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/). The runner used Node 24 for these actions. The alpha.5 candidate refreshes the pinned checkout, setup-node, cache, upload-artifact and download-artifact revisions. No republish needed for these warnings.
+
+### Native discovery evidence
+
+The live API selected alpha.4 directly for alpha.2. Archived alpha.2 ran with a new disposable WebView2 profile. It listed the correct release, but both startup and manual checks showed Update service unreachable and no dots or banner. Its 12-second metadata request timed out. An isolated diagnostic from the tagged source with alpha.2 package context and a 90-second metadata budget retrieved the same manifest in 21.23 seconds and its signature in 45 ms. Tauri independently located the same release in 21.21 seconds, downloaded all 3,698,018 bytes in 21.64 seconds and verified the signature and exact bytes. The subsequent APP-OTA-R1 investigation below isolated the stall to TCP connection establishment on the redirect target. No running installation, published file or repository code was changed by this diagnostic. No installer launched. The later corrected alpha.2.1 upgrade passed. Local evidence in C:/workspace/cac-verify-a4-49492507589/discovery/native-settings.png.
+
+## APP-OTA-R1 · 2026-12-15 · local source only
+
+### Timing evidence
+
+Measured the public alpha.4 latest.json path on this Windows host. A direct curl timing of github.com showed DNS 19 ms, TCP another 38 ms, TLS another 42 ms and HTTP 302 at 138 ms. A separate complete redirect-following request finished in 189 ms. The redirected release-assets.githubusercontent.com hostname returned four IPv4 addresses. Using the same hostname and certificate verification to compare the addresses, 185.199.109.133 failed to connect within a 1.5 s probe. The other three reached HTTP 200 in 29–41 ms, including 6–21 ms TCP, 15–17 ms TLS, 5–8 ms to first byte after TLS and under 1 ms for the 1,313-byte body. These timings are separate samples and the address ordering can vary.
+
+Watching the original Rust diagnostic's own sockets showed 185.199.109.133 in SYN_SENT until fallback to 185.199.108.133 at about 21 seconds. The same stall recurred for the plugin's separate metadata request and installer connection. Manifest, plugin check and download measured 21.24, 21.43 and 21.60 seconds respectively with an extended diagnostic timeout. The shipped 12-second request expired before TCP fallback. The point of failure is established. Its upstream routing, filtering or service cause is unknown. Do not hardcode the observed IPs or disable TLS.
+
+### Recovery and authentication
+
+The new transport bounds connection establishment at 8 seconds, shared among available addresses by the connector. Each metadata request has a 15-second timeout. The signed discovery phase defaults to 45 seconds overall. Set CAC_UPDATE_METADATA_TIMEOUT_SECS in the launching process before startup to tune this phase, clamped to 10–120 seconds. Release-list requests have their own 6-second attempt timeout. Both paths make up to three attempts with 350 and 1,050 ms asynchronous delays for transient failures. Rate limits, Retry-After, bad metadata and signatures do not trigger automatic retries. A failed signature-file request does not refetch a successful manifest. The existing 90-second package timeout remains separate.
+
+The native mutex and shared controller guard concurrent checks. The manifest and detached signature use the same HTTPS client. After authenticating the exact bytes with the embedded public key, pass the parsed document directly to Tauri restore_update. Keep channel, monotonic version, platform, URL and signature checks, requireSignedVersion and Tauri package verification. Only explicit user actions download and install in the application. Offline errors leave editing available and are distinct from a successful empty search.
+
+### Verification and limits
+
+- Two live release-mode Rust runs with alpha.2 package context against published alpha.4 authenticated discovery in 2.56 and 2.25 seconds and verified 3,698,018 bytes in 2.30 and 2.57 seconds. Reproduce with cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol live_alpha4 -- --ignored --nocapture. This opt-in test only downloads and verifies.
+- Isolated patched WebView2 probe using alpha.2 package context and no download or installation commands showed the live banner, both dots, Settings and successful manual refresh. See C:/workspace/cac-ota-r1-probe/evidence/native-offer.png and native-settings.png. This probe is not a distributed application.
+- Locked Rust retry and channel tests, check:updates, Chromium/WebKit Settings fixtures, desktop UI, production and Pages builds passed. Fresh Chromium and WebKit sessions on Pages reported 0.1.0-alpha.4 and build bee2037b-b594-4717-9247-093d8757e0b9. The deployment browser test passed on production and Pages paths using a simulated new build ID. Visibility, online and five-minute visible-session polling can prompt for a new build. Detection preserved the active draft. Later dismissed the prompt, a failed save blocked explicit reload and retry preserved the pending edit, preferences and IndexedDB bytes.
+- Published alpha.2 and alpha.4 clients retain the old discovery code. The repository cannot control GitHub's redirect, address order or TCP timeout. A Pages mirror, smaller release description or another tag cannot redirect the fixed client endpoint. Do not replace signed assets. A different working network or later retry may help. Shipping the fix requires a separately authorized new build. The user subsequently confirmed the corrected alpha.2.1 upgrade. Alpha.5 still needs its own live test.
+
+## Alpha.4 release procedure (historical)
+
+The LF correction at bf7e6f6 superseded the blocked alpha.3 packaging. Alpha.4 shipped separately. The original alpha.2 could enumerate the release but failed to finish discovery on the affected network.
 
 ## Alpha.3 publication audit · 2026-12-15
 
@@ -125,8 +168,8 @@ $protected = Get-Content "$vault/password.dpapi" | ConvertTo-SecureString
 [PSCredential]::new('local',$protected).GetNetworkCredential().Password | gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env windows-release --repo SwarupCreates/component-as-code
 ```
 
-3. Refresh handoff.md, review and commit only source, workflow, docs and tests after approval. Push feature/firstcommit-v1.0 and review both workflow runs. Merge through a reviewed PR to main. Verify the main commit and handoff. Protect v* tags. With release approval create and push an annotated v0.1.0-alpha.3 tag on that exact main HEAD. In Actions → Windows validation and distribution → Run workflow select main and enter that tag in release_tag. Blank dispatch produces CI only. Review the run SHA before approving the protected job. Only that job has contents write. It checks revision and checksums, signs setup and latest.json, and uses the built-in GitHub token to publish prereleases with --prerelease. Verify remote tag, handoff and every downloadable asset.
-4. Install the accepted alpha.2 setup in a disposable Windows guest before publication. Capture the baseline and exercise the published alpha.4 offer from inside CAC. Follow [manual acceptance](overnight-review.md). Do not replace a published binary under the same tag.
+3. Use the [release checklist](release-process.md) with the approved new version. Leave existing environment secrets intact. Never reuse alpha.3.
+4. Verify the live offer in a disposable guest running the prior published version. Record results in [manual acceptance](overnight-review.md).
 
 ### Local evidence
 

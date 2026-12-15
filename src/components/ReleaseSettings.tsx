@@ -36,16 +36,16 @@ const local = changes.split(/^## /m).slice(1,9).map(section=>{
 function Action({model}:{model:Model}) {
   const {phase,progress,received,total}=model.data;
   if (phase==='downloading') return <div className="update-transfer" role="status">
-    <span>Downloading{progress===undefined?'':' · '+Math.floor(100*progress)+'%'}</span>
+    <span className="update-check"><Icon name="download" size={18}/>Downloading{progress===undefined?'':' · '+Math.floor(100*progress)+'%'}</span>
     {received!==undefined && <small>{received.toLocaleString()}{total?' / '+total.toLocaleString():''} bytes</small>}
     <MaterialLinearProgress wavy label="Downloading update" value={progress} size={170}/>
   </div>;
-  if (phase==='installing') return <span role="status">Installing and restarting…</span>;
+  if (phase==='installing') return <span className="update-check" role="status"><Icon name="reset" size={18}/>Installing and restarting…</span>;
   if (phase==='checking') return <span className="update-check"><MaterialLoadingIndicator size={24} label="Checking releases"/>Checking…</span>;
   if (phase==='available' || phase==='ready') return <button className="update-action" onClick={model.service.apply}>
-    <Icon name="installDesktop" size={19}/>{phase==='ready'?'Install and restart':'Update now'}</button>;
+    <Icon name={phase==='ready'?'reset':'installDesktop'} size={19}/>{phase==='ready'?'Install and restart':'Update now'}</button>;
   return <button className="update-action" onClick={model.service.check}>
-    {model.service.native?'Check for updates':'Refresh releases'}</button>;
+    <Icon name="refresh" size={18}/>{model.service.native?'Check for updates':'Refresh releases'}</button>;
 }
 
 export function UpdateBanner({model,notes}:{model:Model;notes:()=>void}) {
@@ -71,7 +71,24 @@ function Notes({body}:{body:string}) {
     line.trim()?<p key={i}>{line.replace(/^- /,'• ')}</p>:null)}</div>;
 }
 
-export function ReleaseSettings({model}:{model:Model}) {
+function Entry({release, current=false, published=false, expanded=false}:{
+  release:{version:string;date:string;notes:string}; current?:boolean; published?:boolean; expanded?:boolean;
+}) {
+  const [open,setOpen]=useState(expanded);
+  return <details open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>
+      <Icon name={current?'notes':'history'} size={18}/>
+      <span>{current?'Release notes':release.version}</span>
+      {current && <small>{release.version}</small>}
+      <Icon className="release-chevron" name="chevronDown" size={18}/>
+    </summary>
+    <p>{release.date}{!published?' · Bundled':''}</p>
+    <Notes body={release.notes}/>
+    {published && <a href={'https://github.com/'+repo+'/releases/tag/v'+release.version} target="_blank" rel="noopener noreferrer">View GitHub release <Icon name="arrow_outward" size={14}/></a>}
+  </details>;
+}
+
+export function ReleaseSettings({model,openNotes}:{model:Model;openNotes:boolean}) {
   const {data,service,latest,canary}=model;
   const {version,phase,error,releases}=data;
   const motion=useLayoutMotion();
@@ -82,26 +99,23 @@ export function ReleaseSettings({model}:{model:Model}) {
   return <m.div className="personalize-body release-settings" role="tabpanel" aria-label="Settings"
     initial={motion?{opacity:0,x:6}:false} animate={{opacity:1,x:0}} transition={{duration:.16}}>
     <dl>
-      <dt>Platform</dt><dd>{__CAC_NATIVE__?'Windows · x64':'Web'}</dd>
-      <dt>Channel</dt><dd>{__CAC_CI__?'CI build':channel(version)}</dd>
-      <dt>{__CAC_NATIVE__?'Installed':'Web build'}</dt><dd>{version}</dd>
-      <dt>Latest release</dt><dd>{latest?.version ?? (phase==='checking'?'Checking…':'Unavailable')}</dd>
-      {canary && <><dt>Canary</dt><dd>{canary.version}</dd></>}
+      <dt><Icon name="platform" size={18}/>Platform</dt><dd>{__CAC_NATIVE__?'Windows · x64':'Web'}</dd>
+      <dt><Icon name="channel" size={18}/>Channel</dt><dd>{__CAC_CI__?'CI build':channel(version)}</dd>
+      <dt><Icon name="installed" size={18}/>{__CAC_NATIVE__?'Installed':'Web build'}</dt><dd>{version}</dd>
+      <dt><Icon name="latest" size={18}/>Latest release</dt><dd>{latest?.version ?? (phase==='checking'?'Checking…':'Unavailable')}</dd>
+      {canary && <><dt><Icon name="canary" size={18}/>Canary</dt><dd>{canary.version}</dd></>}
     </dl>
     <div className="update-status">
       {error && <p role="status">{error}</p>}
       {service.native && phase==='current' && <p role="status">Up to date</p>}
       {phase==='ready' && !error && <p role="status">Signature verified. Ready to install.</p>}
       <Action model={model}/>
-      {phase==='available' && <button className="update-refresh" onClick={service.check}>Check for updates</button>}
+      {phase==='available' && <button className="update-refresh" onClick={service.check}><Icon name="refresh" size={18}/>Check for updates</button>}
     </div>
-    {release && <section><h3>Release notes</h3>
-      <p>{release.version} · {release.date}{!latest?' · Bundled':''}</p>
-      <Notes body={release.notes}/>
-      {latest && <a href={'https://github.com/'+repo+'/releases/tag/v'+latest.version} target="_blank" rel="noopener noreferrer">View GitHub release <Icon name="arrow_outward" size={14}/></a>}
+    {release && <Entry key={release.version} release={release} current published={!!latest} expanded={openNotes}/>}
+    {past.length>0 && <section>
+      <h3><Icon name="history" size={18}/>Changelog</h3>
+      {past.map(r=><Entry key={r.version} release={r} published={releases.some(item=>item.version===r.version)}/>)}
     </section>}
-    <section><h3>Changelog</h3>{past.map(r=><details key={r.version}>
-      <summary>{r.version} · {r.date}</summary><Notes body={r.notes}/>
-    </details>)}</section>
   </m.div>;
 }

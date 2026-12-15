@@ -12,6 +12,7 @@ const tag = 'v'+version;
 const channel = semver.prerelease(version)?.[0] ?? 'stable';
 assert.ok(['stable','alpha','beta','rc','canary'].includes(channel) && semver.valid(version)===version && !version.includes('+'));
 assert.equal(json('package-lock.json').version,version);
+assert.equal(json('package-lock.json').packages[''].version,version);
 assert.equal(config.version,'../package.json');
 assert.equal(read('src-tauri/Cargo.toml','utf8').match(/^version = "([^"]+)"/m)[1],version);
 assert.ok(read('src-tauri/Cargo.lock','utf8').replaceAll('\r','').includes('name = "component-as-code"\nversion = "'+version+'"'));

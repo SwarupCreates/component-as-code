@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { LayoutGroup, m } from 'motion/react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { m } from 'motion/react';
 import { selectionSpring, useLayoutMotion } from '../motion';
 
 export type SegmentedOption<T extends string> = {
@@ -35,38 +35,41 @@ export function AnimatedSegmentedControl<T extends string>({
   wrapSafe = false,
   arrowNavigation = false,
 }: AnimatedSegmentedControlProps<T>) {
-  const groupId = useId();
-  const pillLayoutId = `segmented-pill-${groupId}`;
   const containerRef = useRef<HTMLDivElement>(null);
-  const [wrapped, setWrapped] = useState(false);
+  const [pill, setPill] = useState<{
+    left: number; width: number; top: number; height: number; radius: string; wrapped: boolean;
+  }>();
   const animateMotion = useLayoutMotion();
 
-  useEffect(() => {
-    if (!wrapSafe || !containerRef.current || typeof ResizeObserver === 'undefined') {
-      setWrapped(false);
-      return;
-    }
-    const el = containerRef.current;
+  // Measure in the group's coordinate space. Panel entrance transforms and
+  // content height changes must never become part of the selection spring.
+  useLayoutEffect(() => {
+    const group = containerRef.current!;
+    const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>(':scope > button'));
     const measure = () => {
-      const items = [...el.children] as HTMLElement[];
-      if (items.length <= 1) {
-        setWrapped(false);
+      const active = buttons.find(button => button.classList.contains('is-selected'));
+      if (!active || !active.offsetWidth) {
+        setPill(undefined);
         return;
       }
-      const firstTop = items[0].offsetTop;
-      setWrapped(items.some(child => Math.abs(child.offsetTop - firstTop) > 4));
+      const wrapped = wrapSafe && buttons.some(button => Math.abs(button.offsetTop - active.offsetTop) > 4);
+      const { offsetLeft: left, offsetWidth: width, offsetTop: top, offsetHeight: height } = active;
+      const radius = getComputedStyle(active).borderRadius;
+      setPill(old => old && old.left === left && old.width === width && old.top === top &&
+        old.height === height && old.radius === radius && old.wrapped === wrapped
+        ? old : { left, width, top, height, radius, wrapped });
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    observer.observe(group);
+    buttons.forEach(button => observer.observe(button));
     return () => observer.disconnect();
-  }, [wrapSafe, options.length]);
+  }, [value, options, wrapSafe, className]);
 
   const isTablist = role === 'tablist';
-  const indicatorTransition = animateMotion ? selectionSpring : { duration: 0 };
+  const indicatorTransition = animateMotion && !pill?.wrapped ? selectionSpring : { duration: 0 };
 
   return (
-    <LayoutGroup id={groupId}>
       <div
         ref={containerRef}
         role={role}
@@ -94,7 +97,7 @@ export function AnimatedSegmentedControl<T extends string>({
         className={
           'animated-segmented tone-' +
           tone +
-          (wrapped ? ' is-wrapped' : '') +
+          (pill?.wrapped ? ' is-wrapped' : '') +
           (className ? ' ' + className : '')
         }
       >
@@ -121,26 +124,18 @@ export function AnimatedSegmentedControl<T extends string>({
               }
               onClick={() => onChange(option.value)}
             >
-              {selected &&
-                (wrapped ? (
-                  <span
-                    className="segmented-active-pill is-static"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <m.span
-                    className="segmented-active-pill"
-                    layoutId={pillLayoutId}
-                    aria-hidden="true"
-                    initial={false}
-                    transition={indicatorTransition}
-                  />
-                ))}
               <span className="animated-segmented-content">{content}</span>
             </button>
           );
         })}
+        {pill && <m.span
+          className="segmented-active-pill"
+          aria-hidden="true"
+          initial={false}
+          style={{ left: 0, top: pill.top, height: pill.height, borderRadius: pill.radius }}
+          animate={{ x: pill.left, width: pill.width }}
+          transition={indicatorTransition}
+        />}
       </div>
-    </LayoutGroup>
   );
 }

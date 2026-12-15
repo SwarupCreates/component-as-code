@@ -1,10 +1,34 @@
+<img src="public/favicon.svg" width="64" alt="CAC">
+
 # Component as Code
 
-Component as Code is a free, React-first visual editor. Combine shapes, Material icons and uploaded SVGs, design the component's states, and export the interaction into a React project.
+Design a component, connect its states and export the interaction as React code.
 
-The Playground opens with an empty drawing board (`Default` state) and saves drafts and exports locally in your browser so reloads resume where you left off. Use **Export code** to copy or download the component, download a runnable starter ZIP, or open the generated component in its own browser tab. TSX is the default and JSX is also available.
+[**Launch Web App**](https://swarupcreates.github.io/component-as-code/) · [**Download for Windows**](#download-for-windows) · [Release history](CHANGELOG.md)
 
-The application has four destinations: a library of six interactive studies, the Component Playground, a GitHub contribution guide, and a support page. The interface uses React, TypeScript (TSX), and Vite. The component artwork is rendered in the browser.
+[![Windows](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml)
+[![Pages](https://github.com/SwarupCreates/component-as-code/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/SwarupCreates/component-as-code/actions/workflows/pages.yml)
+[![Latest including prereleases](https://img.shields.io/github/v/release/SwarupCreates/component-as-code?include_prereleases)](https://github.com/SwarupCreates/component-as-code/releases)
+
+![Component Library in the Windows app](docs/images/library.png)
+
+- **Design** with shapes, SVGs, Material Symbols, rich text and local fonts. Projects stay in your browser or desktop profile.
+- **Prototype** interactions between variants and preview timing on the canvas.
+- **Export** TSX or JSX with Framer Motion, Anime.js or CSS. Copy the source or download a starter ZIP.
+
+![A click interaction connecting two variants in Prototype](docs/images/graph.png)
+
+## Download for Windows
+
+[Windows x64 installer](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0-alpha.4/CAC-0.1.0-alpha.4-windows-x64-setup.exe) · [Standalone EXE](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0-alpha.4/CAC-0.1.0-alpha.4-windows-x64.exe) · [Checksums and release notes](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0-alpha.4)
+
+These downloads are **alpha.4**, a prerelease. Verify the checksum and run setup for your Windows account. WebView2 is required. See the [installation guide](docs/installation.md) for updates and the known timeout.
+
+The web app runs in modern browsers. Windows x64 is the current native target. macOS, Android, an installable web app and experimental Apple mobile builds are planned.
+
+## Contribute
+
+Read the [contributor guide](CONTRIBUTING.md), [security policy](SECURITY.md) and [release checklist](docs/release-process.md). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled assets.
 
 ## Run locally
 
@@ -19,7 +43,7 @@ Open [Component as Code on localhost](http://127.0.0.1:4317/). Use `npm run buil
 
 ## Deploy to GitHub Pages
 
-The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Push to `main` or `feature/firstcommit-v1.0` to deploy; the workflow can also be started manually from the Actions tab.
+The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Push to `main`, `develop` or `feature/firstcommit-v1.0` to deploy; the workflow can also be started manually from the Actions tab.
 
 ## Check exports
 

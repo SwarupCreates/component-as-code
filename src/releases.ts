@@ -8,13 +8,29 @@ export const channel = (version: string) => String(prerelease(version)?.[0] ?? '
 export type Release = { version: string; date: string; notes: string; files: string[] };
 const tracks = ['alpha','beta','rc','stable'];
 
+// Only retry transport failures and temporary server errors. Respect GitHub
+// rate limits and leave invalid release data to the validation path below.
+async function releaseRows(request: typeof fetch): Promise<unknown> {
+  for (const delay of [0, 350, 1050]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve,delay));
+    try {
+      const response = await request('https://api.github.com/repos/'+repo+'/releases?per_page=30', {
+        signal: AbortSignal.timeout(6000), credentials:'omit', referrerPolicy:'no-referrer', cache:'no-cache',
+      });
+      if ([403,429].includes(response.status)) throw Error('GitHub request limit reached. Try again later.');
+      if ([408,500,502,503,504].includes(response.status) && !response.headers.has('Retry-After')) continue;
+      if (!response.ok) throw Error('Release information is unavailable.');
+      return await response.json();
+    } catch (error) {
+      if (!(error instanceof TypeError || (error instanceof Error && error.name==='TimeoutError'))) throw error;
+      if (typeof navigator!=='undefined' && navigator.onLine===false) break;
+    }
+  }
+  throw Error('Release service unavailable. Check your connection and retry.');
+}
+
 export async function history(request = fetch): Promise<Release[]> {
-  const response = await request('https://api.github.com/repos/'+repo+'/releases?per_page=30', {
-    signal: AbortSignal.timeout(10000), credentials:'omit', referrerPolicy:'no-referrer',
-  });
-  if ([403,429].includes(response.status)) throw Error('GitHub request limit reached. Try again later.');
-  if (!response.ok) throw Error('Release information is unavailable.');
-  const rows: unknown = await response.json();
+  const rows = await releaseRows(request);
   if (!Array.isArray(rows)) throw Error('Invalid release list.');
   const items: Release[] = [];
   for (const row of rows) {

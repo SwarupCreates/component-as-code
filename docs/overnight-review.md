@@ -125,10 +125,18 @@ User-confirmed on 2026-12-15. APP-01A remains accepted 59/59.
 9. Web Settings omits native update controls.
 10. Offline startup works.
 
-## APP-01C and APP-01D · live alpha.2 to alpha.4 upgrade pending
+## APP-01C and APP-01D · genuine OTA accepted
+
+User confirmed a successful GitHub-hosted OTA installation from the corrected local 0.1.0-alpha.2.1 installer to the signed 0.1.0-alpha.4 prerelease. Installed executable also reports alpha.4. Original alpha.2 discovery failed on the 12-second timeout. Preserve APP-01A 59/59 and preliminary alpha.2 10/10. No separate scores were reported for individual OTA steps.
+
+## Alpha.5 · pending
+
+Review horizontal Theme/Settings movement, keyboard and touch, collapsed notes, history and icons in all themes. After approved publication verify alpha.4 discovery, notifications, measured download, save, signed install, restart, alpha.5 version and project/font retention. Record any manual recovery separately from OTA.
+
+Historical test checklist for future releases
 
 - The [local storage rehearsal](distribution.md) passed. The user will perform live OTA acceptance in the existing alpha.2 installation after release verification. Preserve valuable work and use a disposable test project with a shape, vector path, text with an imported font, two variants, a connection, manually positioned nodes, CSS engine and nondefault theme. Record version, project, font identity and preferences after reopening.
-- Wait for a verified published release. The initial run was cancelled before signing because the build checkout was dirty. Corrected CI passed at bf7e6f6. No live package exists. After publication record workflow SHA, prerelease URL, checksums and signatures. Capture the automatic alpha.4 offer, both dots, desktop action and Settings versions. Dismiss the banner and verify the dots and action persist. Restart and confirm the session dismissal resets.
+- The [alpha.4 prerelease](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0-alpha.4) is published and signatures verified. If Settings shows Update service unreachable, retry Check for updates on a different reliable connection if available. APP-OTA-R1 is local only and cannot change the installed timeout. If it persists, stop and record the error. A listed version alone does not prove authenticated discovery. Do not manually install for this test. Capture the automatic alpha.4 offer, both dots, desktop action and Settings versions. Dismiss the banner and verify the dots and action persist. Restart and confirm the session dismissal resets.
 - Capture actual transferred bytes and progress, save, install from CAC and observe automatic relaunch. Verify installed version and identity, preserved project and assets, cleared indicators and terminated old processes. Keep failure experiments isolated from the public channel. No automatic rollback is assumed.
 
 ## APP-01A · accepted 59/59 on 2026-12-15

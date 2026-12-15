@@ -29,7 +29,7 @@ for (const native of [false,true]) {
     for(const engine of [chromium,webkit]){
       const browser=await engine.launch(engine===chromium?{channel:'chrome'}:{});
       try{
-        const page=await browser.newPage({viewport:{width:1360,height:880},reducedMotion:'reduce'});
+        const page=await browser.newPage({viewport:{width:1360,height:880},reducedMotion:native?'reduce':'no-preference',hasTouch:true});
         page.setDefaultTimeout(9000);
         const el=s=>page.locator(s);
         const button=name=>page.getByRole('button',{name,exact:true});
@@ -64,9 +64,34 @@ for (const native of [false,true]) {
         await el('.personalize-fab').click();
         await tab('Theme').click();
         await button('Dark theme').click();
+        await page.waitForTimeout(400);
         await tab('Theme').focus();
+        const pill=el('.release-tabs .segmented-active-pill');
+        const node=await pill.elementHandle();
+        const start=await pill.boundingBox();
         await page.keyboard.press('ArrowRight');
-        await el('.release-settings').getByText(next,{exact:true}).waitFor();
+        const samples=await node.evaluate(async indicator=>{
+          const result=[];
+          const until=performance.now()+650;
+          while(performance.now()<until){
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            if(!indicator.isConnected)throw Error('Remounted indicator');
+            const {x,y,width}=indicator.getBoundingClientRect();
+            result.push({x,y,width});
+          }
+          return result;
+        });
+        const end=await tab('Settings').boundingBox();
+        const last=samples.at(-1);
+        assert.ok(samples.every(s=>Math.abs(s.y-start.y)<=1),JSON.stringify([start,last,end]));
+        assert.ok(Math.abs(last.x-end.x)<1 && Math.abs(last.width-end.width)<1,JSON.stringify([start,last,end]));
+        if(!native) assert.ok(samples.some(s=>s.x>start.x+1 && s.x<end.x-1 && Math.abs(s.width-start.width)>1),JSON.stringify([start,end,samples.slice(0,8)]));
+        console.log(engine.name(),native?'reduced':'spring',start,last);
+        await el('.release-settings dd').getByText(next,{exact:true}).waitFor();
+        const notes=el('.release-settings > details');
+        assert.equal(await el('.release-settings details[open]').count(),0);
+        await notes.locator('summary').press('Enter');
+        await notes.locator('.release-notes').waitFor();
         assert.equal(requests,1);
         const content=await el('.release-settings').innerText();
         for(const term of [version,'2.0.0-canary.1','Changelog','Example release'])assert.ok(content.includes(term),term);
@@ -74,6 +99,13 @@ for (const native of [false,true]) {
         assert.equal(await el('.release-notes img,.release-notes script').count(),0);
         assert.equal(await page.evaluate(()=>window.noteExecuted),undefined);
         assert.equal(await el('.release-settings h2').count(),0);
+        await notes.locator('summary').click();
+        await notes.locator('.release-notes').waitFor({state:'hidden'});
+        const history=el('.release-settings section details').first();
+        await history.locator('summary').click();
+        await history.locator('.release-notes').waitFor();
+        await history.locator('summary').click();
+        await page.emulateMedia({reducedMotion:'reduce'});
         if(native){
           assert.equal(await el('.update-dot').count(),2);
           await shot('settings-fixture');
@@ -101,12 +133,19 @@ for (const native of [false,true]) {
           await button('Apply').click();
           await tab('Settings').click();
           await shot('custom');
+          await page.reload();
+          await el('.personalize-fab').click();
+          await tab('Settings').click();
+          await el('.release-settings [role=status]').waitFor();
+          assert.ok((await notes.locator('summary').innerText()).includes(version));
           await button('Close personalization panel').click();
           await page.setViewportSize({width:375,height:740});
           await el('.mobile-menu').click();
           await el('.nav-personalize').click();
           await tab('Settings').click();
           await shot('mobile');
+          await el('.release-settings > details summary').tap();
+          await el('.release-settings > details .release-notes').waitFor();
           for(const width of [375,320,300,280,260,240]){
             await page.setViewportSize({width,height:740});
             await page.waitForTimeout(100);

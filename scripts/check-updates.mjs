@@ -55,7 +55,26 @@ try {
     history(async () => new Response(JSON.stringify([{ tag_name: 'invalid' }]), { status: 200 })),
     /Invalid release metadata/,
   );
-  console.log('Release service error handling passed');
+  let attempts=0;
+  const recovered=await history(async()=>{
+    attempts++;
+    if(attempts===1) throw TypeError('Offline');
+    if(attempts===2) return new Response(null,{status:503});
+    return Response.json(rows);
+  });
+  assert.deepEqual(recovered,releases);
+  assert.equal(attempts,3);
+  attempts=0;
+  await assert.rejects(history(async()=>{attempts++;return new Response(null,{status:429})}),/limit/);
+  assert.equal(attempts,1);
+  attempts=0;
+  await assert.rejects(history(async()=>{attempts++;throw TypeError('Offline')}),/connection/);
+  assert.equal(attempts,3);
+  const empty=controller('0.1.0-alpha.2',undefined,()=>undefined,async()=>[]);
+  await empty.check();
+  assert.equal(empty.snapshot().phase,'unavailable');
+  assert.match(empty.snapshot().error,/No compatible release/);
+  console.log('Bounded recovery, network failure, rate limit and no compatible release passed');
 
   const installed = '0.1.0-alpha.2';
   const nativeCalls = [];

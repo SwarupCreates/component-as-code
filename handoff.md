@@ -1,5 +1,29 @@
 # CAC Handoff
 
+## 2026-12-15 · APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01
+
+**Current** feature/firstcommit-v1.0 from 5ffccb1. Authorized v0.1.0-alpha.5 Windows prerelease and Pages deployment. Release notes finalized. Protected signing and remote results pending. Earlier release plans below are historical.
+
+- APP-01A accepted 59/59 and alpha.2 preliminary 10/10. Alpha.3 tagged but unpublished. [Alpha.4](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0-alpha.4) published with eight verified assets. Original alpha.2 discovery failed. User completed genuine OTA from corrected alpha.2.1 to alpha.4. Installed app remains alpha.4.
+- **A** Recovery sources matched. Bounded connection and metadata deadlines, transient retries, shared checks and verified manifest reuse. Locked Rust retry/channel tests, check:updates and live corrected discovery passed (2.89 s discovery, 3,698,018 bytes verified in 2.57 s). Reused prior alpha.4 signed delivery and tamper evidence. Live Pages alpha.4. Local production and Pages builds and deployment-change checks passed in both browsers, including blocked saves and explicit reload.
+- **B** Persistent measured horizontal selection spring, stable panel, collapsed release notes and history, offline fallback and distinct Material Symbols. Chromium/WebKit passed frame sampling, reduced motion, keyboard, touch, 83 ligatures, 240–375 px Settings, web separation and simulated native progress. Personalize checks passed. Manual visual review pending.
+- **C–E** Synced 0.1.0-alpha.5, pinned Node 24 actions, updated [README](README.md), [versioning](docs/versioning.md), [release checklist](docs/release-process.md) and installation guidance. Distribution validation and actionlint passed. Local release EXE and NSIS both report alpha.5. Disposable offline WebView2 passed startup, isolation, Preview, export, relaunch, saved graph, layers, engine and themes. No full regression.
+- **Next** Validate the feature and main workflows, tag the verified main revision and dispatch protected signing. Record the actual published assets and workflow results after release. Existing alpha.4 may need a one-time verified in-place installer after publication if its 12-second timeout persists. Verify genuine OTA separately. Require separate approval for regular v0.1.0. After distribution acceptance resume typography parity, advanced Text Motion, character and proximity effects, then design and geometry. See [manual reviews](docs/overnight-review.md).
+
+## Historical evidence
+
+## APP-OTA-R1 · local verification · 2026-12-15
+
+Branch feature/firstcommit-v1.0 at 5ffccb1 plus uncommitted updater, test and documentation changes. Preserved the preceding publication notes. Current release and installation untouched. [Timing evidence, configuration and verification](docs/distribution.md).
+
+- A redirected GitHub CDN address stalled in SYN_SENT for about 21 seconds before fallback, exceeding the shipped 12-second limit. Bound TCP setup and signed metadata time, add asynchronous bounded retries and reuse authenticated metadata with Tauri restore_update. Keep exact URL, channel, version and crypto checks.
+- Locked native tests, two live discovery and download checks, isolated patched WebView2 startup and manual refresh, production, Pages and desktop UI builds, check:updates and Settings tests passed. Both browsers showed alpha.4 on a fresh live visit. Simulated deployment changes preserved drafts, blocked reload on failed save and retained data after explicit reload.
+- No server-only routing control for existing clients. The fix requires a future build. No installation or publication performed in R1. Manual alpha.2 upgrade remains pending. UX-SETTINGS-01-R1, REL-01 and typography stay queued.
+
+## Alpha.4 protected dispatch
+
+Both branches and v0.1.0-alpha.4 verified at 5ffccb11cb14bc42d7b2cf6c11ec8eb924b5715d. All Windows and Pages push workflows passed. [Release workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/49492507589) passed validation and packaging. Verified clean release metadata, both checksums, versions and embedded alpha.2 public key. See [distribution record](docs/distribution.md). Review approved and all jobs passed. [Published alpha.4](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0-alpha.4) verified across all eight public downloads, checksums, signed manifest, Tauri installer signature and signed version. Three Node action runtime warnings need routine dependency maintenance. Archived alpha.2 in a disposable profile listed alpha.4 but timed out at the 12-second metadata gate. Isolated longer-timeout diagnostic measured 21.23 seconds for the manifest, verified direct alpha.2 discovery and downloaded the authentic installer without executing it. No customer installation changed. User OTA acceptance pending before UX-SETTINGS-01-R1, REL-01 and advanced typography. Earlier entries are historical.
+
 ## Authorized v0.1.0-alpha.4 · 2026-12-15
 
 Outgoing feature/firstcommit-v1.0 from verified bf7e6f6 changes only version metadata and documentation. Alpha.3 remains tagged at 7f1af8d and unpublished after Windows regenerated permission files. Preserve LF normalization, clean checkout gates, existing identifier and signing identity. Both branches passed corrected alpha.3 CI. Alpha.4 needs its own validation, clean artifacts, protected approval and verification of all eight GitHub prerelease assets. The user reserves the in-app upgrade from installed alpha.2. Preserve 59/59 alpha.1 and 10/10 alpha.2 results. After manual OTA acceptance only, UX-SETTINGS-01-R1 precedes REL-01 and then advanced typography and Text Motion. Earlier checkpoints below are historical.

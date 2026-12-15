@@ -14,7 +14,29 @@
 .release-settings dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.45rem; }
 .release-settings dd { text-align:right; font-weight:550; margin:0; }
 .release-settings section { border-top:1px solid var(--line); padding-top:.8rem; }
-.release-settings summary { cursor:pointer; padding:.45rem 0; }
+/* A bottom-anchored panel needs a stable header when the shorter tab opens. */
+.personalize-view:has(.release-tabs) { height:min(76dvh,34rem); }
+.release-settings > * { flex-shrink:0; }
+.release-settings dt,.release-settings h3,.release-settings summary,.update-refresh {
+  display:flex; align-items:center; gap:.42rem;
+}
+.release-settings dt .symbol,.release-settings summary .symbol,.release-settings h3 .symbol {
+  flex:none; color:var(--md-sys-color-primary);
+}
+.release-settings summary { cursor:pointer; padding:.6rem 0; min-height:42px; font-weight:550; list-style:none; }
+.release-settings summary::-webkit-details-marker { display:none; }
+.release-settings summary small { color:var(--muted); font-size:.77rem; font-weight:450; }
+.release-settings summary:focus-visible { outline:2px solid var(--md-sys-color-primary); outline-offset:2px; border-radius:.5rem; }
+.release-settings .release-chevron { margin-left:auto; }
+.release-settings details[open] .release-chevron { transform:rotate(180deg); }
+.release-settings details[open] { padding-bottom:.5rem; }
+.release-settings > details { border-top:1px solid var(--line); }
+.release-settings section details + details { border-top:1px solid var(--line); }
+.release-settings .update-refresh { justify-content:center; }
+@media(max-width:320px) {
+  .release-settings dl { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .release-settings summary { flex-wrap:wrap; }
+}
 .release-notes p { margin:.25rem 0; }
 .release-notes strong { display:block; margin-top:.7rem; }
 .release-settings a,.update-title button { display:inline-flex; align-items:center; gap:.25rem; color:var(--md-sys-color-primary); font-weight:600; }
