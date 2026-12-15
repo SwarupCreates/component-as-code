@@ -208,7 +208,7 @@ function App() {
     {starting && <div className="cac-startup">
       <MaterialLoadingIndicator label="Starting Component as Code" />
     </div>}
-    {installing && <div className="install-lock" role="status">Starting the Windows installer…</div>}
+    {installing && <div className="install-lock" role="status">Installing and restarting CAC…</div>}
     <div inert={starting || installing} aria-busy={starting || installing} className={'app-shell' + (isPlayground ? ' is-playground' : '')}>
       <a
         className="skip"

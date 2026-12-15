@@ -84,6 +84,13 @@ try {
   await service.apply();
   assert.equal(service.snapshot().phase, 'ready');
   assert.ok(snapshots.some(snapshot => snapshot.phase === 'downloading' && snapshot.progress === 0.4));
+  saveError = 'Project could not be saved';
+  await service.apply();
+  assert.equal(service.snapshot().phase, 'ready');
+  assert.equal(service.snapshot().error,saveError);
+  assert.equal(service.snapshot().verified.version,'0.1.0');
+  assert.ok(!nativeCalls.some(([name])=>name==='install'));
+  saveError = undefined;
   await service.apply();
   assert.equal(service.snapshot().phase, 'installing');
   assert.deepEqual(nativeCalls, [['verify', '0.1.0'], ['download'], ['install']]);
@@ -109,6 +116,30 @@ try {
   await verificationFailure.check();
   assert.equal(verificationFailure.snapshot().phase, 'failed');
   assert.equal(verificationFailure.snapshot().error, 'signature check failed');
+  assert.equal(verificationFailure.snapshot().verified,undefined);
+  let current=installed, checks=0, downloads=0, offline=false;
+  const retry=controller(installed,{
+    version:async()=>current, verify:async()=>{checks++},
+    download:async()=>{downloads++; throw Error('Invalid signature')},
+    install:async()=>assert.fail('unexpected install')
+  },()=>undefined,async()=>{
+    if(offline) throw TypeError('offline');
+    return releases;
+  });
+  await Promise.all([retry.check(),retry.check()]);
+  assert.equal(checks,1);
+  await Promise.all([retry.apply(),retry.apply()]);
+  assert.equal(downloads,1);
+  assert.equal(retry.snapshot().error,'Invalid signature');
+  offline=true;
+  await retry.check();
+  assert.equal(retry.snapshot().verified.version,'0.1.0');
+  current='0.1.0';
+  await retry.check();
+  assert.equal(retry.snapshot().verified,undefined);
+  const rc={...releases[0],version:'0.2.0-rc.1'};
+  assert.equal(choose([rc],'0.1.0').newer,false);
+  assert.equal(choose([rc],'0.2.0-beta.1').newer,true);
   console.log('Incomplete package and signature-verification failures passed');
 } finally {
   await server.close();

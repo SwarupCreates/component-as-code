@@ -13,7 +13,8 @@
 8. INT-01D [graph playback and export verification](interactions.md#int-01d-playback). Technically verified, manual acceptance pending.
    - UX-LOAD-01 and R1 shared progress geometry and branded startup technically verified after INT-01D. Manual review pending.
    - UX-LOAD-01-R2 [interface entrances](design.md#interface-entrances) technically verified. Manual acceptance pending.
-9. APP-01A Windows x64 alpha technically verified. Manual installation pending. Next assignment **APP-01B — GitHub Actions automated Windows builds**. [APP-01A–D Windows distribution](distribution.md) in order — Tauri EXE, Actions builds, installation and offline persistence, versioned releases and secure updates.
+9. [Windows distribution](distribution.md) · APP-01A accepted 59/59. APP-01B feature CI passed at 675eb83. Alpha.2 preliminary acceptance passed 10/10. Alpha.3 local signing and two-binary profile compatibility passed. Alpha.3 publication authorized. Protected workflow and manual installed upgrade acceptance pending. Next complete APP-01C and APP-01D isolated install, signed OTA, automatic restart and persistence acceptance after authorization.
+   - **REL-01 — Release Engineering & Repository Professionalization** follows genuine OTA verification. Scope includes professional README, genuine demonstrations, accurate platform availability, maintained CHANGELOG, contribution guidelines, security policy, existing license preservation, versioning and release policies, platform installation guides, genuine screenshots, official download links, traceable release history and secure signing-key recovery procedures.
 10. 7R.4M-A4–A5 animated typography export parity and acceptance.
 11. 7R.4M-B state-triggered Text Motion presets.
 12. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.

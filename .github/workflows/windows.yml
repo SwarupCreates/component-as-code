@@ -66,6 +66,7 @@ jobs:
       - run: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
       - run: npm ci
       - run: npm run build:desktop
+      - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
       - run: node scripts/distribution.mjs collect
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

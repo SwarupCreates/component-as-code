@@ -6,7 +6,7 @@ import prerelease from 'semver/functions/prerelease';
 export const repo = 'SwarupCreates/component-as-code';
 export const channel = (version: string) => String(prerelease(version)?.[0] ?? 'stable');
 export type Release = { version: string; date: string; notes: string; files: string[] };
-const tracks = ['alpha','beta','stable'];
+const tracks = ['alpha','beta','rc','stable'];
 
 export async function history(request = fetch): Promise<Release[]> {
   const response = await request('https://api.github.com/repos/'+repo+'/releases?per_page=30', {
@@ -21,7 +21,7 @@ export async function history(request = fetch): Promise<Release[]> {
     if (row?.draft) continue;
     const version = typeof row?.tag_name==='string' ? row.tag_name.slice(1) : '';
     if (!version || valid(version)!==version || row.tag_name!=='v'+version ||
-        !Number.isFinite(Date.parse(row.published_at)) || !Array.isArray(row.assets)) continue;
+        typeof row.published_at!=='string' || !Number.isFinite(Date.parse(row.published_at)) || !Array.isArray(row.assets)) continue;
     items.push({version, date:row.published_at.slice(0,10), notes:String(row.body || '').slice(0,16000),
       files:row.assets.map((f:{name:string})=>f?.name)});
   }
@@ -44,14 +44,14 @@ export type Native = {
 };
 type Phase = 'idle'|'checking'|'current'|'unavailable'|'available'|'downloading'|'ready'|'installing'|'failed';
 export type Snapshot = {
-  phase:Phase; version:string; releases:Release[]; error?:string; progress?:number;
+  phase:Phase; version:string; releases:Release[]; error?:string; progress?:number; received?:number; total?:number; verified?:Release;
 };
 export function controller(version: string, native: Native | undefined, prepare:()=>string|undefined,
   list=history) {
   let state:Snapshot={phase:'idle',version,releases:[]};
   const listeners = new Set<()=>void>();
   function set(phase:Phase, patch:Partial<Snapshot>={}) {
-    state = {...state,phase,error:undefined,progress:undefined,...patch};
+    state = {...state,phase,error:undefined,progress:undefined,received:undefined,total:undefined,...patch};
     listeners.forEach(fn=>fn());
   }
   const problem = (e:unknown) => typeof e==='string' ? e :
@@ -59,21 +59,22 @@ export function controller(version: string, native: Native | undefined, prepare:
     ? e.message : 'Release service unavailable. Check your connection.';
   async function check() {
     if (['checking','downloading','installing','ready'].includes(state.phase)) return;
-    set('checking',{releases:[]});
+    set('checking');
     try {
       if (native) {
         version=await native.version();
-        set('checking',{version});
+        set('checking',{version,verified:state.verified && gt(state.verified.version,version) ? state.verified : undefined});
       }
       const releases=await list();
       const {latest,newer}=choose(releases,version);
-      if (!latest) return set('unavailable',{releases,error:'No compatible release published.'});
-      if (!native || !newer) return set('current',{releases});
+      if (!latest) return set('unavailable',{releases,verified:undefined,error:'No compatible release published.'});
+      if (!native || !newer) return set('current',{releases,verified:undefined});
       const expected=['latest.json','latest.json.sig','CAC-'+latest.version+'-windows-x64-setup.exe'];
       if (!expected.every(file=>latest.files.includes(file)))
-        return set('unavailable',{releases,error:'No signed Windows x64 package for this version.'});
+        return set('unavailable',{releases,verified:undefined,error:'No signed Windows x64 package for this version.'});
+      set('checking',{releases,verified:state.verified?.version===latest.version ? state.verified : undefined});
       await native.verify(latest.version);
-      set('available',{releases});
+      set('available',{releases,verified:latest});
     } catch(e) {set('failed',{error:problem(e)});}
   }
   async function apply() {
@@ -85,14 +86,14 @@ export function controller(version: string, native: Native | undefined, prepare:
       if (phase==='available') {
         set('downloading');
         await native.download((received,total)=>{
-          if (state.phase==='downloading') set('downloading',{progress:total ? received/total : undefined});
+          if (state.phase==='downloading') set('downloading',{received,total,progress:total ? Math.min(1,received/total) : undefined});
         });
         set('ready');
       } else {
         set('installing');
         await native.install();
       }
-    } catch(e) {set('failed',{error:problem(e)});}
+    } catch(e) {set(phase==='available'?'available':'failed',{error:problem(e)});}
   }
   return {check,apply, native:!!native, snapshot:()=>state,
     subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn);};}};

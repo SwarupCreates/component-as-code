@@ -16,7 +16,7 @@ pub struct Pending(Mutex<Option<(Update, Option<Vec<u8>>)>>);
 
 fn compatible(current: &Version, next: &Version) -> bool {
     let track = |v: &Version| match v.pre.as_str().split('.').next() {
-        Some("") => 3, Some("beta") => 2, Some("alpha") => 1, _ => 0,
+        Some("") => 4, Some("rc") => 3, Some("beta") => 2, Some("alpha") => 1, _ => 0,
     };
     track(current)>0 && track(next)>=track(current) && next.build.is_empty()
         && next.cmp_precedence(current).is_gt()
@@ -65,7 +65,7 @@ pub async fn check_update(app: AppHandle, pending: State<'_, Pending>, version: 
     Signature::decode(&decode(target["signature"].as_str().ok_or(INVALID)?)?).map_err(|_|INVALID)?;
     // Require the plugin's own parsed response to equal the signed document.
     let update = app.updater_builder().endpoints(vec![endpoint.parse().map_err(|_| INVALID)?])
-        .map_err(|_| INVALID)?.timeout(Duration::from_secs(90)).build().map_err(|_| INVALID)?
+        .map_err(|_| INVALID)?.restart_after_install(true).timeout(Duration::from_secs(90)).build().map_err(|_| INVALID)?
         .check().await.map_err(|_| INVALID)?.ok_or(INVALID)?;
     if update.raw_json != manifest || update.version != version || update.download_url.as_str()!=asset
         || target["signature"] != update.signature {return Err(INVALID)}
@@ -97,13 +97,59 @@ pub async fn install_update(pending: State<'_, Pending>) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "requires local delivery assets signed with the configured release key"]
+    fn signed_delivery() {
+        use std::fs::{read,read_to_string};
+        let dir=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../delivery");
+        let config:Value=serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let key=config["plugins"]["updater"]["pubkey"].as_str().unwrap();
+        let mut data=read(dir.join("latest.json")).unwrap();
+        let sig=read_to_string(dir.join("latest.json.sig")).unwrap();
+        let manifest=verified_json(&data,&sig,key).unwrap();
+        data[0]^=1;
+        assert!(verified_json(&data,&sig,key).is_err());
+        let version=env!("CARGO_PKG_VERSION");
+        assert_eq!(manifest["version"],version);
+        let target=&manifest["platforms"]["windows-x86_64"];
+        let file=format!("CAC-{version}-windows-x64-setup.exe");
+        assert_eq!(target["url"],format!("{BASE}/v{version}/{file}"));
+        let signed=read_to_string(dir.join(format!("{file}.sig"))).unwrap();
+        assert_eq!(target["signature"],signed.trim());
+        let signature=Signature::decode(&decode(&signed).unwrap()).unwrap();
+        let public=PublicKey::decode(&decode(key).unwrap()).unwrap();
+        let mut bytes=read(dir.join(file)).unwrap();
+        public.verify(&bytes,&signature,true).unwrap();
+        assert!(signature.trusted_comment().split('\t').any(|f| f==format!("version:{version}")));
+        // Parse the real signed release with Tauri against an older package context.
+        // No window, network request, installation or production profile.
+        let mut context=tauri::generate_context!();
+        context.package_info_mut().version=Version::parse("0.1.0-alpha.2").unwrap();
+        let app=tauri::Builder::default().any_thread()
+            .plugin(tauri_plugin_updater::Builder::new().build()).build(context).unwrap();
+        let updater=app.updater_builder().endpoints(vec![BASE.parse().unwrap()]).unwrap().build().unwrap();
+        let mut unsupported=manifest.clone();
+        let windows=unsupported["platforms"].as_object_mut().unwrap();
+        let asset=windows.remove("windows-x86_64").unwrap();
+        windows.insert("windows-aarch64".into(),asset);
+        assert!(updater.restore_update(unsupported).is_err());
+        let update=updater.restore_update(manifest.clone()).unwrap().unwrap();
+        update.verify(&bytes).unwrap();
+        let mut wrong=manifest.clone();
+        wrong["version"]=Value::String("99.0.0".into());
+        assert!(updater.restore_update(wrong).unwrap().unwrap().verify(&bytes).is_err());
+        bytes[100]^=1;
+        assert!(update.verify(&bytes).is_err());
+        assert!(public.verify(&bytes,&signature,true).is_err());
+    }
+
+    #[test]
     fn channel_and_downgrade_guard() {
         let v=|s| Version::parse(s).unwrap();
         let current=v("0.1.0-alpha.2");
         for s in ["0.1.0-alpha.1","0.1.0-alpha.2","1.0.0-canary.1","0.1.0+other"] {
             assert!(!compatible(&current,&v(s)));
         }
-        for s in ["0.1.0-alpha.10","0.1.0-beta.1","0.1.0"] {assert!(compatible(&current,&v(s)));}
+        for s in ["0.1.0-alpha.10","0.1.0-beta.1","0.1.0-rc.1","0.1.0"] {assert!(compatible(&current,&v(s)));}
         assert!(!compatible(&v("0.1.0"),&v("1.0.0-alpha.1")));
     }
 }

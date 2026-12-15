@@ -110,7 +110,30 @@ R1 passed technical checks and failed visual acceptance. Review the restored cur
 - Check delayed transitions, pause/resume, a cycle, Back with empty history and safe links. Close Preview during a delay and confirm no late action.
 - Compare all three engines with a generated Starter. Check reduced motion and two independent instances. Keep prior reviews, physical devices and the 240 px W/H precision-field issue open.
 
-## APP-01A · pending manual acceptance
+## Alpha.2 preliminary manual acceptance · 10/10 passed
+
+User-confirmed on 2026-12-15. APP-01A remains accepted 59/59.
+
+1. Installation and launch passed.
+2. Floating Personalize opens the modal.
+3. Theme and Settings tabs work.
+4. Settings reports the installed version.
+5. The redundant Application information heading is absent.
+6. Theme customization works.
+7. Check for updates keeps CAC responsive.
+8. Changelog and release notes are accessible.
+9. Web Settings omits native update controls.
+10. Offline startup works.
+
+## APP-01C and APP-01D · live alpha.2 to alpha.3 upgrade pending
+
+- The [local storage rehearsal](distribution.md) passed. The user will perform live OTA acceptance in the existing alpha.2 installation after release verification. Preserve valuable work and use a disposable test project with a shape, vector path, text with an imported font, two variants, a connection, manually positioned nodes, CSS engine and nondefault theme. Record version, project, font identity and preferences after reopening.
+- After publication approval record workflow SHA, prerelease URL, checksums and signatures. Capture the automatic alpha.3 offer, both dots, desktop action and Settings versions. Dismiss the banner and verify the dots and action persist. Restart and confirm the session dismissal resets.
+- Capture actual transferred bytes and progress, save, install from CAC and observe automatic relaunch. Verify installed version and identity, preserved project and assets, cleared indicators and terminated old processes. Keep failure experiments isolated from the public channel. No automatic rollback is assumed.
+
+## APP-01A · accepted 59/59 on 2026-12-15
+
+See the [accepted breakdown](distribution.md). Retain the original checklist for future runs. Physical touch and pen remain open.
 
 - Verify SHA-256 against [distribution](distribution.md) and review unsigned publisher warnings. Install the per-user setup on a disposable Windows account. Check shortcuts, launch without Vite, close, relaunch and uninstall. Preserve existing app data.
 - Inspect the native title bar, logo landing, Library cards and board choreography at 100%, 125% and 150% scaling. Drag, resize, maximize and restore. Repeat rapid maximize, minimize, restore and close and confirm the process exits in Task Manager. Try real touch, pen and Windows reduced motion.

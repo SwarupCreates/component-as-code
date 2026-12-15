@@ -9,6 +9,28 @@ Windows first, zero-cost-first. Keep the shared [interface entrances](design.md#
 
 Future targets include a PWA, Android APK, macOS DMG and experimental xtool-based iPadOS/iOS sideloading. Paid Apple Developer Program membership is deferred. Google Play registration requires thorough Android tablet testing followed by explicit user approval.
 
+## Alpha.3 local candidate · 2026-12-15
+
+APP-01A remains accepted 59/59. The user installed alpha.2 and passed [10/10 preliminary checks](overnight-review.md). The Windows per-user registration and installed EXE both report 0.1.0-alpha.2. The installed EXE contains the same public key as the local public key, Tauri configuration and alpha.3 binary. Its SHA-256 stayed unchanged throughout verification. Retain the existing key and password.
+
+Alpha.3 is a distribution test with no project format or installation identity change. The generated NSIS script uses SemverCompare on the full version and writes DisplayVersion. Both numeric Windows resource versions are 0.1.0.0. Use the complete SemVer string for ordering. The EXE and setup report 0.1.0-alpha.3. The unique x64 application payload and per-user NSIS installer use com.swarupcreates.componentascode as before.
+
+Local test set in C:/workspace/CAC-0.1.0-alpha.3-local/ from 675eb8359afecfba923b2c5eb123dc94ba089117 plus uncommitted edits. Do not upload the local delivery directory, which also holds previous builds. Release from a clean reviewed main SHA through the workflow.
+
+| File | Bytes | SHA-256 or purpose |
+| --- | ---: | --- |
+| CAC-0.1.0-alpha.3-windows-x64.exe | 13,127,168 | 937acff30f46096f3a1c4b114f88670973037d0e24e2612ca5da5ad4b1bc4719 |
+| CAC-0.1.0-alpha.3-windows-x64-setup.exe | 3,695,620 | c093408f23c6265017fd0a1ab97e923676f1233d7eae1f9ed76bd6cbf6d2278d |
+| CAC-0.1.0-alpha.3-windows-x64-setup.exe.sig | 464 | Tauri signature with version |
+| latest.json / latest.json.sig | 1,275 / 424 | Authenticated windows-x86_64 manifest |
+| revision.json / notes.md / SHA256SUMS.txt | 143 / 504 / 206 | Source, notes and verified hashes |
+
+Production, Pages, Windows, NSIS, actionlint, synchronization, update controller, both signed-delivery Rust tests and Chromium/WebKit Settings fixtures passed. Tauri accepted the installer in an alpha.2 package context. Altered manifest, altered bytes, wrong signed version and wrong architecture failed. Additional checks cover invalid SVG, inert notes, blocked frame scripts and direct plugin access, no web native adapter, duplicate requests, failed saves, missing assets, offline, equal and older versions.
+
+For a storage rehearsal set CAC_QA_ALPHA2_EXE to a trusted standalone alpha.2 executable and CAC_QA_ROBOTO_FLEX_TTF to the licensed fixture before check:desktop. Reuse one disposable offline WebView2 profile across two alpha.2 launches and one alpha.3 launch. This passed with identical document SHA-256 563a37508d3a27f48f005c0d3a645d85f33f9c5d57cae669085292e322fafe3a, font ID af3955cfa08a3ab6472369401a11bd28, dark theme, shape, vector path, native text, SVG, CSS engine, two variants, click connection and moved graph node. See C:/workspace/c-profile.log and C:/workspace/c-profile/. Browser release fixtures live separately in C:/workspace/c-fixtures/. No installer ran.
+
+Initial audit before authorization showed only github-pages. The windows-release request returned 404 and the secrets endpoint returned 401. Treat release protection and both secrets as unverified until an administrator confirms them. No published alpha.3 found. The protected job and current edits have no remote verification. No isolated Windows guest was available. After approval use the operator steps below and the live acceptance checklist. Never substitute manual installation of alpha.3 for a genuine OTA update.
+
 ## APP-01A acceptance · 2026-12-15
 
 User manual acceptance **59/59 passed** for 0.1.0-alpha.1. Installation and launch 5/5, startup and visuals 8/8, native windows 6/6, Design 8/8, file handling 5/5, Prototype and Preview 6/6, code and downloads 7/7, persistence and offline 9/9, shutdown and uninstall 5/5. Standalone, setup, shortcut, project and font restoration, exports and repeated shutdown worked. The residual process seen in automated stress did not recur manually. Keep it under observation. Physical touch and pen remain pending.
@@ -26,7 +48,7 @@ Use [Tauri 2](https://v2.tauri.app/start/) with the system Evergreen WebView2 ru
 
 ### Trust and storage
 
-The [shell](../src-tauri/src/main.rs) restricts top-level navigation to the editor. It denies new windows and hands validated external HTTP(S) URLs to the OS through the Rust opener function. No opener plugin is registered in JavaScript. [Capabilities](https://v2.tauri.app/security/capabilities/) grant no commands. No general file, shell or remote IPC grants. The [CSP](https://v2.tauri.app/security/csp/) restricts scripts to local assets with Tauri hashes, disallows frames, objects and forms, and limits remote resources to font and symbol providers. The generated-code test page requires an HTTP sandbox response header and is omitted from desktop. Authored Preview uses the shared playback controller. Keep generated code out of the editor execution context.
+The [shell](../src-tauri/src/main.rs) restricts top-level navigation to the editor. It denies new windows and hands validated external HTTP(S) URLs to the OS through the Rust opener function. No opener plugin is registered in JavaScript. [Capabilities](https://v2.tauri.app/security/capabilities/) granted no commands in alpha.1. See the alpha.2 boundary below. No general file, shell or remote IPC grants. The [CSP](https://v2.tauri.app/security/csp/) restricts scripts to local assets with Tauri hashes, disallows frames, objects and forms, and allows selected providers including the public GitHub API for release discovery. The generated-code test page requires an HTTP sandbox response header and is omitted from desktop. Authored Preview uses the shared playback controller. Keep generated code out of the editor execution context.
 
 Desktop storage belongs to the WebView2 profile. LocalStorage covers saved documents, active ID, graph, project engine, preferences and browser-compatible recovery records. Imported font bytes stay in IndexedDB. Imported SVG content travels in project data. Browser, dev and production origins are separate. No automatic migration or complete editable portable project transfer. Generated source and Starter ZIP are delivery formats. Clearing app data may lose local work. Defer file management and upgrade testing to APP-01C.
 
@@ -55,9 +77,42 @@ The final release EXE ran without port 4317 and with external DNS blocked in a d
 - Native controls tested at 96 dpi. Rapid synchronous window manipulation with repeated screen capture twice left a process after closing. Test processes were stopped. A clean launch/close and separate maximization, restoration, minimization and restoration with state checks exited normally. Repeat manually at multiple scaling factors. Dragging, physical touch/pen, first-paint flash, other Windows hosts and installer execution remain unaccepted.
 - Production and Pages builds, Library, loading, R2 entrance, export compilation and Chromium/WebKit UI-QA-R4 source, ZIP and sandbox checks passed. The dev launcher was not separately exercised. Native checks used release binaries. See [manual review](overnight-review.md) and C:/workspace/CAC-0.1.0-alpha.1-x64/evidence.zip.
 
-### APP-01B plan
+## APP-01B and APP-01D · Windows x64 preview · 2026-12-15
 
-Use the authoritative repository on Windows runners. Validate web, focused browser and native builds. `npm run check:updates` exercises release metadata validation, channel selection, signed-package gating and the frontend update lifecycle without requiring a browser or native installer; it does not verify a live GitHub release or installation. Cache npm downloads and Cargo inputs keyed by both locks, cancel superseded builds and upload development EXE and NSIS artifacts for successful feature-branch pushes with revision and SHA-256 manifest. Only approved release tags may publish versioned GitHub Releases. No publishing or automation in APP-01A.
+The authoritative repository is [SwarupCreates/component-as-code](https://github.com/SwarupCreates/component-as-code). The [Windows workflow](../.github/workflows/windows.yml) runs on main, develop and feature/** pushes, PRs and manual dispatch. Ubuntu validates version agreement, web build, interaction and export checks, update tests and Cargo metadata. Windows Server 2022 builds locked x64 MSVC binaries and runs Rust tests. Node caches npm downloads and Rust restores registry, Git and target caches keyed by Cargo.lock and SHA. Newer CI runs cancel superseded work. The existing [Pages deployment](../.github/workflows/pages.yml) remains independent on main, develop, feature/firstcommit-v1.0 and manual dispatch.
+
+The [feature run at 675eb83](https://github.com/SwarupCreates/component-as-code/actions/runs/49382087890) passed validate and package, skipped publish and produced CAC-0.1.0-alpha.2-windows-x64-alpha-ci-675eb8359afe. Download the artifact under Actions within 14 days. The updated workflow with Rust tests has only local verification. CI builds suppress native update prompts. The upload contains standalone EXE, per-user setup, SHA256SUMS.txt, notes.md and revision.json with full SHA, channel, build kind and dirty flag. Generated outputs stay ignored. Local files in delivery/ are dirty-tree test builds. Never promote them as a clean release.
+
+### Version and trust
+
+package.json owns SemVer. Tauri reads it directly. [Distribution validation](../scripts/distribution.mjs) checks the lockfiles, Cargo version, bundle identity and changelog. Use v-prefixed tags, numbered alpha, beta and rc prereleases and bare stable versions. Alpha may advance to beta, rc or stable. Later tracks exclude earlier ones. Canary is informational only. Discover up to 30 recent public releases including prereleases through the GitHub API. Draft, malformed, equal and older versions cannot initiate installation. Notes render as text. A compatible tag alone cannot activate native notifications.
+
+The [native adapter](../src/nativeUpdates.ts) loads only in updater-enabled desktop builds. The main window has version read and three dedicated commands. No raw plugin, arbitrary URL, filesystem or shell grants. The [Rust boundary](../src-tauri/src/updates.rs) checks current runtime version, OS, architecture, channel, HTTPS repository/tag and exact asset name. It verifies latest.json.sig over the bounded manifest and compares the [Tauri updater](https://v2.tauri.app/plugin/updater/) response against it. A single in-memory pending package binds the operation. The public key and requireSignedVersion are embedded. The plugin checks installer bytes and signed version before installation. Updater signatures do not establish Windows Authenticode publisher identity.
+
+After startup, one check runs without blocking editing. Manual checking is in Settings. Update now starts download after a save check. Install and restart requires another successful save, locks editing and hands the verified bytes to passive NSIS with restart enabled. The next launch reads the actual installed version and reopens the same WebView2 origin and profile. A closed banner does not record success. Release discovery failure leaves the editor usable. There is no automatic rollback. Back up the disposable test profile before upgrading.
+
+### Authorized release configuration · 2026-12-15
+
+The windows-release environment now restricts deployments to main only. Direct tag deployments are excluded. The dispatcher checks the existing v0.1.0-alpha.3 tag against main HEAD. GitHub requires SwarupCreates to approve the deployment and disallows administrator bypass. Only one eligible collaborator exists, so self-review remains possible. Add a second trusted reviewer and enable self-review prevention when available. Both named environment secrets were configured through GitHub CLI stdin and their names verified. Only the protected publish job has contents write. Do not recreate the secrets for routine releases.
+
+### Operator steps after explicit approval only
+
+1. Preserve the existing encrypted key outside the checkout. Keep independent protected backups of the encrypted key and its password in approved secure storage. The local DPAPI file is bound to the Windows account. Verify recovery against the embedded public key before distribution. Losing that signing identity can require another manual installation. Never put private material in Vite variables, history, screenshots or CI artifacts.
+2. In repository Settings → Environments create windows-release, require a trusted reviewer, prevent self-approval and restrict deployments to main. Install and authenticate GitHub CLI on the owning Windows account. Use the following PowerShell pipelines only after authorization. They pass values on stdin.
+
+```powershell
+$vault = Join-Path $HOME '.tauri/cac-updates'
+Get-Content -Raw "$vault/cac.key" | gh secret set TAURI_SIGNING_PRIVATE_KEY --env windows-release --repo SwarupCreates/component-as-code
+$protected = Get-Content "$vault/password.dpapi" | ConvertTo-SecureString
+[PSCredential]::new('local',$protected).GetNetworkCredential().Password | gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env windows-release --repo SwarupCreates/component-as-code
+```
+
+3. Refresh handoff.md, review and commit only source, workflow, docs and tests after approval. Push feature/firstcommit-v1.0 and review both workflow runs. Merge through a reviewed PR to main. Verify the main commit and handoff. Protect v* tags. With release approval create and push an annotated v0.1.0-alpha.3 tag on that exact main HEAD. In Actions → Windows validation and distribution → Run workflow select main and enter that tag in release_tag. Blank dispatch produces CI only. Review the run SHA before approving the protected job. Only that job has contents write. It checks revision and checksums, signs setup and latest.json, and uses the built-in GitHub token to publish prereleases with --prerelease. Verify remote tag, handoff and every downloadable asset.
+4. Install the accepted alpha.2 setup in a disposable Windows guest before publication. Capture the baseline and exercise the published alpha.3 offer from inside CAC. Follow [manual acceptance](overnight-review.md). Do not replace a published binary under the same tag.
+
+### Local evidence
+
+Production, Pages, desktop, actionlint on both workflows, check:updates, check:interactions, check:exports, check:personalize and loading checks passed. Run node scripts/check-settings-browser.mjs for Chromium and WebKit web and simulated-native controls. check:desktop passed offline in disposable WebView2 with font and download options. Use node scripts/distribution.mjs collect after building. With signing environment supplied securely, node scripts/distribution.mjs sign creates detached signatures. Run cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol -- --include-ignored on Windows with local signed assets. Both tests passed including Tauri restore_update and verify against an older package context, tampering and version mismatch. There was no live download or in-place upgrade. The local screenshots under C:/workspace/b-evidence distinguish native-settings from simulated *-fixture images.
 
 ## Original compatibility checklist
 

@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.1.0-alpha.3 — Windows OTA verification
+
+### Distribution
+- Test signed delivery from the installed Windows x64 alpha.2 app. This build keeps the same application identity and project format.
+- Automated packaging records the source revision and SHA-256 checksums. The release process signs both the update manifest and the installer.
+- The alpha.3 package passed local verification with the alpha.2 signing identity. A disposable profile retained the project, graph, theme and imported font across both versions. Live discovery, installation, automatic restart and data retention across the upgrade still need confirmation.
+
 ## 0.1.0-alpha.2 — Windows update preview
 
 ### New features

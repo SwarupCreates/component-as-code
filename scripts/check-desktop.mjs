@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { chooseField } from './material-select-fixture.mjs';
 import { chromium } from 'playwright-core';
@@ -12,9 +13,12 @@ const profile = await mkdtemp(join(tmpdir(), 'cac-webview-'));
 const output = process.env.CAC_QA_CAPTURE;
 if (output) await mkdir(output, { recursive: true });
 const exe = 'src-tauri/target/release/component-as-code.exe';
-async function launch(restart = false) {
+// Optional two-binary storage rehearsal. Never install a package in this test.
+const previous = process.env.CAC_QA_ALPHA2_EXE;
+let baseline;
+async function launch(restart = false, binary = exe) {
   const started = Date.now();
-  const app = spawn(exe, [], { env: {
+  const app = spawn(binary, [], { env: {
     ...process.env, WEBVIEW2_USER_DATA_FOLDER: profile,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1 --host-resolver-rules="MAP * ~NOTFOUND"',
   }});
@@ -67,6 +71,29 @@ async function launch(restart = false) {
     console.log({denied:result.denied, blocked:result.blocked, harness:result.harness});
     assert.ok(result.denied && result.blocked && !result.harness);
     assert.match(result.csp,/frame-src 'none'/);
+    const installed = binary===previous ? '0.1.0-alpha.2' : JSON.parse(await readFile('package.json','utf8')).version;
+    const security = await page.evaluate(async () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke;
+      return [
+        await invoke('plugin:app|version'),
+        await invoke('plugin:updater|check').then(()=>false,e=>String(e)),
+        await invoke('check_update',{version:'0.0.1'}).then(()=>false,e=>String(e))
+      ];
+    });
+    assert.equal(security[0],installed);
+    assert.match(security[1],/not allowed|denied/i);
+    assert.match(security[2],/metadata could not be verified/i);
+    if (!restart || (previous && binary===exe)) {
+      await click('Personalize theme');
+      await tab('Settings');
+      await button('Check for updates').waitFor({timeout:15000});
+      assert.equal(await page.locator('.update-banner,.update-dot').count(),0);
+      assert.ok((await page.locator('.release-settings').innerText()).includes(installed));
+      await wait(480);
+      await shot('native-settings-'+installed);
+      await click('Close personalization panel');
+    }
+    console.log('Native version, downgrade and direct updater denial',installed);
     await page.locator('.nav-playground').first().click();
     await page.locator('.artboard').waitFor();
     await wait(1100);
@@ -75,6 +102,25 @@ async function launch(restart = false) {
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('measure').filter(m=>m.name.startsWith('cac:compile:')).length),0);
     console.log('Passed WebView2 startup, isolation and Design');
     const doc = () => page.evaluate(()=>JSON.parse(localStorage.getItem('cac.saved-components.v1')).find(x=>x.id===localStorage.getItem('cac.active-component-id.v1')).project);
+    const snapshot = async () => {
+      const project=await doc();
+      const fonts=await page.evaluate(()=>new Promise((resolve,reject)=>{
+        const open=indexedDB.open('cac-local-fonts');
+        open.onerror=()=>reject(open.error);
+        open.onsuccess=()=>{
+          const keys=open.result.transaction('faces').objectStore('faces').getAllKeys();
+          keys.onsuccess=()=>{open.result.close();resolve(keys.result)};
+          keys.onerror=()=>reject(keys.error);
+        };
+      }));
+      assert.ok(fonts.length && project.layers.some(l=>l.kind==='path'));
+      assert.ok(Object.keys(project.interactionGraph.positions).length);
+      const theme=await page.evaluate(()=>document.documentElement.dataset.theme);
+      assert.equal(theme,'dark');
+      const digest=createHash('sha256').update(JSON.stringify(project)).digest('hex');
+      console.log('Profile',installed,digest,fonts,theme,project.interactionGraph.positions);
+      return {digest,fonts,theme};
+    };
     if (restart) {
       const project = await doc();
       assert.ok(project.layers.some(l=>l.text==='CAC Alpha'));
@@ -84,7 +130,9 @@ async function launch(restart = false) {
       if (process.env.CAC_QA_ROBOTO_FLEX_TTF) {
         await page.waitForFunction(()=>Array.from(document.fonts).some(f=>f.family.includes('CAC Local') && f.status==='loaded'));
       }
-      await shot('restored');
+      if(previous) assert.deepEqual(await snapshot(),baseline);
+      await shot('restored-'+installed);
+      if(binary===previous) return;
       console.log('Passed relaunch, saved layers, graph and engine');
       await click('Personalize theme');
       await click('Dark theme');
@@ -127,6 +175,14 @@ async function launch(restart = false) {
     await page.mouse.move(x+150,y+100,{steps:8});
     await page.mouse.up();
     await board.locator('[data-layer-kind=shape]').first().waitFor();
+    if(previous){
+      await page.keyboard.press('p');
+      await page.mouse.click(x-118,y+68);
+      await page.mouse.click(x-90,y+44);
+      await page.mouse.click(x-60,y+68);
+      await page.keyboard.press('Enter');
+      await board.locator('[data-layer-kind=path]').first().waitFor();
+    }
     await page.keyboard.press('t');
     await page.mouse.click(x-80,y-15);
     const editor = page.getByRole('textbox',{name:'Canvas text'});
@@ -164,6 +220,14 @@ async function launch(restart = false) {
     const nodes = page.locator('.graph-node');
     await nodes.nth(1).waitFor();
     const center = async el => {const r=await el.boundingBox();return [r.x+r.width/2,r.y+r.height/2];};
+    if(previous){
+      const [nx,ny]=await center(nodes.nth(1));
+      await page.mouse.move(nx,ny);
+      await page.mouse.down();
+      await page.mouse.move(nx,ny+72,{steps:8});
+      await page.mouse.up();
+      await wait(400);
+    }
     await page.mouse.move(...await center(nodes.first().locator('.graph-port')));
     await page.mouse.down();
     await page.mouse.move(...await center(nodes.nth(1)),{steps:8});
@@ -213,6 +277,15 @@ async function launch(restart = false) {
     }
     await click('Close export modal');
     await wait(600);
+    if(previous){
+      await click('Personalize theme');
+      await click('Dark theme');
+      await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+      await page.keyboard.press('Escape');
+      await wait(500);
+      baseline=await snapshot();
+      await shot('baseline-alpha2');
+    }
     console.log('Saved', (await doc()).layers.map(l=>l.kind));
   } catch (error) {
     if (browser && output) await browser.contexts()[0].pages()[0]?.screenshot({path:join(output,'issue.png')}).catch(()=>{});
@@ -231,5 +304,7 @@ async function launch(restart = false) {
     await wait(1200);
   }
 }
-await launch();
+if(previous) assert.ok(process.env.CAC_QA_ROBOTO_FLEX_TTF,'Provide a licensed font for the storage rehearsal');
+await launch(false,previous || exe);
+if(previous) await launch(true,previous);
 await launch(true);

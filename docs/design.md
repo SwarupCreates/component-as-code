@@ -1,5 +1,9 @@
 # Design guidelines
 
+## Theme and Settings
+
+Use the existing Personalize launcher with keyboard-accessible Theme and Settings tabs. Begin Settings with platform, channel and version facts. Include canary only when published. Web is informational. On native Windows, a verified newer offer drives both small count-free dots and the compact banner above the hero. Dismissal affects only the banner. Keep the desktop installation symbol inside the action, with dismiss alongside it. Use measured bytes and the shared wavy linear indicator, indeterminate without a total. Keep reduced motion static. Never imply installation success before reading the actual version on relaunch.
+
 ## Prototype layout
 
 Use a compact Design variant selector and a distinct [Prototype workspace](interactions.md) with static artwork, draggable handles, arrow paths and interaction pills. Double-click or tap Edit in Design to edit artwork. Keep the bottom strip retired. Graph coordinates are independent of artwork. Keep playback start visually distinct from editing selection.

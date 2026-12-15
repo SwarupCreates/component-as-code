@@ -310,6 +310,7 @@ export function PersonalizeLauncher({
           type="button"
           className={'personalize-fab' + (open ? ' is-open' : '')}
           aria-label="Personalize theme"
+          aria-description={releases.data.verified ? 'Update available' : undefined}
           title={`Personalize theme (${resolved.paletteLabel})`}
           aria-expanded={open}
           aria-controls={panelId}
@@ -322,6 +323,7 @@ export function PersonalizeLauncher({
           }}
         >
           <Icon name="palette" />
+          {releases.data.verified && <span className="update-dot" aria-hidden="true"/>}
         </button>
       )}
 
@@ -387,7 +389,8 @@ export function PersonalizeLauncher({
                     <AnimatedSegmentedControl<'theme'|'settings'> ariaLabel="Preferences" role="tablist"
                       arrowNavigation tone="primary-container" className="release-tabs"
                       value={section} onChange={setSection}
-                      options={[{value:'theme',label:'Theme'},{value:'settings',label:'Settings'}]} />
+                      options={[{value:'theme',label:'Theme'},{value:'settings',ariaLabel:'Settings',label:<span className="settings-label">Settings
+                        {releases.data.verified && <span className="update-dot" aria-hidden="true"/>}</span>}]} />
                     <button
                       type="button"
                       className="icon-button personalize-close"

@@ -10,7 +10,7 @@ const config = json('src-tauri/tauri.conf.json');
 const command = process.argv[2] ?? 'validate';
 const tag = 'v'+version;
 const channel = semver.prerelease(version)?.[0] ?? 'stable';
-assert.ok(['stable','alpha','beta','canary'].includes(channel) && semver.valid(version)===version && !version.includes('+'));
+assert.ok(['stable','alpha','beta','rc','canary'].includes(channel) && semver.valid(version)===version && !version.includes('+'));
 assert.equal(json('package-lock.json').version,version);
 assert.equal(config.version,'../package.json');
 assert.equal(read('src-tauri/Cargo.toml','utf8').match(/^version = "([^"]+)"/m)[1],version);
@@ -41,7 +41,7 @@ if(command==='collect'){
   const root='src-tauri/target/release/';
   copyFileSync(root+'component-as-code.exe',dir+binary);
   copyFileSync(root+'bundle/nsis/Component as Code_'+version+'_x64-setup.exe',dir+installer);
-  write(dir+'revision.json',JSON.stringify({sha,version,channel,kind:release?'release':'ci',dirty:!!git('status','--porcelain')},null,2));
+  write(dir+'revision.json',JSON.stringify({sha,version,channel,kind:release?'release':process.env.GITHUB_ACTIONS?'ci':'local',dirty:!!git('status','--porcelain')},null,2));
   write(dir+'notes.md',notes.trim()+'\n');
   write(dir+'SHA256SUMS.txt',[binary,installer].map(f=>createHash('sha256').update(read(dir+f)).digest('hex')+'  '+f+'\n').join(''));
 }
@@ -50,6 +50,10 @@ if(command==='sign'){
   assert.equal(record.sha,sha);
   assert.equal(record.version,version);
   if(process.env.GITHUB_ACTIONS)assert.ok(release && !record.dirty && record.kind==='release');
+  const sums=read(dir+'SHA256SUMS.txt','utf8');
+  for (const file of [installer,binary]) {
+    assert.ok(sums.split('\n').includes(createHash('sha256').update(read(dir+file)).digest('hex')+'  '+file));
+  }
   const sign = f => {
     execFileSync(process.execPath,['node_modules/@tauri-apps/cli/tauri.js','signer','sign','--app-version',version,dir+f],{stdio:'ignore'});
     return read(dir+f+'.sig','utf8').trim();

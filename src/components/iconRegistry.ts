@@ -64,6 +64,7 @@ export const iconRegistry = {
   copy: 'content_copy',
   check: 'check',
   openInNew: 'open_in_new',
+  installDesktop: 'install_desktop',
   download: 'download',
   upload: 'upload_file',
   draft: 'radio_button_unchecked',

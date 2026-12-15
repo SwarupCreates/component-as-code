@@ -1,19 +1,29 @@
 # CAC Handoff
 
-APP-01A manual acceptance 59/59 on 2026-12-15. See [breakdown](docs/distribution.md). APP-01B validation is in progress; APP-01D and Settings remain separate.
+## Authorized alpha.3 publication · 2026-12-15
 
-## Repairing the Windows updater CI check · 2026-12-15
+Outgoing feature/firstcommit-v1.0 from 675eb83 includes the verified Settings, Windows workflow, updater, tests and release documentation below. Intended GitHub prerelease v0.1.0-alpha.3 provides signed Windows delivery. Local release verification passed. The protected main-only environment and both signing secrets are configured. Review by sole collaborator SwarupCreates is required, with admin bypass disabled. Await remote checks before merging, tagging and dispatching. The user reserves live OTA acceptance on installed alpha.2. Do not run setup. REL-01 remains gated. Earlier entries are historical.
 
-Branch `feature/firstcommit-v1.0` at `2788491`, with this fix uncommitted. The Windows workflow failed at `npm run check:updates` because `package.json` invoked `scripts/check-updates.mjs`, which was absent from the checked-out commit. The update assertions never ran.
+## APP-01C + APP-01D · alpha.3 prepared, live OTA pending · 2026-12-15
 
-- Added the missing browser-free check for release metadata validation and ordering, channel selection, signed-package gating, save-before-update protection, download progress, install lifecycle and error paths.
-- `npm run check:updates` passed locally. `git diff --check` passed. No build, full regression suite, CI rerun, commit or push was performed.
-- Changed: `scripts/check-updates.mjs`, `docs/distribution.md`, `docs/improvements.md`, `handoff.md` and `CHATGPT-CONTEXT.md`.
-- Next: review the focused test and rerun the Windows workflow after the change is pushed. This test does not verify a live GitHub release or a native Windows installation.
+Branch `feature/firstcommit-v1.0` at `675eb8359afecfba923b2c5eb123dc94ba089117` plus preserved uncommitted updater, Settings, workflow and release edits. APP-01A 59/59 and [alpha.2 preliminary 10/10](docs/overnight-review.md) accepted. User installation remains alpha.2 with unchanged EXE hash. No commit, push, merge, tag, publication, secret change or installation.
+
+- Prepared v0.1.0-alpha.3 for signed OTA verification. See [artifact sizes, hashes, trust and operator steps](docs/distribution.md). Existing key matches installed alpha.2 and verified the signed Windows x64 installer and manifest. No Authenticode. Version, production, Pages, native, NSIS, actionlint, update lifecycle, negative Rust tests and Chromium/WebKit Settings fixtures passed. Prior 675eb83 remote CI excluded current changes.
+- Offline disposable alpha.2 → alpha.2 → alpha.3 binary rehearsal preserved the exact document hash, imported font ID, CSS engine, graph positions, connection, artwork and dark theme. Native isolation and SVG checks passed. C:/workspace/c-profile.log and C:/workspace/c-profile/ contain local evidence. This did not exercise NSIS upgrade or automatic relaunch.
+- Next resume APP-01C/D live acceptance. Only github-pages listed. Configure protected windows-release and verify environment secrets after approval. Obtain explicit publication permission, use an isolated Windows guest and verify a genuine signed prerelease update through CAC. Capture discovery, dots, download, installer, automatic restart, new version, data and cleanup. REL-01 waits for success. Earlier records below are historical.
+
+## Windows distribution, native updates and Settings · 2026-12-15
+
+Branch `feature/firstcommit-v1.0` at `675eb83` plus local edits. Recovered a clean tree including the mobile CAC mark, inset, mobile Filter and category sheet at 2788491 and the restored check:updates at 675eb83. No new commit, push, tag, release, secret changes or installation. **APP-01A manually accepted 59/59** for alpha.1. Preserve its [breakdown and distribution runbook](docs/distribution.md). Historical status below is superseded by this entry.
+
+- [Windows CI](https://github.com/SwarupCreates/component-as-code/actions/runs/49382087890) validated and packaged 675eb83. Publish skipped. New Rust test step only locally checked. Pages unchanged. Local standalone and per-user NSIS both report 0.1.0-alpha.2. Ignored delivery/ includes SHA256SUMS.txt, revision.json, notes, signed installer and signed latest.json. No Authenticode. Existing key reused. Back up securely and configure protected windows-release only with authorization.
+- Personalize now shows Theme and Settings with release history and platform metadata. Native startup checks once, confirms a signed compatible offer, shares dots and a dismissible Library banner, reports actual transfer progress and gates download and installation on successful saves. Web has informational release controls only. See [UI checks](scripts/check-settings-browser.mjs) and [Rust checks](src-tauri/src/updates.rs).
+- Passed production, Pages, desktop, NSIS, actionlint, update controller including failed saves, interactions, exports, Personalize, Chromium and WebKit loading and Settings checks including narrow widths, all 75 symbols and simulated updates. Loading fixtures require the dev server. WebView2 offline smoke with disposable profile passed version read, direct plugin denial, downgrade denial, sandbox isolation, Preview, TSX/JSX and ZIP downloads, graph, engine, project and font relaunch, theme reload and reduced motion. Local Rust tests verified signed metadata, Tauri installer validation with an older version context and rejection of tampered bytes and mismatched versions. Screenshots in C:/workspace/b-evidence. Local dev server HTTP 200 on 4317.
+- **Next assignment — APP-01C + APP-01D isolated Windows installation and signed OTA acceptance.** No isolated Windows guest or published higher signed version available. After approval verify updated CI, bootstrap alpha.2 manually once in the guest and test a higher signed release through download, installation, automatic restart, actual version, cleared indicators and preserved data. [Manual review](docs/overnight-review.md) remains open including physical touch and pen. REL-01 follows genuine OTA acceptance. Keep other milestones deferred.
 
 ## Mobile-only navbar and Library filter refinements · 2026-12-15
 
-Branch `feature/firstcommit-v1.0` at `59fddd8` plus this uncommitted UI work. APP-01B, updater and Settings implementation remain untouched.
+Implemented in `2788491` on `feature/firstcommit-v1.0`. APP-01B, updater and Settings implementation remain untouched.
 
 - At the existing `max-width: 600px` breakpoint, the CAC mark is 2.1rem with its animation scale adjusted to preserve proportions; the Library navbar inset is 16px. Desktop and tablet rules remain unchanged. The animated mark remains the startup destination.
 - Mobile Library category pills become one `filter_list` Filter control beside a flexible search field. The Material 3 bottom sheet includes every registry category, selected-state styling, immediate apply/dismiss, backdrop and Escape dismissal, keyboard focus containment/restoration, touch selection, scroll locking and reduced-motion behavior. The bundled official icon subset and notice were updated.
@@ -29,7 +39,7 @@ Branch `feature/firstcommit-v1.0`, base `5fbf09f` plus uncommitted UX-LOAD-01-R2
 - Unsigned 0.1.0-alpha.1 in `C:/workspace/CAC-0.1.0-alpha.1-x64/` with SHA256SUMS.txt and evidence.zip. x64 EXE 9,087,488 bytes, current-user NSIS setup 2,483,226 bytes. Frontend 2,302,196 bytes. Installer generated, not installed. Missing WebView2 needs network access.
 - Production, Pages, desktop release, check:library, check:exports, check:loading, R2 entrance and UI-QA-R4 Chromium/WebKit checks passed. Native WebView2 without Vite or external DNS passed creation, shape/text, font and SVG inputs, CSS, Prototype connection, State 2 Preview, TSX/JSX clipboard writes, source and SVG downloads, ZIP font bytes, theme persistence, reduced motion emulation and relaunch. Startup to logo landing 2.545 / 2.495 s. Verified CSP and command denial. External browser handoff passed before final layout rebuild. Web dev server restored on 4317.
 - Repeat rapid native window control/close manually. Synchronous automation with captures left a residual process twice. Clean close and state-checked window control runs passed. Real installer, DPI, touch, pen, chooser and save-dialog UX, editable portability and all earlier manual reviews remain open.
-- Next assignment **APP-01B — GitHub Actions automated Windows builds**. No workflow added.
+- APP-01A manual review subsequently passed 59/59. See the current checkpoint above.
 
 ## UX-LOAD-01-R2 technically verified · 2026-12-14
 

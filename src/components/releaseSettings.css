@@ -1,7 +1,14 @@
 .personalize-head .release-tabs { min-width:0; }
 .release-tabs .animated-segmented-btn { padding-inline:clamp(.4rem,2.1vw,.85rem); font-size:.83rem; }
 .release-settings { font-size:.86rem; line-height:1.45; overflow-wrap:anywhere; }
-.release-settings h2 { font-size:1.03rem; }
+.settings-label { display:inline-flex; align-items:center; gap:.35rem; }
+.update-dot { display:block; width:6px; height:6px; border-radius:50%; background:var(--md-sys-color-error); }
+.personalize-fab .update-dot { position:absolute; top:6px; right:7px; outline:2px solid var(--md-sys-color-surface-container-high); }
+.update-actions,.update-action { display:flex; align-items:center; justify-content:center; gap:.45rem; }
+.update-refresh { background:none; color:var(--md-sys-color-primary); padding:.5rem; }
+.update-actions { min-width:0; }
+.update-transfer { min-width:0; overflow-wrap:anywhere; }
+.update-transfer svg { max-width:100%; }
 .release-settings h3 { font-size:.92rem; margin-bottom:.35rem; }
 .release-settings p,.release-settings dt { color:var(--muted); }
 .release-settings dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.45rem; }
@@ -13,7 +20,7 @@
 .release-settings a,.update-title button { display:inline-flex; align-items:center; gap:.25rem; color:var(--md-sys-color-primary); font-weight:600; }
 .release-settings a { margin-top:.55rem; }
 .update-banner { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin-bottom:1rem; padding:.85rem 1rem; border-radius:1.25rem; background:var(--md-sys-color-secondary-container); color:var(--md-sys-color-on-secondary-container); }
-.update-title { flex:1 1 13rem; overflow-wrap:anywhere; min-width:0; }
+.update-title { flex:1 1 13rem; display:flex; align-items:baseline; gap:.5rem; flex-wrap:wrap; overflow-wrap:anywhere; min-width:0; }
 .update-title button { display:block; background:none; font-size:.85rem; margin-top:.25rem; }
 .update-action { padding:.68rem 1rem; background:var(--md-sys-color-primary); color:var(--md-sys-color-on-primary); border-radius:2rem; font-weight:600; font-size:.85rem; }
 .update-status,.update-transfer { display:grid; gap:.5rem; max-width:100%; }

@@ -34,15 +34,16 @@ const local = changes.split(/^## /m).slice(1,9).map(section=>{
 });
 
 function Action({model}:{model:Model}) {
-  const {phase,progress}=model.data;
+  const {phase,progress,received,total}=model.data;
   if (phase==='downloading') return <div className="update-transfer" role="status">
     <span>Downloading{progress===undefined?'':' · '+Math.floor(100*progress)+'%'}</span>
+    {received!==undefined && <small>{received.toLocaleString()}{total?' / '+total.toLocaleString():''} bytes</small>}
     <MaterialLinearProgress wavy label="Downloading update" value={progress} size={170}/>
   </div>;
-  if (phase==='installing') return <span role="status">Starting installer…</span>;
+  if (phase==='installing') return <span role="status">Installing and restarting…</span>;
   if (phase==='checking') return <span className="update-check"><MaterialLoadingIndicator size={24} label="Checking releases"/>Checking…</span>;
   if (phase==='available' || phase==='ready') return <button className="update-action" onClick={model.service.apply}>
-    {phase==='ready'?'Install and restart':'Update now'}</button>;
+    <Icon name="installDesktop" size={19}/>{phase==='ready'?'Install and restart':'Update now'}</button>;
   return <button className="update-action" onClick={model.service.check}>
     {model.service.native?'Check for updates':'Refresh releases'}</button>;
 }
@@ -54,13 +55,13 @@ export function UpdateBanner({model,notes}:{model:Model;notes:()=>void}) {
       !['available','downloading','ready','installing'].includes(data.phase)) return null;
   return <m.aside className="update-banner" aria-label="Windows update"
     initial={motion?{opacity:0,y:-8}:false} animate={{opacity:1,y:0}}>
-    <Icon name="download"/><div className="update-title">
+    <div className="update-title">
       <strong>CAC {latest.version} is available</strong>
       <button onClick={notes}>Release notes</button>
       {data.error && <p role="alert">{data.error}</p>}
     </div>
-    <Action model={model}/>
-    <button className="icon-button" aria-label="Dismiss update" title="Dismiss update" onClick={()=>dismiss(latest.version)}><Icon name="close"/></button>
+    <div className="update-actions"><Action model={model}/>
+    <button className="icon-button" aria-label="Dismiss update" title="Dismiss update" onClick={()=>dismiss(latest.version)}><Icon name="close"/></button></div>
   </m.aside>;
 }
 
@@ -80,17 +81,19 @@ export function ReleaseSettings({model}:{model:Model}) {
     .filter(r=>r.version!==release?.version).slice(0,10);
   return <m.div className="personalize-body release-settings" role="tabpanel" aria-label="Settings"
     initial={motion?{opacity:0,x:6}:false} animate={{opacity:1,x:0}} transition={{duration:.16}}>
-    <div><h2>Component as Code</h2><p>{__CAC_NATIVE__?'Windows · x64':'Web'} · {__CAC_CI__?'CI build':channel(version)}</p></div>
     <dl>
+      <dt>Platform</dt><dd>{__CAC_NATIVE__?'Windows · x64':'Web'}</dd>
+      <dt>Channel</dt><dd>{__CAC_CI__?'CI build':channel(version)}</dd>
       <dt>{__CAC_NATIVE__?'Installed':'Web build'}</dt><dd>{version}</dd>
       <dt>Latest release</dt><dd>{latest?.version ?? (phase==='checking'?'Checking…':'Unavailable')}</dd>
-      <dt>Canary</dt><dd>{canary?.version ?? (releases.length?'None listed':'Unavailable')}</dd>
+      {canary && <><dt>Canary</dt><dd>{canary.version}</dd></>}
     </dl>
     <div className="update-status">
       {error && <p role="status">{error}</p>}
       {service.native && phase==='current' && <p role="status">Up to date</p>}
       {phase==='ready' && !error && <p role="status">Signature verified. Ready to install.</p>}
       <Action model={model}/>
+      {phase==='available' && <button className="update-refresh" onClick={service.check}>Check for updates</button>}
     </div>
     {release && <section><h3>Release notes</h3>
       <p>{release.version} · {release.date}{!latest?' · Bundled':''}</p>
