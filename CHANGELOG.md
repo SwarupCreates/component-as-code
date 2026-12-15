@@ -1,6 +1,15 @@
 # Component as Code
 
-## 0.1.0-alpha.3 — Windows OTA verification
+## 0.1.0-alpha.4 — Signed Windows update verification
+
+### Distribution
+- Windows x64 users on alpha.2 can check for alpha.4 directly in Settings. Alpha.3 was tagged but never published.
+- Windows builds now preserve the line endings Tauri generates for permissions and reject a modified checkout before uploading packages.
+- The application identifier, project format and updater verification key are unchanged. This prerelease is for testing in-app download, installation, automatic restart and preservation of projects and fonts.
+
+## 0.1.0-alpha.3 — Tagged, unpublished
+
+Publication stopped before signing because Windows packaging rewrote tracked permission files. Alpha.4 supersedes this tag.
 
 ### Distribution
 - Test signed delivery from the installed Windows x64 alpha.2 app. This build keeps the same application identity and project format.

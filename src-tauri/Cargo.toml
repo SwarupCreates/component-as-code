@@ -1,6 +1,6 @@
 [package]
 name = "component-as-code"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 edition = "2021"
 description = "Component as Code visual editor"
 authors = ["SwarupCreates"]

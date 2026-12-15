@@ -1,6 +1,8 @@
 # Component as Code project context
 
-Publication checkpoint supersedes earlier plans. Source 7f1af8d passed feature and main checks and was tagged v0.1.0-alpha.3. The release workflow was cancelled before approval because revision.json reported a dirty checkout. No release published. Keep the tag intact. See [handoff](handoff.md).
+Current release goal supersedes older entries. Alpha.4 is authorized on the corrected bf7e6f6 baseline. Keep alpha.3 tagged and unpublished. Preserve the main-only reviewer gate and the alpha.2 signing key. The user performs the live update from alpha.2 after publication verification. After acceptance only, proceed to UX-SETTINGS-01-R1, then REL-01, then advanced typography and Text Motion.
+
+Publication checkpoint supersedes earlier plans. Source 7f1af8d passed feature and main checks and was tagged v0.1.0-alpha.3. The release workflow was cancelled before approval because revision.json reported a dirty checkout. No release published. Both branches now point to bf7e6f6 with clean Windows CI and successful Pages deployments. Keep the original tag intact and resolve the version decision before a new protected dispatch. See [handoff](handoff.md).
 
 Snapshot dated 2026-12-15. Branch `feature/firstcommit-v1.0` at `675eb83` plus local APP-01B/C/D and UX-SETTINGS-01 changes for 0.1.0-alpha.3. Mobile navbar and Filter sheet retained. Read [handoff](handoff.md) and [operator steps](docs/distribution.md) before resuming. No new publication authorized.
 
