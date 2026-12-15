@@ -8,7 +8,7 @@ Design a component, connect its states and export the interaction as React code.
 
 [![Windows](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml)
 [![Pages](https://github.com/SwarupCreates/component-as-code/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/SwarupCreates/component-as-code/actions/workflows/pages.yml)
-[![Latest including prereleases](https://img.shields.io/github/v/release/SwarupCreates/component-as-code?include_prereleases)](https://github.com/SwarupCreates/component-as-code/releases)
+[![Latest regular release](https://img.shields.io/github/v/release/SwarupCreates/component-as-code)](https://github.com/SwarupCreates/component-as-code/releases/latest)
 
 ![Component Library in the Windows app](docs/images/library.png)
 
@@ -20,9 +20,9 @@ Design a component, connect its states and export the interaction as React code.
 
 ## Download for Windows
 
-[Windows x64 installer](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0-alpha.4/CAC-0.1.0-alpha.4-windows-x64-setup.exe) · [Standalone EXE](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0-alpha.4/CAC-0.1.0-alpha.4-windows-x64.exe) · [Checksums and release notes](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0-alpha.4)
+[Windows x64 installer](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0/CAC-0.1.0-windows-x64-setup.exe) · [Standalone EXE](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0/CAC-0.1.0-windows-x64.exe) · [Checksums and release notes](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0)
 
-These downloads are **alpha.4**, a prerelease. Verify the checksum and run setup for your Windows account. WebView2 is required. See the [installation guide](docs/installation.md) for updates and the known timeout.
+**v0.1.0** is our first regular public early-access release. Verify the checksum and run setup for your Windows account. WebView2 is required. See the [installation guide](docs/installation.md) for signed updates from alpha.5.
 
 The web app runs in modern browsers. Windows x64 is the current native target. macOS, Android, an installable web app and experimental Apple mobile builds are planned.
 

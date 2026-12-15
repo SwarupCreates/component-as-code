@@ -112,4 +112,10 @@ jobs:
           $assets = (Get-ChildItem delivery -File).FullName
           $flags = @('--verify-tag','--notes-file','delivery/notes.md')
           if ($env:RELEASE_TAG.Contains('-')) { $flags += '--prerelease' }
+          else {
+            $flags += '--latest'
+            if ($env:RELEASE_TAG -eq 'v0.1.0') {
+              $flags += @('--title','Component as Code v0.1.0 — Public Early Access')
+            }
+          }
           gh release create $env:RELEASE_TAG @flags @assets

@@ -1,8 +1,8 @@
 # Component as Code project context
 
-Local alpha.5 candidate on feature/firstcommit-v1.0 at 5ffccb1 plus uncommitted work. APP-01A 59/59 and alpha.2 preliminary 10/10 passed. Alpha.3 tagged, unpublished. Alpha.4 signed prerelease and eight assets verified. Original alpha.2 exceeded 12 s during TCP fallback. User confirmed real OTA from corrected alpha.2.1 to alpha.4. Installed alpha.4 retains the old transport.
+REL-02 authorized on feature/firstcommit-v1.0 from f4f9bbc. APP-01A 59/59 and alpha.2 preliminary 10/10 passed. Alpha.3 tagged, unpublished. Original alpha.2 timed out. Corrected alpha.2.1 → alpha.4 and direct alpha.4 → alpha.5 signed OTA succeeded. Alpha.5 passed 20/20. User confirmed installed and latest alpha.5, Up to date and cleared notification. APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01 accepted within verified scope.
 
-APP-OTA-R1 recovery logic retained. UX-SETTINGS-01-R1 uses a measured horizontal pill, collapsed notes and Material icons. REL-01 adds release policies, screenshots, guides and Node 24 action pins. Local production, Pages, Settings, deployment, updater, Windows package, WebView2 and actionlint checks passed. Alpha.5 remains unsigned and unpublished. Publication authorized. Remote workflow verification and protected review pending. See [handoff](handoff.md) and [distribution](docs/distribution.md).
+0.1.0 is the first regular public early-access target, preserving alpha.5 functionality, identity and trust. Tests cover direct stable transition and rejection of experimental, equal and older builds. Protected publication, public verification and actual alpha.5 → 0.1.0 upgrade remain separate gates.
 
 ## Product and users
 
@@ -56,4 +56,4 @@ Start a new conversation with this file and specify whether the goal is planning
 
 Refresh the engineering handoff, architecture, roadmap status, decisions, manual review and this snapshot at closeout. Before any authorized push, include a final updated handoff in the outgoing commit and verify the remote ref and tree afterwards. Before releases, record the version and verification before tagging. Preserve user changes and data.
 
-**Next checkpoint** Monitor alpha.5 publication and retain manual Settings review. Verify remote jobs, signed assets and genuine update before separately approving v0.1.0. Resume animated typography export parity, advanced Text Motion, character and proximity effects, then remaining design and geometry work after distribution acceptance. INT-01A/B/C/R2/D manual acceptance, physical-device checks and the 240 px W/H issue remain open.
+**Next checkpoint** Verify REL-02 jobs, protected release assets, Latest status and genuine alpha.5 upgrade, including project and imported font persistence. Resume animated typography export parity, advanced Text Motion, character and proximity effects, then remaining design and geometry work after distribution acceptance. INT-01A/B/C/R2/D manual acceptance, physical-device checks and the 240 px W/H issue remain open.

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const {version}=JSON.parse(await readFile('package.json','utf8'));
 import {checkRenderedSymbols,officialSymbols as icons} from './symbol-fixture.mjs';
 const output=process.env.CAC_QA_CAPTURE;
-const next='1.2.3-rc.1';
+const next='1.2.3';
 const row={tag_name:'v'+next,published_at:'2026-12-15T00:00:00Z',body:'### Example release\n- Test fixture for Windows x64. <img src=x onerror="window.noteExecuted=true">',
   assets:['latest.json','latest.json.sig','CAC-'+next+'-windows-x64-setup.exe'].map(name=>({name}))};
 

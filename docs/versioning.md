@@ -13,4 +13,4 @@ Use SemVer. Edit `package.json` first. Sync both npm lock entries, the Rust pack
 
 Compare full SemVer, including numeric prerelease fields. Only offer a strictly higher compatible version with complete signed delivery. Keep the app ID, WebView origin and public key unchanged. A verified 0.1.0 outranks its prereleases, so alpha users can upgrade directly. Test that path before promotion.
 
-Keep alpha.4 classified as a prerelease. After alpha.5 acceptance and explicit approval, prepare a separate v0.1.0 release with its own validated revision and tag. Publish without the prerelease flag, verify GitHub marks it Latest and check the repository sidebar has Releases enabled under About. Confirm visibility signed out. Tags alone do not provide this release page.
+Keep all published alphas classified as prereleases. REL-02 authorizes v0.1.0 after alpha.5 acceptance. Use its own validated revision and tag. Publish without the prerelease flag, verify GitHub marks it Latest and check the repository sidebar has Releases enabled under About. Confirm visibility signed out. Tags alone do not provide this release page.

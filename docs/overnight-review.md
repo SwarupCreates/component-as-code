@@ -129,9 +129,13 @@ User-confirmed on 2026-12-15. APP-01A remains accepted 59/59.
 
 User confirmed a successful GitHub-hosted OTA installation from the corrected local 0.1.0-alpha.2.1 installer to the signed 0.1.0-alpha.4 prerelease. Installed executable also reports alpha.4. Original alpha.2 discovery failed on the 12-second timeout. Preserve APP-01A 59/59 and preliminary alpha.2 10/10. No separate scores were reported for individual OTA steps.
 
-## Alpha.5 · pending
+## Alpha.5 · accepted 20/20
 
-Review horizontal Theme/Settings movement, keyboard and touch, collapsed notes, history and icons in all themes. After approved publication verify alpha.4 discovery, notifications, measured download, save, signed install, restart, alpha.5 version and project/font retention. Record any manual recovery separately from OTA.
+User confirmed direct signed alpha.4 → alpha.5 OTA without recovery, installed and latest 0.1.0-alpha.5, Settings showing Up to date and notification cleared. APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01 accepted for verified scope. No additional project, font or physical-device results inferred.
+
+## REL-02 · pending
+
+After publication check automatic discovery from alpha.5, both dots and banner, genuine download progress, signed installation, automatic restart, installed 0.1.0, preserved projects, fonts, theme and engine preferences, and cleared notifications. Retain physical-device and 7R.5 regression reviews.
 
 Historical test checklist for future releases
 

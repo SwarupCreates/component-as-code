@@ -1,5 +1,17 @@
 # CAC Handoff
 
+## 2026-12-16 · REL-02 · v0.1.0
+
+Branch feature/firstcommit-v1.0 from f4f9bbc. Authorized first regular public early-access release. Design vectors and type, connect variants, preview motion and export React TSX/JSX or starter ZIPs. See [release notes](CHANGELOG.md). No changes to the accepted runtime, project storage, application ID or signing trust.
+
+APP-01A 59/59, alpha.2 preliminary 10/10. Original alpha.2 timed out. Corrected alpha.2.1 → alpha.4 and direct alpha.4 → alpha.5 signed OTA passed. [Alpha.5](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0-alpha.5) accepted 20/20. Installed and latest alpha.5, Up to date, notification cleared. APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01 accepted for verified scope.
+
+Local checks passed for distribution metadata, update controller and channel selection, locked native retry and version guards, Chromium/WebKit Settings, production and Pages builds, actionlint, Windows EXE and NSIS 0.1.0, disposable WebView2 isolation, downgrade denial, Preview, export, saved graph, layers, engine and themes after restart. Signed delivery and live tests excluded from ordinary Rust run. Updated About and website. README targets regular downloads.
+
+Next verify remote builds, tag validated main, obtain protected review and verify [release](docs/release-process.md) assets, signatures, Latest visibility and live upgrade from alpha.5. User installation untouched. Keep [manual checks](docs/overnight-review.md), project/font preservation, physical devices and 7R.5 open. After REL-02 acceptance resume 7R.4M-A4–A5 animated typography export parity, then follow the [roadmap](docs/roadmap.md).
+
+## Historical checkpoints
+
 ## 2026-12-15 · APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01
 
 **Current** feature/firstcommit-v1.0 from 5ffccb1. Authorized v0.1.0-alpha.5 Windows prerelease and Pages deployment. Release notes finalized. Protected signing and remote results pending. Earlier release plans below are historical.

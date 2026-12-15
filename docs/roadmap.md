@@ -14,8 +14,8 @@
    - UX-LOAD-01 and R1 shared progress geometry and branded startup technically verified after INT-01D. Manual review pending.
    - UX-LOAD-01-R2 [interface entrances](design.md#interface-entrances) technically verified. Manual acceptance pending.
 9. [Windows distribution](distribution.md) · APP-01A accepted 59/59 and alpha.2 preliminary 10/10. Alpha.3 tagged but unpublished. Signed alpha.4 verified. Original alpha.2 timed out. User completed genuine OTA from corrected alpha.2.1 to alpha.4.
-   - APP-OTA-R1 and UX-SETTINGS-01-R1 integrated locally. Review Settings visually and test legacy alpha.4 discovery when the corrected release is live.
-   - REL-01 local foundation complete. Approve and validate [alpha.5](release-process.md) through protected workflows, then separately approve the first regular early-access v0.1.0. Preserve all prior tags.
+   - APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01 accepted for verified scope. Alpha.5 passed 20/20 with direct OTA from alpha.4.
+   - REL-02 authorized for the first [regular early-access v0.1.0](release-process.md). Protected publication and direct alpha.5 upgrade acceptance precede typography work.
 10. 7R.4M-A4–A5 animated typography export parity and acceptance.
 11. 7R.4M-B state-triggered Text Motion presets.
 12. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.

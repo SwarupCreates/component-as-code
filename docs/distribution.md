@@ -9,7 +9,13 @@ Windows first, zero-cost-first. Keep the shared [interface entrances](design.md#
 
 Future targets include a PWA, Android APK, macOS DMG and experimental xtool-based iPadOS/iOS sideloading. Paid Apple Developer Program membership is deferred. Google Play registration requires thorough Android tablet testing followed by explicit user approval.
 
-## Alpha.5 candidate · local only
+## REL-02 · v0.1.0 regular early access
+
+[Alpha.5](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0-alpha.5) shipped at f4f9bbc through [protected run 49548179886](https://github.com/SwarupCreates/component-as-code/actions/runs/49548179886). Eight assets listed. Manual 20/20 and direct alpha.4 upgrade accepted. See [acceptance history](overnight-review.md).
+
+The regular build preserves runtime, origin, app ID, signing key and storage. Package version drives Settings, build metadata and the stable channel. The new signed_delivery test uses alpha.5 as the installed context. Run it against the matching signed 0.1.0 assets after protected publication. Confirm Latest, signed-out repository visibility, download links and live discovery separately. No local installation required.
+
+## Alpha.5 candidate · historical prepublication checks
 
 [Installation](installation.md) · [Version policy](versioning.md) · [Protected release checklist](release-process.md)
 

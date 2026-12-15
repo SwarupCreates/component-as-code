@@ -35,6 +35,14 @@ try {
   assert.equal(channel('0.1.0-alpha.1'), 'alpha');
   assert.equal(channel('0.1.0'), 'stable');
 
+  const transition = choose(releases, '0.1.0-alpha.5');
+  assert.equal(transition.latest.version, '0.1.0');
+  assert.equal(transition.newer, true);
+  for (const version of ['0.1.0','0.1.1']) {
+    const choice = choose(['2.0.0-canary.1','2.0.0-rc.1','2.0.0-beta.1','2.0.0-alpha.1','0.1.0'].map(version=>({version})),version);
+    assert.equal(choice.latest.version,'0.1.0');
+    assert.equal(choice.newer,false);
+  }
   const alphaChoice = choose(releases, '0.1.0-alpha.2');
   assert.equal(alphaChoice.latest.version, '0.1.0');
   assert.equal(alphaChoice.newer, true);

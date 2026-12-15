@@ -182,7 +182,7 @@ mod tests {
         // Parse the real signed release with Tauri against an older package context.
         // No window, network request, installation or production profile.
         let mut context=tauri::generate_context!();
-        context.package_info_mut().version=Version::parse("0.1.0-alpha.2").unwrap();
+        context.package_info_mut().version=Version::parse("0.1.0-alpha.5").unwrap();
         let app=tauri::Builder::default().any_thread()
             .plugin(tauri_plugin_updater::Builder::new().build()).build(context).unwrap();
         let updater=app.updater_builder().endpoints(vec![BASE.parse().unwrap()]).unwrap().build().unwrap();
@@ -245,6 +245,10 @@ mod tests {
     #[test]
     fn channel_and_downgrade_guard() {
         let v=|s| Version::parse(s).unwrap();
+        assert!(compatible(&v("0.1.0-alpha.5"),&v("0.1.0")));
+        for s in ["0.1.0","0.0.9","0.1.0-alpha.5","0.2.0-canary.1","0.2.0-beta.1","0.2.0-rc.1"] {
+            assert!(!compatible(&v("0.1.0"),&v(s)));
+        }
         let current=v("0.1.0-alpha.2");
         for s in ["0.1.0-alpha.1","0.1.0-alpha.2","1.0.0-canary.1","0.1.0+other"] {
             assert!(!compatible(&current,&v(s)));

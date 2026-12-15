@@ -1,5 +1,26 @@
 # Component as Code
 
+## 0.1.0 — First public early-access release
+
+Design interactive components in the browser or the standalone Windows x64 app, then export React code. This regular release carries forward the accepted alpha.5 features.
+
+### Design and type
+- Draw shapes and Bézier paths in the vector workspace. Import SVGs, add Material Symbols and adjust gradients, strokes and appearance.
+- Edit text directly, import local fonts and adjust supported variable-font axes.
+
+### Motion and export
+- Connect variants with fluid Bézier connectors in the visual Prototype graph. Test interactions in Preview with Framer Motion, Anime.js or CSS.
+- Copy or download React TSX or JSX source, or generate a starter ZIP.
+
+### Everyday use
+- Keep projects locally, personalize the theme and use Material 3 Expressive controls and loading animations.
+- Windows users can update directly from alpha.5 through Settings with signed OTA updates.
+
+### Known limitations
+- Early access. Animated typography export parity remains incomplete. Angular export and collaboration are unavailable.
+- Native downloads support Windows x64 only. Browser and desktop projects live in separate local profiles. Back up important work before upgrading.
+- Updater signatures are separate from Windows publisher certification.
+
 ## 0.1.0-alpha.5 — Windows update reliability and Settings
 
 ### New features
