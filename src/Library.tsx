@@ -1,3 +1,4 @@
+import { DesktopPromotion } from './components/WebDistribution';
 import { useLibraryEntrance } from './interfaceEntrance';
 import { AnimatePresence, m } from 'motion/react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -144,6 +145,7 @@ export default function Library({
   return (
     <main ref={entrance} id="main" tabIndex={-1} className="page library-page">
       {banner}
+      {!__CAC_NATIVE__ && <DesktopPromotion/>}
       <section className="hero">
         <div className="hero-copy">
           <h1>

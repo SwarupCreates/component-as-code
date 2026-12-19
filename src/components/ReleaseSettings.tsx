@@ -5,6 +5,7 @@ import { channel, choose, controller, repo, type Native } from '../releases';
 import { useLayoutMotion } from '../motion';
 import { Icon } from './Icon';
 import { MaterialLinearProgress, MaterialLoadingIndicator } from './MaterialProgress';
+import { WebChannel } from './WebDistribution';
 import changes from '../../CHANGELOG.md?raw';
 import './releaseSettings.css';
 
@@ -24,7 +25,7 @@ export function useReleases(starting:boolean,prepare:()=>string|undefined) {
   useEffect(()=>{
     if (!starting && service.native && service.snapshot().phase==='idle') void service.check();
   },[starting,service]);
-  return {service,data,dismissed,dismiss,...choose(data.releases,data.version,data.nightly)};
+  return {prepare,service,data,dismissed,dismiss,...choose(data.releases,data.version,data.nightly)};
 }
 
 export type Model = ReturnType<typeof useReleases>;
@@ -103,8 +104,9 @@ export function ReleaseSettings({model,openNotes}:{model:Model;openNotes:boolean
       <dt><Icon name="platform" size={18}/>Platform</dt><dd>{__CAC_NATIVE__?'Windows · x64':'Web'}</dd>
       <dt><Icon name="channel" size={18}/>Channel</dt><dd>{__CAC_CI__?'CI build':channel(version)}</dd>
       <dt><Icon name="installed" size={18}/>{__CAC_NATIVE__?'Installed':'Web build'}</dt><dd>{version}</dd>
-      <dt><Icon name="latest" size={18}/>Latest release</dt><dd>{latest?.version ?? (phase==='checking'?'Checking…':'Unavailable')}</dd>
+      <dt><Icon name="latest" size={18}/>{__CAC_NATIVE__?'Latest release':'Latest Stable'}</dt><dd>{latest?.version ?? (phase==='checking'?'Checking…':'Unavailable')}</dd>
     </dl>
+    {!__CAC_NATIVE__ && <WebChannel prepare={model.prepare}/>}
     {service.native && <AnimatedSegmentedControl<'stable'|'nightly'>
       ariaLabel="Update channel" className="release-tabs" tone="primary-container" arrowNavigation
       value={data.nightly?'nightly':'stable'} onChange={v=>void service.selectNightly(v==='nightly')}

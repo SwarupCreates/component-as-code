@@ -45,6 +45,8 @@ Use [shared Material 3 Expressive indicators](src/components/MaterialProgress.ts
 
 ## UI acceptance
 
+- Use the local Material Symbols Outlined subset and the shared registry. Stroke thickness uses `line_weight`. Spatial X positions and offsets use `arrow_range`, Y uses `height`. Apply the same mapping to shadow offsets, gradients and state overrides. Keep alignment, width, height dimensions, scale and distribution controls distinct. Center each symbol on the numeric field and verify the offline subset after registry changes.
+
 - Prioritize compact, intuitive, icon-driven controls over explanatory copy. Keep paragraphs and instruction blocks out of routine inspector surfaces. Use semantic icons, accessible names, concise tooltips and contextual validation. Make compatibility limits discoverable through contextual details or compact warnings with expandable details. Put technical explanations in documentation. Preserve meaningful errors, security warnings, destructive confirmations and essential accessibility information.
 
 - Give distinct functions recognizable semantic icons. Use the shared icon registry and central interaction metadata. Update the local font subset and verify all ligatures after extending the registry. Keep suggested triggers inactive and clone connections through one validated history transaction.

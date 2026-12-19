@@ -1,0 +1,26 @@
+.release-settings .animated-segmented[aria-label="Web channel"] { width:fit-content; max-width:100%; }
+.desktop-promotion {
+  display:flex; align-items:center; gap:1rem; flex-wrap:wrap;
+  margin-block-end:1.5rem; padding:1rem 1.25rem; border-radius:1.5rem;
+  background:var(--md-sys-color-primary-container); color:var(--md-sys-color-on-primary-container);
+}
+.desktop-promotion>svg { width:3rem; height:3rem; }
+.desktop-promotion>div { flex:1 1 16rem; }
+.desktop-promotion strong { font-size:1.2rem; }
+.desktop-promotion p { margin:.25rem 0 0; font-size:.9rem; }
+.desktop-promotion a {
+  display:inline-flex; align-items:center; justify-content:center; gap:.55rem;
+  padding:.8rem 1rem; border-radius:2rem; font-size:.9rem; font-weight:600;
+  color:var(--md-sys-color-on-primary); background:var(--md-sys-color-primary); text-decoration:none;
+}
+@media(prefers-reduced-motion:no-preference){
+  .desktop-promotion { animation:web-in .35s ease-out; }
+  .desktop-promotion a { transition:transform .18s ease-out; }
+  .desktop-promotion a:hover { transform:translateY(-2px); }
+}
+@keyframes web-in { from { opacity:0; transform:translateY(5px); } }
+@media(max-width:540px){
+  .desktop-promotion>svg { width:2rem;height:2rem; }
+  .desktop-promotion>div { flex-basis:10rem; }
+  .desktop-promotion a { width:100%; }
+}

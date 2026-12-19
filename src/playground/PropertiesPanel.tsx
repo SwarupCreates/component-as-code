@@ -134,8 +134,8 @@ type PropertiesPanelProps = {
 };
 
 const precisionFields = {
-  x: { label: 'X', unit: 'px', precision: { icon: 'alignCenterX', description: 'Horizontal position', decimals: 2 } },
-  y: { label: 'Y', unit: 'px', precision: { icon: 'alignCenterY', description: 'Vertical position', decimals: 2 } },
+  x: { label: 'X', unit: 'px', precision: { icon: 'positionX', description: 'Horizontal position', decimals: 2 } },
+  y: { label: 'Y', unit: 'px', precision: { icon: 'positionY', description: 'Vertical position', decimals: 2 } },
   width: { label: 'W', unit: 'px', min: 16, max: 640, precision: { icon: 'distributeX', description: 'Width', decimals: 2 } },
   height: { label: 'H', unit: 'px', min: 16, max: 640, precision: { icon: 'distributeY', description: 'Height', decimals: 2 } },
   rotation: { label: 'Rotation', unit: '°', min: -180, max: 180, precision: { icon: 'rotateCW', description: 'Rotation in degrees', decimals: 2 } },
@@ -361,7 +361,7 @@ function NativePaintField({ controls, channel, paint, seed, onChange, active, on
       {(definition.kind === 'linear' ? ['x1', 'y1', 'x2', 'y2'] as const : ['cx', 'cy', 'r'] as const).map(key =>
         <NumberInput key={key} min={0} max={100} unit="%" label={title + ' gradient ' + key}
           displayLabel={key === 'r' ? 'Radius' : key.toUpperCase()} showLabel liveTyping
-          precision={{ icon: key === 'r' ? 'contrast' : key.startsWith('y') || key === 'cy' ? 'alignCenterY' : 'alignCenterX',
+          precision={{ icon: key === 'r' ? 'contrast' : key.startsWith('y') || key === 'cy' ? 'positionY' : 'positionX',
             description: key === 'r' ? 'Gradient radius' : 'Gradient ' + key.toUpperCase(), decimals: 0 }}
           value={definition[key] * 100} onChange={next => patch({ ...definition, [key]: next / 100 })} />)}
     </div>
@@ -1296,7 +1296,7 @@ export function PropertiesPanel({
       <PrecisionSlider
         label="Stroke thickness"
         value={props.strokeWidth}
-        unit="px" precision={{ icon: 'distributeY', description: 'Stroke thickness', decimals: 2 }} liveTyping
+        unit="px" precision={{ icon: 'strokeThickness', description: 'Stroke thickness', decimals: 2 }} liveTyping
         min={layer.kind === 'shape' && shapeDef.isOpenPath ? 1 : 0}
         sliderMax={24}
         step={0.5}

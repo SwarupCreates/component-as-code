@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.2.0-nightly.5 — Web channels and inspector symbols
+
+- Choose Stable or Nightly in web Settings. Switching saves the current workspace. The older Stable editor uses separate projects and local fonts to protect Nightly data.
+- Open the matching Windows installer from the Library, or visit Releases if the download cannot be verified.
+- Identify stroke thickness, horizontal position and vertical position with distinct offline symbols.
+- Manual acceptance is pending.
+
 ## 0.2.0-nightly.4 — Coordinated web and Windows releases
 
 - The public web app follows verified Windows releases, including Nightly builds. Check the version and channel in Settings.

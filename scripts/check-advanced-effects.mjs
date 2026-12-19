@@ -199,6 +199,20 @@ async function inspect(browser){
       }).map(e=>e.outerHTML);
     });
     assert.deepEqual(bad,[]);
+    const probes=await page.locator('.inspector .precision-scrub .symbol:is([data-symbol="arrow_range"],[data-symbol="height"],[data-symbol="line_weight"])').evaluateAll(nodes=>nodes.map(node=>{
+      const box=node.getBoundingClientRect();
+      const field=node.closest('.prop-num-field').querySelector('input');
+      const rect=field.getBoundingClientRect();
+      return [field.ariaLabel,node.dataset.symbol,Math.abs(box.top+box.height/2-rect.top-rect.height/2)];
+    }));
+    if(w===240)console.log(name,'position probes',probes);
+    for(const [label,symbol,offset] of probes){
+      assert.ok(offset<=1,JSON.stringify([label,symbol,offset]));
+    }
+    for(const [expected,icon] of Object.entries({'X':'arrow_range','Y':'height','Stroke thickness':'line_weight','Shadow X':'arrow_range','Shadow Y':'height'})){
+      assert.ok(probes.some(([label,symbol])=>label===expected&&symbol===icon));
+    }
+    if(out && w===320)await page.locator('.inspector .prop-num-field:has([data-symbol="line_weight"])').first().screenshot({path:out+'/'+name+'-stroke-symbol.png'});
     if(out && [240,320].includes(w))await section.screenshot({path:out+'/'+name+'-stack-'+w+'.png'});
   }
   const grip=section.locator('.effect-grip');

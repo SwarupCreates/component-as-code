@@ -1,5 +1,9 @@
 # Component as Code project context
 
+## REL-04-R1 + UI-ICON-01 · Nightly.5
+
+Nightly.4 published and reached Pages. User acceptance failed. Fresh browsers reported Nightly.4 and Latest release 0.1.0 with no web selector. [Dual-channel Pages](docs/distribution.md) pairs a Stable 0.1.0 editor with an isolated storage adapter and Nightly.5. Existing web projects stay on Nightly. Settings saves before switching. Library promotion is web-only. Inspector symbols follow [design](docs/design.md). Local tests passed. Public switching and Nightly.5 download checks await approval and deployment. Keep effects polish, neutral defaults, stroke alignment and geometry queued.
+
 ## REL-04 · Nightly.4 candidate
 
 Nightly.3 publication and signatures verified. [Coordinated releases](docs/distribution.md) now gate Pages on verified protected desktop publication. Confirm the first live deployment after approval. Keep manual OTA and inspector acceptance pending. Next is WEB-DL-01, then effects polish, neutral defaults, stroke alignment and corner geometry. No progressive blur or Text Motion.

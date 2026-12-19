@@ -45,7 +45,7 @@ Open [Component as Code on localhost](http://127.0.0.1:4317/). Use `npm run buil
 
 ## Deploy to GitHub Pages
 
-The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. The primary site follows the latest verified desktop release, including Nightly. Check Settings for the web version and channel. Save and reload when ready. Desktop updates still default to Stable. See [coordinated distribution](docs/distribution.md).
+The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. The primary site follows the latest verified desktop release, including Nightly. Open Settings to select Stable or Nightly. Your choice is remembered. Switching saves the current project first. Projects and local fonts are separate across web channels. Previously saved web projects remain in Nightly. The Library links to the Windows installer matching the active build, with GitHub Releases as fallback. Save and reload when ready. Desktop updates still default to Stable. See [coordinated distribution](docs/distribution.md).
 
 ## Check exports
 

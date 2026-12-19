@@ -1,5 +1,15 @@
 # CAC overnight manual acceptance
 
+## REL-04-R1 + UI-ICON-01 · Nightly.5 candidate
+
+Nightly.4 five remote jobs succeeded. Both fresh live browsers showed Nightly.4, Latest release 0.1.0 and no web selector. See [distribution](distribution.md). REL-04 manual acceptance did not pass.
+
+Passed production and two Pages builds, check:updates, check:exports, release guard tests and NSIS. A first archived build under node_modules missed the icon catalog and compiled JSX incorrectly. The builder now stages separately, copies the locked catalog and checks both applications. [Browser switching](../scripts/check-web-channels.mjs) passed on compiled builds in Chromium and WebKit including forced save failure, independent edits on both tracks, persistence across root visits and return, validated installer fixtures and off-site fallback. Real Stable download resolution passed in both. Nightly.5 public download awaits publication. Nightly safe reload and preservation tests passed. Nightly entry gzip 326.78 kB vs 325.58 kB, Stable 319.13 kB loaded separately. Vite chunk and directive warnings remain.
+
+All 86 symbols passed in both browser Settings fixtures and offline WebView2 with a disposable profile. Native promotion absent. Offline startup, isolation, export, Preview, saved layers, relaunch and reduced motion passed. The [inspector fixture](../scripts/check-advanced-effects.mjs) verified five field-to-icon mappings and centering within 1 px at 240, 260, 280, 300, 320 and 375 px in both browsers. Reviewed screenshots of stroke, shadow, Settings and card.
+
+After protected release, verify all eight files and signatures, live root and both channel manifests, fresh default, explicit channel persistence, separate projects and fonts, active installer links, reload safety and native isolation. User acceptance pending.
+
 ## REL-04 · Nightly.4 candidate
 
 Nightly.3 [public evidence](distribution.md) passed. The previous standalone Pages workflow was disabled on GitHub. Stable Latest and Pages both reported 0.1.0 before dispatch. Local actionlint, release ordering and draft rejection passed. Real Nightly.3 downloads passed the new file and stale-release checks. Production and Pages builds passed. Pages main JS increased from 1033.95 to 1034.34 kB (gzip 325.44 to 325.58 kB). Existing Vite directive and chunk warnings remain. No runtime benchmark.

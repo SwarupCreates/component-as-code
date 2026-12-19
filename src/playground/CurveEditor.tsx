@@ -318,7 +318,7 @@ export function CurveEditor({
                 const label = 'Bézier ' + name;
                 return <NumberInput key={name} label={label} displayLabel={name} value={bezier[index]}
                   min={horizontal ? 0 : -0.8} max={horizontal ? 1 : 1.8} step={0.01} showLabel liveTyping
-                  precision={{ icon: horizontal ? 'alignCenterX' : 'alignCenterY', description: label, decimals: 2 }}
+                  precision={{ icon: horizontal ? 'positionX' : 'positionY', description: label, decimals: 2 }}
                   onChange={value => {
                     const next: BezierTuple = [...bezier];
                     next[index] = value;

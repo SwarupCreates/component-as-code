@@ -1,7 +1,7 @@
 {
   "name": "component-as-code",
   "private": true,
-  "version": "0.2.0-nightly.4",
+  "version": "0.2.0-nightly.5",
   "type": "module",
   "scripts": {
     "dev:desktop": "node scripts/desktop.mjs dev",
@@ -31,7 +31,7 @@
     "check:design-controls-browser": "node scripts/check-design-controls-browser.mjs",
     "dev": "vite --host 127.0.0.1 --port 4317 --strictPort",
     "build": "tsc --noEmit && vite build",
-    "build:pages": "tsc --noEmit && vite build --base=/component-as-code/",
+    "build:pages": "tsc --noEmit && node scripts/build-web-channels.mjs",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

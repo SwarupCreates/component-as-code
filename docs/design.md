@@ -1,5 +1,11 @@
 # Design guidelines
 
+## Property symbols · UI-ICON-01
+
+Use the local Material Symbols Outlined subset and the shared registry. Stroke thickness uses `line_weight`. Spatial X positions and offsets use `arrow_range`, Y uses `height`. Apply the same mapping to shadow offsets, gradients and state overrides. Keep alignment, width, height dimensions, scale and distribution controls distinct. Center each symbol on the numeric field and verify the offline subset after registry changes.
+
+Web Settings separates the active build and channel from Latest Stable. Keep the compact web switch distinct from desktop OTA preferences. The Library download targets the current web version and falls back to official Releases.
+
 ## Inspector density and contextual guidance
 
 Prioritize compact, intuitive, icon-driven controls over explanatory copy. Keep paragraphs and instruction blocks out of routine inspector surfaces. Use semantic icons, accessible names, concise tooltips and contextual validation. Make compatibility limits discoverable through contextual details or compact warnings with expandable details. Put technical explanations in documentation. Preserve meaningful errors, security warnings, destructive confirmations and essential accessibility information.

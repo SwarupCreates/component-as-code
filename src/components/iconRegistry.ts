@@ -1,6 +1,9 @@
 // Official Material Symbols Outlined ligatures. When adding a name, update the
 // Google Fonts subset documented in THIRD_PARTY_NOTICES.md and check:browser.
 export const iconRegistry = {
+  positionX: 'arrow_range',
+  positionY: 'height',
+  strokeThickness: 'line_weight',
   activate: 'ads_click',
   drag: 'open_with',
   press: 'touch_app',

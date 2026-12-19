@@ -1,5 +1,13 @@
 # CAC Handoff
 
+## REL-04-R1 + UI-ICON-01 · 0.2.0-nightly.5 · feature/firstcommit-v1.0
+
+Nightly.4 deployed correctly. Manual REL-04 acceptance failed. Fresh Chromium/WebKit showed web Nightly.4, Latest release 0.1.0 and no selector. [Investigation and storage rules](docs/distribution.md). The Pages artifact now includes a preference-aware root and separate Stable and Nightly editors. Existing projects/fonts stay on Nightly, Stable uses separate storage. Settings saves before switching. Web Library selects the matching release installer. The new offline icons distinguish stroke thickness and X/Y offsets.
+
+[Local checks](docs/overnight-review.md) passed production, dual Pages, browser switching and failed save, reload, six inspector widths, Settings, updates, exports, NSIS and offline WebView2 including 86 symbols. Use the Pages archive for switching, not single-build Vite dev. Stable is rebuilt from 7c75a31 with a web adapter. Review build pins and storage before a future Stable release.
+
+Require green CI, matching tag and clean artifact checks. Stop at protected approval. Afterwards verify public assets, both live editors, real links and manual acceptance. Keep DES-EFX-02A-R2, DES-STYLE-01, DES-STROKE-01 and GEO-01 queued. No progressive blur or advanced Text Motion.
+
 ## REL-04 · 0.2.0-nightly.4 · feature/firstcommit-v1.0
 
 [Nightly.3](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.3) published and verified including manifest and NSIS signatures. Manual checks pending. Stable Latest and Pages still 0.1.0 before dispatch.

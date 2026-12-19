@@ -40,6 +40,7 @@ for (const native of [false,true]) {
         };
         let requests=0,offline=false;
         await page.route('https://api.github.com/**',route=>{
+          if(route.request().url().includes('/releases/tags/'))return route.abort();
           requests++;
           return offline?route.abort():route.fulfill({json:[row,{...row,tag_name:'v2.0.0-nightly.1',
             assets:row.assets.map(a=>({name:a.name.replace(next,'2.0.0-nightly.1')}))}]});
@@ -48,6 +49,7 @@ for (const native of [false,true]) {
         await el('.personalize-fab').waitFor();
         await el('.cac-startup').waitFor({state:'hidden'});
         await checkRenderedSymbols(page,icons);
+        assert.equal(await el('.desktop-promotion').count(),native?0:1);
         if(native){
           await el('.update-banner').waitFor();
           assert.equal(requests,1);

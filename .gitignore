@@ -1,4 +1,5 @@
 node_modules/
+.web-source-*/
 dist/
 .env
 .env.*

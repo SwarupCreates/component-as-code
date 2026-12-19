@@ -1,5 +1,15 @@
 # CAC distribution
 
+## REL-04-R1 · Addressable web channels
+
+[Run 50514879894](https://github.com/SwarupCreates/component-as-code/actions/runs/50514879894) passed all five jobs. Nightly.4 reached Pages at aead00ea4a7b698cd090296b8900d69d79c33b77, build c3f70a98-647d-401d-8939-1872ac24a05c. The public HTML referenced index-D-tw5piK.js from the same archive. Fresh Chromium and WebKit showed Nightly.4 as the web build and 0.1.0 as Latest release. No web selector existed. The response advertised 600 seconds of cache lifetime. The original session's cache state is unknown. Manual REL-04 acceptance did not pass.
+
+The root opens the primary verified version unless the user saved cac.webChannel. Explicit /stable/ and /nightly/ links open their own editor. A preference is recorded only by Settings. Before switching, fetch uncached destination metadata, validate the channel, save through the existing editor callback and block on any error. Preserve the route and use a build-specific query on switch and explicit reload. No automatic reload during editing. Stable uses cac.stable.saved-components.v1, cac.stable.active-component-id.v1 and cac-stable-local-fonts. Existing data remains accessible on Nightly. This isolates projects and fonts even when schemas appear compatible.
+
+Use npm run build:pages with full Git tags. The [builder](../scripts/build-web-channels.mjs) pairs the current candidate with verified Stable 0.1.0 at 7c75a31 plus a reviewed web-only adapter for switching, reload, downloads and isolated storage. Stable is a rebuild, not a byte-identical copy of the historical website. Each manifest carries editor revision and distributionRevision. Dependency drift, missing tags or unreviewed track changes block the build. Before the next Stable release, review the opposite Nightly pin and storage adapter for both tracks. Keep historical sources immutable.
+
+The protected workflow checks both revisions and polls the three live manifests. After deployment run the [channel browser fixture](../scripts/check-web-channels.mjs) with CAC_LIVE_WEB=1 against the public site in disposable contexts. That fixture simulates installer metadata. Also verify real installer links from the live site separately. The desktop card accepts only uploaded version-bound Windows x64 NSIS assets from the matching official release and falls back to Releases. No installer runs in web Settings.
+
 ## REL-04 · Coordinated releases
 
 REL-04 requires coordinated distribution after every major verified milestone. Build Pages and Windows from one validated SHA. Publish through protected approval, verify the public Windows downloads and both OTA signatures, then deploy that run's Pages artifact and check live version, channel, revision and build ID. Include Nightly on the primary website. Desktop Nightly stays opt-in. Never deploy from a push alone, superseded release or failed publication. Retry failed jobs on the original run.

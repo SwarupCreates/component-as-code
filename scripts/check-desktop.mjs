@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { checkRenderedSymbols,officialSymbols } from './symbol-fixture.mjs';
 import { chooseField } from './material-select-fixture.mjs';
 import { chromium } from 'playwright-core';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
@@ -50,6 +51,11 @@ async function launch(restart = false, binary = exe) {
     console.log('Launch through logo landing (ms)',Date.now()-started);
     await page.locator('.lib-card').first().waitFor();
     await wait(900);
+    if(binary===exe){
+      assert.equal(await page.locator('.desktop-promotion').count(),0);
+      await checkRenderedSymbols(page,officialSymbols);
+      console.log('WebView2 local symbols',officialSymbols.length);
+    }
     if (!restart) await shot('library');
     const result = await page.evaluate(async () => {
       const denied = await window.__TAURI_INTERNALS__.invoke('plugin:opener|open_url', {url:'about:blank'}).then(()=>false,()=>true);

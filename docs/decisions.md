@@ -1,5 +1,9 @@
 # CAC decision log
 
+## REL-04-R1 · Web workspaces
+
+Nightly.4 published and deployed successfully, yet its desktop-only selector left web users unable to change builds. Keep a single Pages artifact with two addressable editors. Preserve existing project and font keys for the newer editor. Use separate Stable storage instead of loading and normalizing newer documents in older code. Never copy workspace data implicitly. Keep visual preferences shared and desktop channel choice independent.
+
 ## REL-04 · Release-gated Pages
 
 Replace independent push deployment with same-run Pages promotion after public asset verification. Serialize promotion and reject older SemVer inside the lock. Reuse the existing explicit save-before-reload prompt and Settings metadata. Desktop channel choice remains independent.

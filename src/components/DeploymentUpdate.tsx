@@ -63,7 +63,9 @@ export function DeploymentUpdate({ prepareReload }: { prepareReload: () => strin
           reloadButton.current?.focus();
           return;
         }
-        window.location.reload();
+        const target = new URL(location.href);
+        target.searchParams.set('build',updateId);
+        window.location.replace(target);
       }}>Save and reload</button>
     </div>
   </aside>;

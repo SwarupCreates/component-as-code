@@ -67,12 +67,27 @@ if(command==='test'){
     const expected=command==='live'?process.env.BUILD_ID:json('dist/version.json').buildId;
     assert.match(expected,/^[a-f0-9-]{36}$/);
     const matches=data=>data.version===version && data.revision===sha && data.channel===channel && data.buildId===expected;
-    if(command==='build')assert.ok(matches(json('dist/version.json')));
+    if(command==='build'){
+      assert.ok(matches(json('dist/version.json')));
+      assert.ok(matches(json('dist/'+channel+'/version.json')));
+      for(const track of ['stable','nightly']){
+        const record=json('dist/'+track+'/version.json');
+        assert.equal(record.distributionRevision,sha);
+        assert.equal(record.channel,track);
+        assert.equal(execFileSync('git',['rev-parse','v'+record.version+'^{commit}'],{encoding:'utf8'}).trim(),record.revision);
+      }
+    }
     else {
       for(let attempt=0;attempt<30;attempt++){
-        const url='https://swarupcreates.github.io/component-as-code/version.json?check='+Date.now();
-        const data=await fetch(url,{signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).catch(()=>null);
-        if(data && matches(data)){console.log('Confirmed live',data);process.exit(0);}
+        const root='https://swarupcreates.github.io/component-as-code/';
+        const [data,stable,nightly]=await Promise.all(['','stable/','nightly/'].map(path=>
+          fetch(root+path+'version.json?check='+Date.now(),{signal:AbortSignal.timeout(10000)})
+            .then(r=>r.ok?r.json():null).catch(()=>null)));
+        if(data && matches(data) && stable?.channel==='stable' && nightly?.channel==='nightly'
+          && stable.distributionRevision===sha && nightly.distributionRevision===sha
+          && matches(nightly.channel===channel?nightly:stable)){
+          console.log('Confirmed live',stable,nightly);process.exit(0);
+        }
         await new Promise(resolve=>setTimeout(resolve,10000));
       }
       throw Error('Live Pages build did not match the release');
