@@ -1,5 +1,17 @@
 # CAC distribution
 
+## REL-03 publication verification
+
+[v0.2.0-nightly.1](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.1) published as a prerelease from e63f7a47458fc0073412f154a8e9381b97996a12. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50481923604) passed validation, package and publish. All eight public downloads, binary checksums, clean revision and updater signatures verified. Stable Latest and public Pages remain v0.1.0. Manual Nightly installation and inspector review pending. Stop before DES-EFX-02A.
+
+GitHub still showed a pending review after chat approval. Codex submitted the owner's approval through the designated account for windows-nightly. No protection changes. Tag and release metadata agree, channel nightly, kind release, dirty false. Both Windows product versions match. All assets matched GitHub sizes and SHA-256 digests. Both binaries matched SHA256SUMS.txt and the protected package. Release body, manifest notes and notes.md agreed after newline normalization.
+
+The Rust signed_delivery test used the public download directory as its temporary fixture. The embedded key is unchanged since Stable. The detached manifest signature and version-bound NSIS signature passed, including exact URL, platform and Tauri verification. Tampered data, bad architecture and mismatched version were rejected. No Windows Authenticode signature. Standalone EXE is checksummed. [Last Pages deployment](https://github.com/SwarupCreates/component-as-code/actions/runs/49626089573) remains at 7c75a31, live build 606ccf65-05f8-4f94-8ae1-3361edd85325.
+
+### First Nightly installation from v0.1.0
+
+Both tagged discovery implementations were exercised with the public feed. v0.1.0 cannot opt in. The new selector defaults to Stable and only explicit Nightly selection offers a newer preview. Neither equal nor older versions were offered. To join now, save work, exit CAC and copy the entire %LOCALAPPDATA%\com.swarupcreates.componentascode folder to a safe location. Preserve original local fonts. Verify the published x64 setup SHA-256 against 77DD2E917F2704F356E883E10560FD535733AFE3DDF41E35FB20E3B5F5B6FF4F. Run setup under the same Windows account using the existing install location. Do not uninstall or remove data. Confirm projects, fonts and preferences before editing. Select Nightly in Settings and relaunch to confirm persistence. Stable waits for a higher regular release. Actual OTA needs a subsequent signed build.
+
 ## REL-03 · Mandatory Nightly after major technical milestones
 
 Stable remains manually approved from main. Nightly (Canary) targets 0.2.0 for the new authoring capabilities. Increment the positive numeric suffix from 0.2.0-nightly.1. Keep historical tags immutable, including failed attempts. Minor CSS fixes may wait. Document manual reviews separately.

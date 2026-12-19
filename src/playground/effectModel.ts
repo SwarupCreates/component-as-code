@@ -1,7 +1,14 @@
-import { resolveLayerProps, type ComponentState, type LayerBase } from './types';
+import { buildLayerVectorGeometry } from './shapes';
+import { resolveLayerFillPaint, type LayerProps, resolveLayerProps, type ComponentState, type LayerBase } from './types';
 
-export type DropShadow = {
-  type: 'drop-shadow';
+export const effectNames = {
+  'drop-shadow': 'Drop shadow', 'inner-shadow': 'Inner shadow',
+  'layer-blur': 'Layer blur', 'background-blur': 'Background blur',
+};
+
+// A slot keeps inactive parameters so switching back restores authored values.
+export type LayerEffect = {
+  type: keyof typeof effectNames;
   id: string;
   visible: boolean;
   x: number;
@@ -11,13 +18,28 @@ export type DropShadow = {
   color: string;
   opacity: number;
 };
-export type LayerEffect = DropShadow;
+export function backdropClip(layer: LayerBase, props: LayerProps) {
+  if (layer.kind !== 'shape' || resolveLayerFillPaint(props).kind === 'none') return '';
+  const geometry = buildLayerVectorGeometry(layer,props);
+  if (geometry.isOpen) return '';
+  return 'path(' + geometry.fillRule + ', "' + geometry.d + '")';
+}
+
+export function hasBackdropSlot(states: ComponentState[], id: string) {
+  return states.some(s=>s.layers[id]?.effects?.some(e=>e.type==='background-blur'));
+}
+
+export function needsBackdrop(states: ComponentState[]) {
+  return states.some(s=>Object.values(s.layers).some(p=>p?.effects?.some(e=>e.type==='background-blur')));
+}
+
+export const backdropHelp = 'Use a closed native shape with translucent fill. Filtered groups and layer opacity limit sampling. WebKit may show the fill without blur.';
 
 export function validEffects(value: unknown): value is LayerEffect[] {
   if (!Array.isArray(value)) return false;
   const ids = new Set<string>();
   return value.every(effect => {
-    if (!effect || effect.type !== 'drop-shadow' || typeof effect.id !== 'string' ||
+    if (!effect || typeof effect.type !== 'string' || !Object.prototype.hasOwnProperty.call(effectNames,effect.type) || typeof effect.id !== 'string' ||
         !effect.id || ids.has(effect.id) || typeof effect.visible !== 'boolean' ||
         typeof effect.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(effect.color)) return false;
     ids.add(effect.id);
@@ -45,8 +67,8 @@ export function sourceOverflow(states: ComponentState[], layers: LayerBase[], la
       const child = index.get(id);
       if (!child?.visible || child.parentId !== item.id) continue;
       const p = resolveLayerProps(states,state,id);
-      const shadow = Math.max(0,...(p.effects ?? []).map(e =>
-        Math.max(Math.abs(e.x),Math.abs(e.y)) + Math.abs(e.spread) + e.blur*2));
+      const shadow = (p.effects ?? []).reduce((pad,e) => e.type === 'layer-blur' ? pad + e.blur*2 :
+        e.type === 'drop-shadow' ? Math.max(pad, Math.max(Math.abs(e.x),Math.abs(e.y)) + Math.abs(e.spread) + e.blur*2) : pad,0);
       const margin = measure(child,state) + shadow;
       const width = p.width/2 + margin;
       const height = p.height/2 + margin;

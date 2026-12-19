@@ -1,3 +1,4 @@
+import { needsBackdrop } from './effectModel';
 import { reflectArtwork } from './reflectArtwork';
 import { NativeText } from './NativeText';
 import { loadAuthoredFace } from './authoredFontFace';
@@ -565,7 +566,7 @@ function FramerAnimatedComposition({
       transformTemplate={formatMotionTransform}
       transition={isSmart ? tx : { duration: 0 }}
     >
-      {rootLayers.map(renderMotionLayer)}
+      {needsBackdrop(states) ? <div style={{position:'absolute',inset:0,filter:'opacity(1)'}}>{rootLayers.map(renderMotionLayer)}</div> : rootLayers.map(renderMotionLayer)}
     </m.div>
   );
 
@@ -1074,7 +1075,7 @@ function AnimeAnimatedComposition({
   return (
     <div ref={sceneRef} className="composition-scene-frame">
       <div ref={rootRef} className="composition-root">
-        {rootLayers.map(renderAnimeLayer)}
+        {needsBackdrop(states) ? <div style={{position:'absolute',inset:0,filter:'opacity(1)'}}>{rootLayers.map(renderAnimeLayer)}</div> : rootLayers.map(renderAnimeLayer)}
       </div>
     </div>
   );
@@ -1250,7 +1251,7 @@ function CssAnimatedComposition({
         transition: rootTransition,
       }}
     >
-      {rootLayers.map(renderCssLayer)}
+      {needsBackdrop(states) ? <div style={{position:'absolute',inset:0,filter:'opacity(1)'}}>{rootLayers.map(renderCssLayer)}</div> : rootLayers.map(renderCssLayer)}
     </div>
   );
 }

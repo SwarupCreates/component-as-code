@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.2.0-nightly.2 — Advanced effects
+
+- Add inner shadows and uniform layer blur to artwork, text and groups. Existing drop shadows retain their appearance.
+- Switch, duplicate, reorder, hide and remove effects in Design. Compatible settings animate across variants in Preview and React exports.
+- Try background blur on closed native shapes with translucent fills. Filtered groups limit sampling. Some WebKit builds show the fill without blur.
+- Back up projects before testing. Manual review and the Nightly.1 to Nightly.2 update test are pending.
+
 ## 0.2.0-nightly.1 — Nightly preview
 
 - Animate rich text and verified variable axes across React engines, with improved font packaging and timing inheritance.

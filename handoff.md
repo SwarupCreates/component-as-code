@@ -1,12 +1,22 @@
 # CAC Handoff
 
+## DES-EFX-02A · 0.2.0-nightly.2 · feature/firstcommit-v1.0
+
+Extends published Nightly.1 with ordered, independently editable effects. Append, switch, duplicate and move slots. Inner shadow follows the original alpha, layer blur filters the current foreground, and closed native fills can sample earlier artwork in an isolated backdrop. [Capability limits](docs/effects.md) include filtered ancestors, discrete geometry changes and WebKit rendering a sharp background despite CSS support. Keep this limitation in release notes.
+
+Passed TypeScript, production, Pages, check:exports, check:updates, check:interactions, build:desktop and offline disposable check:desktop. [Advanced fixture](scripts/check-advanced-effects.mjs) plus existing layer effects ran all six Starter combinations in Chromium and WebKit. Sampled rendered pixels and reversal. Both passed Design, Prototype, live Preview, Library and opaque harness checks. Inspector flow passed serially at six widths after concurrent timing misses. [Evidence, sizes and open manual checks](docs/overnight-review.md). Vite reported existing chunk and Motion warnings and concurrent test socket conflicts. No installed app changes.
+
+Require green branch CI, clean revision and verified checksums before tagging. Dispatch protected Windows Nightly and stop for review. No Nightly.2 publication or genuine Nightly OTA acceptance claimed. Stable main and Pages remain v0.1.0. DES-EFX-02B remains next.
+
 ## REL-03 · 0.2.0-nightly.1 · feature/firstcommit-v1.0
 
 Candidate from stable 7c75a31 includes accepted progress geometry, A4/A5 typography and font export fixes, layer/group shadows and the technically verified inspector accordion and scrolling corrections. Inspector manual acceptance pending. Stable remains v0.1.0. DES-EFX-02A has not started.
 
 [Mandatory Nightly procedure](docs/distribution.md) uses the Windows workflow with branch-specific approval, opt-in Settings and monotonic OTA checks. Pages restricted to stable main in this branch. Build, check:exports, check:interactions, check:updates, Settings Chromium/WebKit, actionlint, desktop NSIS, Rust tests, historical signed Stable fixture and offline v0.1.0 → candidate profile rehearsal passed. The export check logged a development socket conflict and completed successfully. See [acceptance](docs/overnight-review.md).
 
-Require green remote validation before tagging, then dispatch the matching tag and stop for windows-nightly reviewer approval. No signing, publication or real Nightly OTA claimed in this snapshot. Earlier local-only status below is historical.
+[v0.2.0-nightly.1](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.1) published as a prerelease from e63f7a47458fc0073412f154a8e9381b97996a12. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50481923604) passed validation, package and publish. All eight public downloads, binary checksums, clean revision and updater signatures verified. Stable Latest and public Pages remain v0.1.0. Manual Nightly installation and inspector review pending.
+
+Live-feed selection confirmed v0.1.0 cannot opt in. Follow the [backup and installation steps](docs/distribution.md). No installation performed. Genuine Nightly OTA needs a newer build. Earlier local-only status below is historical.
 
 ## 2026-12-18 · UX-INSPECTOR-01 · technical verification passed
 

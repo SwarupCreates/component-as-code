@@ -2,7 +2,7 @@
 
 ## REL-03
 
-Mandatory protected Nightly distribution starts with 0.2.0-nightly.1 after UX-INSPECTOR-01 technical verification. Inspector manual review remains pending. DES-EFX-02A is next. Keep public v0.1.0 and main independent.
+Mandatory protected Nightly distribution starts with 0.2.0-nightly.1 after UX-INSPECTOR-01 technical verification. Inspector manual review remains pending. DES-EFX-02A targets 0.2.0-nightly.2. Manual acceptance remains pending. DES-EFX-02B is next. Keep public v0.1.0 and main independent.
 
 ## Execution order
 
@@ -21,7 +21,7 @@ Mandatory protected Nightly distribution starts with 0.2.0-nightly.1 after UX-IN
    - APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01 accepted for verified scope. Alpha.5 passed 20/20 with direct OTA from alpha.4.
    - REL-02 [v0.1.0](distribution.md) published as Latest. Direct alpha.5 discovery verified. User accepted OTA 10/10. UX-LOAD-01-R3 accepted 7/7.
 10. 7R.4M-A4 accepted 8/8 and [7R.4M-A5](text-motion.md#a5-generated-applications) accepted 4/4. [DES-EFX-01](effects.md) accepted 10/10. UX-INSPECTOR-01 technically verified, [manual acceptance pending](overnight-review.md).
-    - DES-EFX-02A follows the inspector correction. Complete outstanding effect types and verify switching in the shared accordion.
+    - DES-EFX-02A ordered effects and accordion switching technically checked. [Background sampling limits](effects.md) apply.
     - DES-EFX-02B adds progressive layer and background blur.
 11. 7R.4M-B state-triggered Text Motion presets.
 12. [Independent text interactions](text-motion.md#approved-region-interactions--future-work)

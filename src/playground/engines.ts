@@ -1,3 +1,4 @@
+import { backdropHelp, needsBackdrop } from './effectModel';
 import type { SupportedTechStackId } from '../components/TechStackLogo';
 import type { ComponentProject, MotionEngine } from './types';
 
@@ -158,6 +159,7 @@ export const DRIVER_DEPENDENCIES: Record<MotionEngine, Readonly<Record<string, s
 export function engineDiagnostics(project: ComponentProject, engine: MotionEngine, surface: 'preview' | 'export') {
   const capabilities = engineCapabilities(engine);
   const messages: string[] = [];
+  if (needsBackdrop(project.states)) messages.push(backdropHelp);
   if (capabilities.vectorMorph[surface] === 'fallback' && project.states.some(state =>
     Object.values(state.layers).some(layer => layer?.pathGeometry))) {
     messages.push('CSS switches path geometry between states. Framer Motion and Anime.js morph compatible paths.');

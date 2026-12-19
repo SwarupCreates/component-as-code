@@ -1,5 +1,5 @@
 import effectSource from './LayerEffects.tsx?raw';
-import { hasEffects, sourceOverflow } from './effectModel';
+import { backdropClip, hasBackdropSlot, needsBackdrop, hasEffects, sourceOverflow } from './effectModel';
 import { compileTextFrames, motionStylesheets } from './textCompiler';
 import { hasStateText, textTransitionProperties } from './stateTypography';
 import { nativeTextColor, nativeTypographyCss, resolveTextFill, textProbeContent, textProbeStyle } from './nativeTextModel';
@@ -144,8 +144,12 @@ function buildLayerCode(
   const reflected = hasArtworkReflection(project.states, layer.id);
   const effects = hasEffects(project.states, layer.id);
   const frames = effects && project.states.map((state,i) => [state.id, resolveLayerProps(project.states,i,layer.id).effects ?? []]);
+  const clips = effects && hasBackdropSlot(project.states,layer.id) &&
+    project.states.map((state,i) => [state.id,backdropClip(layer,resolveLayerProps(project.states,i,layer.id))]);
+  const clip = clips
+    ? ` clip={Object.fromEntries(${JSON.stringify(clips)})[${stateKeyExpr}]}` : '';
   const effectOpen = frames
-    ? `          <LayerEffects overflow={${sourceOverflow(project.states,project.layers,layer)}} effects={Object.fromEntries(${JSON.stringify(frames)})[${stateKeyExpr}] ?? []} timing={txState.config.animation === 'smart-animate' ? layerCssTiming(${layerKey}) : undefined}>\n`
+    ? `          <LayerEffects${clip} overflow={${sourceOverflow(project.states,project.layers,layer)}} effects={Object.fromEntries(${JSON.stringify(frames)})[${stateKeyExpr}] ?? []} timing={txState.config.animation === 'smart-animate' ? layerCssTiming(${layerKey}) : undefined}>\n`
     : '';
   const reflectionOpen = (reflected
     ? `          <div data-artwork-reflection style={{ position: 'absolute', inset: 0, transform: ${activeVar}.reflection, transition: 'none' }}>\n`
@@ -1244,7 +1248,9 @@ export function generateComponentCode(
     `  const rootCurrent = rootStates[activeState] ?? rootStates[${JSON.stringify(defaultStateId)}];`;
 
   const layerVarSection = layerParts.map(p => p.varBlock).join('\n\n');
-  const layerJsxSection = rootJsxBlocks.join('\n\n');
+  const artwork = rootJsxBlocks.join('\n\n');
+  const layerJsxSection = needsBackdrop(project.states)
+    ? `<span style={{position:'absolute',inset:0,filter:'opacity(1)'}}>${artwork}</span>` : artwork;
   const needsCssLayerTransition = layerJsxSection.includes('cssLayerTransition');
   const needsCssPathTransition = layerJsxSection.includes('cssPathTransition');
   const needsCssOpacityTransition = layerJsxSection.includes('cssOpacityTransition');

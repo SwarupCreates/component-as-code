@@ -1,8 +1,12 @@
 # Component as Code project context
 
+## DES-EFX-02A · Nightly.2 candidate
+
+feature/firstcommit-v1.0 adds [ordered effects](docs/effects.md) to the existing renderer and all three React engines. Six Starter builds executed in both browsers. Chromium background blur is limited to closed native fills and WebKit rendered sharp backdrop content. [Technical evidence and pending manual checks](docs/overnight-review.md). No new manual acceptance. Require protected approval before publication. DES-EFX-02B remains next.
+
 ## REL-03 · 0.2.0-nightly.1
 
-Every major verified milestone now requires [protected Nightly distribution](docs/distribution.md) from feature/firstcommit-v1.0. Stable v0.1.0 remains independent. Release signing and genuine OTA acceptance require separate evidence. UX-INSPECTOR-01 manual review pending. DES-EFX-02A next.
+Every major verified milestone now requires [protected Nightly distribution](docs/distribution.md) from feature/firstcommit-v1.0. Stable v0.1.0 remains independent. [v0.2.0-nightly.1](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.1) published as a prerelease from e63f7a47458fc0073412f154a8e9381b97996a12. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50481923604) passed validation, package and publish. All eight public downloads, binary checksums, clean revision and updater signatures verified. Stable Latest and public Pages remain v0.1.0. Manual Nightly installation and inspector review pending. v0.1.0 needs a one-time setup to opt in now. Genuine Nightly OTA awaits a newer build.
 
 REL-02 published at 7c75a31. APP-01A 59/59 and alpha.2 preliminary 10/10 passed. Alpha.3 tagged, unpublished. Original alpha.2 timed out. Corrected alpha.2.1 → alpha.4 and direct alpha.4 → alpha.5 signed OTA succeeded. Alpha.5 passed 20/20. User confirmed installed and latest alpha.5, Up to date and cleared notification. APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01 accepted within verified scope.
 
@@ -66,4 +70,4 @@ Refresh the engineering handoff, architecture, roadmap status, decisions, manual
 
 **UX-INSPECTOR-01** The inspector body contains absolute accessible labels and owns scrolling. Shared Motion grid disclosures passed Chromium/WebKit checks at 240–375 px, including reversal and reduced motion. [Manual review](docs/overnight-review.md) pending.
 
-**Next checkpoint** DES-EFX-02A including effect-type switching verification, then DES-EFX-02B and 7R.4M-B. Advanced Text Motion, character and proximity effects, design and geometry follow the roadmap. INT-01A/B/C/R2/D manual acceptance, physical-device checks and the 240 px W/H issue remain open.
+**Next checkpoint** DES-EFX-02B after Nightly.2 review, then 7R.4M-B. Advanced Text Motion, character and proximity effects, design and geometry follow the roadmap. INT-01A/B/C/R2/D manual acceptance, physical-device checks and the 240 px W/H issue remain open.

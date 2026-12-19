@@ -3674,20 +3674,11 @@ summary:has(> .disclosure-icon)::-webkit-details-marker { display: none; }
 .layer-effects .effect-head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
-.layer-effects .effect-head > button:first-child {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 0;
-  min-height: 32px;
-  color: var(--ink);
-  background: transparent;
-  border: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
+.effect-head .material-select-value { white-space:normal; line-height:1.15; }
+.effect-actions { display:flex; justify-content:end; gap:4px; }
+.effect-actions button:disabled { opacity:.38; }
+.effect-head .material-select { min-height:32px; height:auto; flex:1; min-width:0; width:auto; padding-inline:4px; font-size:.78rem; }
+.effect-head button[aria-expanded=true]:first-child { background:var(--md-sys-color-primary-container); color:var(--md-sys-color-on-primary-container); }
 .layer-effects .layer-mini-btn { min-width: 32px; min-height: 32px; }

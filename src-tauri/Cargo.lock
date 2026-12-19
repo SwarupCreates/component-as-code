@@ -447,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "component-as-code"
-version = "0.2.0-nightly.1"
+version = "0.2.0-nightly.2"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify 0.2.5",

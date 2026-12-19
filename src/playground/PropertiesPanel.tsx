@@ -1,9 +1,9 @@
-import { InspectorSection, InspectorReveal, InspectorItem, DisclosureIcon } from '../components/InspectorSection';
+import { InspectorSection, InspectorReveal, InspectorItem } from '../components/InspectorSection';
 import { AnimatePresence } from 'motion/react';
 import type { NativeTextAnimation, NativeTextFont, NativeTextTypography } from './types';
 import { engineCapabilities, getMotionEngineMeta } from './engines';
 import { NativeTypographyControls } from './NativeTypographyControls';
-import type { DropShadow } from './effectModel';
+import { backdropHelp, effectNames, type LayerEffect } from './effectModel';
 import type { NativeTextRangeInspector } from './nativeTextRuns';
 import { resolveStateText } from './stateTypography';
 import { DEFAULT_TEXT_FILL, resolveTextFill } from './nativeTextModel';
@@ -436,6 +436,9 @@ function PaintHex({ label, color, onChange }: { label: string; color: string; on
     }} /></HexField>;
 }
 
+const effectIcons = { 'drop-shadow':'layers', 'inner-shadow':'contrast', 'layer-blur':'draft', 'background-blur':'grid_view' } as const;
+const effectId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+
 function EffectsSection({ ids, states, stateIndex, apply }: {
   ids: string[];
   states: ComponentState[];
@@ -446,58 +449,86 @@ function EffectsSection({ ids, states, stateIndex, apply }: {
   const stacks = ids.map(id => resolveLayerProps(states, stateIndex, id).effects ?? []);
   const count = Math.max(...stacks.map(stack => stack.length));
   function add() {
-    const newEffects = ids.map((): DropShadow => ({
-      id: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+    const newEffects = ids.map((): LayerEffect => ({
+      id: effectId(),
       type: 'drop-shadow', visible: true, x: 0, y: 4, blur: 8, spread: 0,
       color: '#000000', opacity: .2,
     }));
-    apply(ids, (props, index) => ({ effects: [newEffects[index], ...(props.effects ?? [])] }));
+    apply(ids, (props, index) => ({ effects: [...(props.effects ?? []), newEffects[index]] }));
     setOpen(newEffects[0].id);
   }
   return <section className="prop-group layer-effects" aria-label="Effects">
-    <InspectorSection title="Effects" actions={<button type="button" className="layer-mini-btn" title="Add drop shadow" aria-label="Add drop shadow" onClick={add}>
+    <InspectorSection title="Effects" actions={<button type="button" className="layer-mini-btn" title="Add effect" aria-label="Add drop shadow" onClick={add}>
         <Icon name="add" size={18} />
       </button>}>
     <AnimatePresence initial={false}>{Array.from({ length: count }, (_, i) => {
-      const row = stacks.map(stack => stack[i]);
+      // Align at the appended end so a multi-add stays editable even on unequal stacks.
+      const slot = (stack: LayerEffect[]) => stack.length - count + i;
+      const row = stacks.map(stack => stack[slot(stack)]);
       const effect = row.find(Boolean)!;
       // Partial rows edit only layers that own the slot. Leave other variants inheriting.
-      const update = (change: (stack: DropShadow[]) => DropShadow[]) =>
+      const update = (change: (stack: LayerEffect[]) => LayerEffect[]) =>
         apply(ids.filter((_,index) => row[index]), props => ({ effects: change(props.effects ?? []) }));
-      const mixed = (key: keyof DropShadow) => row.some(item => item?.[key] !== effect[key]);
-      const patch = (value: Partial<DropShadow>) => update(stack =>
-        stack.map((item, index) => i === index ? { ...item, ...value } : item));
+      const mixed = (key: keyof LayerEffect) => row.some(item => item?.[key] !== effect[key]);
+      const patch = (value: Partial<LayerEffect>) => update(stack =>
+        stack.map((item, index) => slot(stack) === index ? { ...item, ...value } : item));
+      const move = (by:number) => update(stack => {
+        const next = stack.slice();
+        const at = slot(stack);
+        next.splice(at+by,0,...next.splice(at,1));
+        return next;
+      });
+      const shadow = row.every(item=>!item || item.type.endsWith('-shadow'));
       const expanded = open === effect.id;
       const hide = effect.visible && !row.some(item => item && !item.visible);
-      const toggle = hide ? 'Hide shadow' : 'Show shadow';
+      const toggle = (hide ? 'Hide ' : 'Show ') + (shadow ? 'shadow' : 'effect');
       return <InspectorItem key={effect.id}><div className="effect-row">
         <div className="effect-head">
-          <button type="button" aria-expanded={expanded} aria-controls={effect.id + "-settings"} onClick={() => setOpen(expanded ? undefined : effect.id)}>
-            <DisclosureIcon open={expanded}/>
-            Drop shadow{row.some(item => !item) ? ' (partial)' : ''}
+          <button type="button" className="layer-mini-btn" title="Effect settings" aria-label={effectNames[effect.type]+' settings'} aria-expanded={expanded} aria-controls={effect.id + "-settings"} onClick={() => setOpen(expanded ? undefined : effect.id)}>
+            <Icon name={effectIcons[effect.type]} size={16}/>
           </button>
+          <MaterialSelect<string> label="Effect type" value={mixed('type') ? '' : effect.type}
+            placeholder={row.some(item=>!item) ? 'Partial' : 'Mixed'}
+            options={Object.entries(effectNames).map(([value,label])=>({value,label}))}
+            onChange={type=>patch({ type:type as LayerEffect['type'] })}/>
           <button type="button" className="layer-mini-btn" title={toggle} aria-label={toggle}
             aria-pressed={mixed('visible') ? 'mixed' : effect.visible} onClick={() => patch({ visible: !hide })}>
             <Icon name={hide ? 'eye' : 'eyeOff'} size={16}/>
           </button>
-          <button type="button" className="layer-mini-btn" title="Remove shadow" aria-label="Remove shadow"
-            onClick={() => update(stack => stack.filter((_, index) => index !== i))}>
+          <button type="button" className="layer-mini-btn" title="Remove effect" aria-label={shadow ? 'Remove shadow' : 'Remove effect'}
+            onClick={() => update(stack => stack.filter((_, index) => index !== slot(stack)))}>
             <Icon name="delete" size={16}/>
           </button>
         </div>
         <InspectorReveal open={expanded} id={effect.id + "-settings"}>
+          <div className="effect-actions">
+            <button type="button" className="layer-mini-btn" title="Duplicate effect" aria-label="Duplicate effect"
+              onClick={()=>update(stack=>{ const at=slot(stack); const next=stack.slice();
+                next.splice(at+1,0,{...stack[at],id:effectId()}); return next; })}><Icon name="copy" size={16}/></button>
+            <button type="button" className="layer-mini-btn" title="Move effect up" aria-label="Move effect up"
+              disabled={stacks.some(stack=>slot(stack)<=0)} onClick={()=>move(-1)}><Icon name="arrowUp" size={16}/></button>
+            <button type="button" className="layer-mini-btn" title="Move effect down" aria-label="Move effect down"
+              disabled={i===count-1 || row.some(item=>!item)} onClick={()=>move(1)}><Icon name="arrowDown" size={16}/></button>
+          </div>
+          <PrecisionSlider label="Blur" unit="px" min={0} max={128} step={1}
+            precision={{icon:'contrast',description:'Blur',decimals:2}} value={effect.blur}
+            mixed={mixed('blur')} onChange={blur=>patch({blur})}/>
+          <InspectorReveal open={row.some(item=>item?.type==='background-blur')}>
+            <p className="inspector-note">{backdropHelp}</p>
+          </InspectorReveal>
+          <InspectorReveal open={shadow}>
           <div className="precision-grid">
             {(['x','y'] as const).map(key => <NumberInput key={key} {...precisionFields[key]}
               label={'Shadow ' + key.toUpperCase()} min={-512} max={512} step={1}
               mixed={mixed(key)} value={effect[key]} onChange={v => patch({ [key]: v })} />)}
           </div>
-          {([['blur','Blur',0,128,'contrast'],['spread','Spread',-64,64,'fitScreen']] as const)
-            .map(([key,label,min,max,icon]) => <PrecisionSlider key={key} label={label} unit="px"
-              min={min} max={max} step={1} precision={{ icon, description: label, decimals: 2 }}
-              value={effect[key]} mixed={mixed(key)} onChange={v => patch({ [key]: v })}/>)}
+          <PrecisionSlider label="Spread" unit="px" min={-64} max={64} step={1}
+            precision={{icon:'fitScreen',description:'Spread',decimals:2}} value={effect.spread}
+            mixed={mixed('spread')} onChange={spread=>patch({spread})}/>
           <ColorOpacityField title="Shadow" color={effect.color} opacity={effect.opacity} sliderOpacity
             mixedColor={mixed('color')} mixedOpacity={mixed('opacity')} showOpacitySummary={false}
             onColorChange={color => patch({ color })} onOpacityChange={opacity => patch({ opacity })}/>
+          </InspectorReveal>
         </InspectorReveal>
       </div></InspectorItem>;
     })}</AnimatePresence>

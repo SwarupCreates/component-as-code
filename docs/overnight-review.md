@@ -1,5 +1,27 @@
 # CAC overnight manual acceptance
 
+## DES-EFX-02A · Technical checks for 0.2.0-nightly.2
+
+- Prior manual passes remain DES-EFX-01 10/10 and 7R.4M-A5 4/4. UX-INSPECTOR-01, REL-03 installation and advanced effects manual reviews are open.
+- Run node scripts/check-advanced-effects.mjs with no arguments for six extracted Starter builds, ui for editing and surfaces for renderer integration. CAC_QA_CAPTURE optionally records screenshots. Chromium and WebKit loaded all three React adapters in TSX and JSX. Reversal restored exact numeric settings. Incompatible type and order switched discretely. The older check-layer-effects.mjs matrix passed all 12 combinations, live interruption, reduced motion, mixed selection, variants, persistence and zero editor compilation.
+- Chromium and WebKit rendered clipped red inner shadows, nested text and path effects and soft outer edges. In each Chromium Starter the black side of the glass seam sampled red 88 versus 0 outside. WebKit returned 0 at both points even with CSS support, a documented capability limit. Host stripe contrast stayed 138 in both browsers. Inspected screenshots in light, dark and custom themes. The Library test substitutes a disposable curated entry in the test page. Prototype, Preview, opaque export harness and Library all contained the expected backdrop and seven filter stages.
+- At 240, 260, 280, 300, 320 and 375 px both browsers passed the single-scroll and accordion checks. Parallel builds initially starved WebKit sampling. Serial runs with full transition measurements passed. The inspector test covers append, type change, duplicate, reorder, visibility, removal, Undo and reload.
+- Local Vite production main chunk grew from 1024.32 to 1028.81 kB (gzip 322.55 to 323.51). Lazy ExportModal grew from 129.51 to 131.50 kB (gzip 39.39 to 40.10). CSS TSX legacy fixture grew from 51,455 to 53,163 bytes. Median structured clone plus cold compile across 100 fresh project copies after warm-up was 0.90 ms before and 1.05 ms after on this machine. Indicative only, no GPU throughput claim.
+
+### Manual review
+
+1. Open a saved shadow project and verify the original paint order. Add, switch, duplicate, move, hide and remove slots on one layer and on a mixed selection. Undo, redo and reload.
+2. Inspect inner shadows on glyphs and transparent artwork, then rotate and blur a nested group. Check selection handles and sharp surrounding content.
+3. Place a translucent filled native shape above contrasting artwork. In Windows verify the artwork softens while the grid and selection remain sharp. Review the WebKit limitation.
+4. Change variants and reverse mid-motion. Compare reduced motion and an exported component. Verify compact settings at narrow widths.
+5. Only after publication, use Nightly.1 with Nightly selected to check discovery, download, verified restart, Nightly.2 version and preservation of projects, fonts and preferences.
+
+## REL-03 · Published, manual review pending
+
+[v0.2.0-nightly.1](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.1) published as a prerelease from e63f7a47458fc0073412f154a8e9381b97996a12. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50481923604) passed validation, package and publish. All eight public downloads, binary checksums, clean revision and updater signatures verified. Stable Latest and public Pages remain v0.1.0. Manual Nightly installation and inspector review pending. Stop before DES-EFX-02A.
+
+Check the [one-time installation](distribution.md), retained projects and fonts, appearance, Nightly persistence across restart, no equal-version notification and no Stable downgrade. Verify genuine OTA separately when a newer build ships.
+
 ## REL-03 · Candidate verification
 
 Production, exports, interactions, update selection and persistence, Chromium/WebKit Settings, x64 NSIS build, Rust guard and retry tests passed. Published v0.1.0 manifest and installer passed signature and tamper checks. After detecting a stale alpha.5 alias, used the checksum-matched v0.1.0 EXE for offline disposable WebView2 migration. Project digest, font ID, dark preference and graph matched Nightly. No installation. Inspector manual review remains open. After approval verify signed Nightly assets, Stable Latest, opt-in, next build discovery, installation and restart separately.

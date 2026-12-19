@@ -1,3 +1,4 @@
+import { needsBackdrop } from './effectModel';
 import { reflectArtwork } from './reflectArtwork';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
@@ -36,6 +37,7 @@ import {
   cleanNumber,
   composeSrt,
   getCombinedBoundingBoxInParentSpace,
+  getLayerRootRelativeSrt,
   getLayerWorldSrt,
   getParentRootRelativeSrt,
   relativeSrt,
@@ -302,15 +304,25 @@ export function ComponentComposition({
       : <div className="shape-draw-box" aria-hidden="true" style={style} />;
   }
 
+  const isolate = needsBackdrop(states);
+  const handles = (id: string) => (
+    <span className="handles" aria-hidden="true">
+      {(['nw','ne','se','sw'] as HandleCorner[]).map(corner => (
+        <span key={corner} className={'handle handle-'+corner}
+          onPointerDown={e=>onPointerDownHandle?.(id,corner,e)}/>
+      ))}
+    </span>
+  );
+
   const renderNode = (layer: LayerBase): React.ReactNode => {
     if (!layer.visible) return null;
     const resolvedProps = resolveShapeLayerProps(states, stateIndex, layer);
     const stateText = layer.kind === 'text' ? resolveStateText(layer, states, stateIndex) : undefined;
     const props = textEditLayerId === layer.id && editingSize?.layerId === layer.id
       ? { ...resolvedProps, width: editingSize.width, height: editingSize.height } : resolvedProps;
-    const isSelected = interactive && selectedIds.includes(layer.id);
-    const showHandles = showHandlesForId === layer.id;
-    const isEntered = interactive && enteredGroupId === layer.id;
+    const isSelected = !isolate && interactive && selectedIds.includes(layer.id);
+    const showHandles = !isolate && showHandlesForId === layer.id;
+    const isEntered = !isolate && interactive && enteredGroupId === layer.id;
     const layerOpacity = clamp(props.opacity ?? 1, 0, 1);
 
     if (layer.kind === 'group') {
@@ -346,21 +358,7 @@ export function ComponentComposition({
           {renderTextDraft(layer.id)}
 
           </>)}
-          {showHandles && (
-            <span className="handles" aria-hidden="true">
-              {(['nw', 'ne', 'se', 'sw'] as HandleCorner[]).map(corner => (
-                <span
-                  key={corner}
-                  className={'handle handle-' + corner}
-                  onPointerDown={
-                    onPointerDownHandle
-                      ? e => onPointerDownHandle(layer.id, corner, e)
-                      : undefined
-                  }
-                />
-              ))}
-            </span>
-          )}
+          {showHandles && handles(layer.id)}
         </div>
       );
     }
@@ -518,21 +516,7 @@ export function ComponentComposition({
         ) : null}
 
         </>)}
-        {showHandles && (
-          <span className="handles" aria-hidden="true">
-            {(['nw', 'ne', 'se', 'sw'] as HandleCorner[]).map(corner => (
-              <span
-                key={corner}
-                className={'handle handle-' + corner}
-                onPointerDown={
-                  onPointerDownHandle
-                    ? e => onPointerDownHandle(layer.id, corner, e)
-                    : undefined
-                }
-              />
-            ))}
-          </span>
-        )}
+        {showHandles && handles(layer.id)}
       </div>
     );
   };
@@ -560,7 +544,19 @@ export function ComponentComposition({
         />
       )}
 
-      {rootLayers.map(renderNode)}
+      {isolate ? <>
+        <div style={{position:'absolute',inset:0,filter:'opacity(1)'}}>{rootLayers.map(renderNode)}</div>
+        {/* Selection chrome must never enter the backdrop sampling surface. */}
+        {interactive && layers.filter(l=>l.visible && (selectedIds.includes(l.id) || enteredGroupId===l.id)).map(layer=>{
+          const {width,height}=resolveShapeLayerProps(states,stateIndex,layer);
+          const transform=transformStyle(getLayerRootRelativeSrt(layers,states,stateIndex,layer.id));
+          return <div key={layer.id} className={'canvas-layer'+(selectedIds.includes(layer.id)?' is-selected':'')+
+            (enteredGroupId===layer.id?' is-group is-entered-group':'')}
+            style={{width,height,marginLeft:-width/2,marginTop:-height/2,transform,pointerEvents:'none'}}>
+            {showHandlesForId===layer.id && handles(layer.id)}
+          </div>;
+        })}
+      </> : rootLayers.map(renderNode)}
       {renderTextDraft()}
 
       {interactive && multiBox && (

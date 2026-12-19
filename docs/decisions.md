@@ -1,5 +1,9 @@
 # CAC decision log
 
+## DES-EFX-02A · Ordered foreground and isolated backdrop
+
+Retain v3 slot IDs and dormant parameters on type change. Share the SVG graph and existing transition clock across engines. Keep backdrop sampling behind foreground filters with a native shape clip and artwork-only boundary. Unsupported coverage stays explicit. Avoid per-frame rasterization or rectangular substitutes for arbitrary silhouettes. See [effects](effects.md).
+
 ## REL-03 · Two distribution channels
 
 Every verified major feature requires a numbered Nightly prerelease through the existing Windows workflow. Separate exact-branch protected environments preserve manual Stable control. Opt-in is independent of installed version. A higher regular version can replace a Nightly. No automatic promotion or downgrade. See [distribution](distribution.md).
