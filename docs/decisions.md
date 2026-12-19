@@ -1,5 +1,9 @@
 # CAC decision log
 
+## REL-04 · Release-gated Pages
+
+Replace independent push deployment with same-run Pages promotion after public asset verification. Serialize promotion and reject older SemVer inside the lock. Reuse the existing explicit save-before-reload prompt and Settings metadata. Desktop channel choice remains independent.
+
 ## DES-EFX-02A-R1 · Replace backdrop pixels within sibling scope
 
 Use a shared SVG source filter in Design, playback and generated components. CSS backdrop support detection missed WebKit rendering failures and a translucent overlay left sharp alpha edges visible. Keep the foreground independent, bind masks after layout and require rendered pixel tests. Use pointer capture and keyboard commands on stable effect rows, committing only a completed reorder. [Details](effects.md).

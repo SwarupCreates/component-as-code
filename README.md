@@ -7,7 +7,7 @@ Design a component, connect its states and export the interaction as React code.
 [**Launch Web App**](https://swarupcreates.github.io/component-as-code/) · [**Download for Windows**](#download-for-windows) · [Release history](CHANGELOG.md)
 
 [![Windows](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml)
-[![Pages](https://github.com/SwarupCreates/component-as-code/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/SwarupCreates/component-as-code/actions/workflows/pages.yml)
+[![Coordinated release](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml/badge.svg?event=workflow_dispatch)](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml)
 [![Latest regular release](https://img.shields.io/github/v/release/SwarupCreates/component-as-code)](https://github.com/SwarupCreates/component-as-code/releases/latest)
 
 ![Component Library in the Windows app](docs/images/library.png)
@@ -45,7 +45,7 @@ Open [Component as Code on localhost](http://127.0.0.1:4317/). Use `npm run buil
 
 ## Deploy to GitHub Pages
 
-The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Deploy only a regular version from `main`. Nightly builds stay off public Pages.
+The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. The primary site follows the latest verified desktop release, including Nightly. Check Settings for the web version and channel. Save and reload when ready. Desktop updates still default to Stable. See [coordinated distribution](docs/distribution.md).
 
 ## Check exports
 

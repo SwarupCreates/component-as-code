@@ -1,5 +1,11 @@
 # CAC overnight manual acceptance
 
+## REL-04 · Nightly.4 candidate
+
+Nightly.3 [public evidence](distribution.md) passed. The previous standalone Pages workflow was disabled on GitHub. Stable Latest and Pages both reported 0.1.0 before dispatch. Local actionlint, release ordering and draft rejection passed. Real Nightly.3 downloads passed the new file and stale-release checks. Production and Pages builds passed. Pages main JS increased from 1033.95 to 1034.34 kB (gzip 325.44 to 325.58 kB). Existing Vite directive and chunk warnings remain. No runtime benchmark.
+
+Chromium and WebKit passed Settings and update fixtures, including 83 icons, plus the Pages-base deployment prompt, dismissal, save-error blocking, saved edit, preferences and IndexedDB preservation. Update tests, export checks, Windows NSIS build and disposable WebView2 checks passed. No installation. Verify public files, live version.json, Settings, update notice and Nightly opt-in after approval. Manual user checks remain pending.
+
 ## DES-EFX-02A-R1 · Nightly.3 technical evidence
 
 - Reproduced sharp overlap and bloom with a blue triangle behind an 18% pink triangle, 3 px stroke and 36 px background blur. Before/after captures reviewed locally. The rear edge now softens only inside the foreground path.

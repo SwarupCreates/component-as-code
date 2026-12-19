@@ -1,8 +1,12 @@
 # Approved delivery roadmap
 
+## REL-04 · Coordinated distribution
+
+Nightly.3 published. Nightly.4 establishes the verified Windows-to-Pages gate. Next in order are WEB-DL-01, DES-EFX-02A-R2, DES-STYLE-01, DES-STROKE-01 and GEO-01, followed by integrated verification. Keep manual reviews open.
+
 ## REL-03
 
-Mandatory protected Nightly distribution starts with 0.2.0-nightly.1 after UX-INSPECTOR-01 technical verification. Inspector manual review remains pending. DES-EFX-02A shipped in 0.2.0-nightly.2. Manual OTA and effects acceptance remain pending. DES-EFX-02A-R1 corrects [uniform blur](effects.md) and inspector ordering for Nightly.3. Confirm on device Safari during manual review. Progressive blur remains next in DES-EFX-02B. Keep public v0.1.0 and main independent.
+Mandatory protected Nightly distribution starts with 0.2.0-nightly.1 after UX-INSPECTOR-01 technical verification. Inspector manual review remains pending. DES-EFX-02A shipped in 0.2.0-nightly.2. Manual OTA and effects acceptance remain pending. DES-EFX-02A-R1 corrects [uniform blur](effects.md) and inspector ordering for Nightly.3. Confirm on device Safari during manual review. Progressive blur is deferred until after the coordinated distribution and geometry checkpoints. Keep public v0.1.0 and main independent.
 
 ## Execution order
 

@@ -95,6 +95,7 @@ for (const native of [false,true]) {
         await notes.locator('.release-notes').waitFor();
         assert.equal(requests,1);
         const content=await el('.release-settings').innerText();
+        if(!native)assert.ok(content.toLowerCase().includes(version.includes('-nightly.')?'nightly':'stable'));
         for(const term of [version,'Changelog','Example release'])assert.ok(content.includes(term),term);
         assert.ok(content.includes('<img src=x'));
         assert.equal(await el('.release-notes img,.release-notes script').count(),0);

@@ -1,7 +1,7 @@
 {
   "name": "component-as-code",
   "private": true,
-  "version": "0.2.0-nightly.3",
+  "version": "0.2.0-nightly.4",
   "type": "module",
   "scripts": {
     "dev:desktop": "node scripts/desktop.mjs dev",

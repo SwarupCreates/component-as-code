@@ -22,6 +22,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     outputs:
+      build_id: ${{ steps.web.outputs.build_id }}
       name: ${{ steps.version.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +36,19 @@ jobs:
       - run: npm ci
       - id: version
         run: node scripts/distribution.mjs
+      - run: node scripts/coordinated-release.mjs test
       - run: npm run build
+      - run: npm run build:pages
+      - id: web
+        if: inputs.release_tag != ''
+        run: |
+          node scripts/coordinated-release.mjs build
+          echo "build_id=$(node -p "require('./dist/version.json').buildId")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: inputs.release_tag != ''
+        with:
+          path: dist
+          retention-days: 14
       - run: npm run check:interactions
       - run: npm run check:exports
       - run: npm run check:updates
@@ -119,3 +132,76 @@ jobs:
             }
           }
           gh release create $env:RELEASE_TAG @flags @assets
+
+  verify-release:
+    needs: publish
+    runs-on: windows-2022
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.17.1
+          cache: npm
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: cac-win-x64-1.100.1-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: cac-win-x64-1.100.1-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - run: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
+      - run: npm ci
+      - run: npm run build:desktop-ui
+      - name: Check public files against release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:RELEASE_TAG --dir delivery
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/coordinated-release.mjs files
+      - name: Authenticate downloaded manifest and NSIS installer
+        run: |
+          $result = cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol signed_delivery -- --ignored
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $result
+          if (-not ($result -match 'test updates::tests::signed_delivery ... ok')) { throw 'Signature test missing' }
+
+  deploy:
+    needs: [validate, verify-release]
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.17.1
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Reject superseded or unpublished releases inside the deployment lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/coordinated-release.mjs gate
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Confirm public version, channel, revision and build
+        env:
+          BUILD_ID: ${{ needs.validate.outputs.build_id }}
+        run: node scripts/coordinated-release.mjs live

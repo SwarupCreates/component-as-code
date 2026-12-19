@@ -1,5 +1,9 @@
 # Component as Code project context
 
+## REL-04 · Nightly.4 candidate
+
+Nightly.3 publication and signatures verified. [Coordinated releases](docs/distribution.md) now gate Pages on verified protected desktop publication. Confirm the first live deployment after approval. Keep manual OTA and inspector acceptance pending. Next is WEB-DL-01, then effects polish, neutral defaults, stroke alignment and corner geometry. No progressive blur or Text Motion.
+
 ## DES-EFX-02A-R1 · Nightly.3 candidate
 
 [Uniform blur](docs/effects.md) now filters earlier siblings through the transformed native mask. The Nightly.2 sharp seam was corrected in both test engines. Effects use independent inline accordions with contextual type switching and accessible reorder. [Evidence and outstanding manual review](docs/overnight-review.md). Device Safari remains unverified. Require protected approval before publication and verify signed downloads afterwards. DES-EFX-02B remains deferred.

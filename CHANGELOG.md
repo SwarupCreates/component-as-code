@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.2.0-nightly.4 — Coordinated web and Windows releases
+
+- The public web app follows verified Windows releases, including Nightly builds. Check the version and channel in Settings.
+- Desktop updates still default to Stable. Nightly updates require opt-in.
+- Existing web sessions can save and reload when ready. A failed save blocks reload.
+- Manual acceptance remains pending.
+
 ## 0.2.0-nightly.3 — Background blur and Effects inspector
 
 - Blur earlier artwork inside closed native shapes without leaving sharp edges under translucent fills. Sampling stays within the same group. Tested in Chromium and Windows Playwright WebKit. Device Safari remains unverified.

@@ -1,5 +1,13 @@
 # CAC Handoff
 
+## REL-04 · 0.2.0-nightly.4 · feature/firstcommit-v1.0
+
+[Nightly.3](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.3) published and verified including manifest and NSIS signatures. Manual checks pending. Stable Latest and Pages still 0.1.0 before dispatch.
+
+[Coordinated distribution](docs/distribution.md) now pairs web and Windows from one revision. Old standalone Pages workflow disabled. Publication gates public artifact checks and Rust signature verification, then serialized Pages deployment and live build confirmation. Settings already exposes channel and version. Desktop stays Stable by default. Local production, Pages, NSIS, disposable WebView2, actionlint, release guards, exports, updates and Chromium/WebKit Settings and safe reload passed. [Evidence](docs/overnight-review.md).
+
+Require green CI and clean packages, tag exact validated SHA, dispatch and stop for protected approval. Confirm live parity after approval. Retry failed jobs on that run only. Next checkpoint WEB-DL-01, then DES-EFX-02A-R2, DES-STYLE-01, DES-STROKE-01 and GEO-01. Those changes and integrated geometry checks have not started. Leave progressive blur and advanced Text Motion deferred.
+
 ## DES-EFX-02A-R1 · 0.2.0-nightly.3 candidate · feature/firstcommit-v1.0
 
 [Effects](docs/effects.md) replaces the sharp backdrop underneath transparent native shapes with masked blurred sibling pixels. Foreground stroke and editor chrome stay sharp. Independent accordions include inline shadow controls, icon type switching and pointer/keyboard reorder with cancellation and single-step undo.

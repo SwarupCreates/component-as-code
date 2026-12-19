@@ -160,7 +160,7 @@ export default defineConfig(({ mode }) => ({
         return { define: { __CAC_BUILD_ID__: JSON.stringify(buildId) } };
       },
       generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ buildId, version: appVersion }) });
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ buildId, version: appVersion, channel: appVersion.includes('-nightly.') ? 'nightly' : 'stable', revision: process.env.GITHUB_SHA }) });
       },
     },
   ],

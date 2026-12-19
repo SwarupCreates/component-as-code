@@ -1,5 +1,17 @@
 # CAC distribution
 
+## REL-04 · Coordinated releases
+
+REL-04 requires coordinated distribution after every major verified milestone. Build Pages and Windows from one validated SHA. Publish through protected approval, verify the public Windows downloads and both OTA signatures, then deploy that run's Pages artifact and check live version, channel, revision and build ID. Include Nightly on the primary website. Desktop Nightly stays opt-in. Never deploy from a push alone, superseded release or failed publication. Retry failed jobs on the original run.
+
+Use windows.yml for both channels. Keep the legacy standalone pages.yml workflow disabled, including on main. Before any future Stable dispatch, bring the coordinated workflow to main through separate approved review. Do not deploy from an older workflow. Retain the github-pages environment restrictions to main and feature/firstcommit-v1.0. Signing stays exclusively in the corresponding Windows environment.
+
+Release validation archives the Pages build for 14 days. After publication, verify-release downloads the eight public files, checks GitHub digests, SHA256SUMS, channel, release kind and clean SHA, then runs the ignored Rust signed_delivery test with the trusted key. The serialized deploy job checks public SemVer order again under the Pages lock, deploys only the same run's artifact and polls version.json. An ahead published version blocks an older retry even if the newer site is pending. If verification, deployment or propagation fails, rerun failed jobs only while the artifact remains. Do not rerun signing or recreate the release. After expiry, cut a fresh reviewed checkpoint.
+
+## Nightly.3 publication
+
+[Protected run](https://github.com/SwarupCreates/component-as-code/actions/runs/50512403496) published [Nightly.3](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.3) from 165aa81f8a1a7edd923218e41da7955ffa78dd3a. All eight GitHub digests and sizes, both binary checksums, clean release metadata and the Rust manifest and NSIS signature test passed. No installed update or manual acceptance inferred.
+
 ## DES-EFX-02A · Nightly.2 publication verification
 
 [Nightly.2](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.2) published as a prerelease at 41b1f38b19c61db0cf1f7f88fdb150d2f25331e2. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50501672549) passed validate, package and publish. All eight public files, clean release metadata, SHA-256 checksums and updater signatures verified. The published Nightly.1 EXE discovered Nightly.2 on the live channel in a disposable WebView2 profile. No installation. Stable Latest and public Pages remain v0.1.0.
@@ -36,7 +48,7 @@ Stable remains manually approved from main. Nightly (Canary) targets 0.2.0 for t
 
 Windows defaults to Stable even on a Nightly installation. Opt-in persists at cac.updateChannel. Nightly also accepts newer regular releases. Switching back never downgrades. A full first page without a regular release triggers a Latest lookup. v0.1.0 predates opt-in and requires deliberate Nightly installation or a future Stable upgrade. Test historical signatures with CAC_STABLE_FIXTURE pointing to published v0.1.0 files and the ignored signed_stable_fixture test.
 
-Pages is restricted to stable main in this revision. Apply the restriction to main through separate review before dispatching its older workflow. A future web preview needs a distinct origin for IndexedDB, local storage and caches, a visible Nightly label and independent build detection. A subpath shares storage. No preview deployed.
+REL-04 supersedes the Stable-only web policy. Keep the primary origin and existing workspace storage.
 
 Windows first, zero-cost-first. Keep the shared [interface entrances](design.md#interface-entrances) and web sandbox. This supersedes the older D1–D4 scheduling and wrapper options in [desktop planning](desktop.md). Keep one authoritative repository and one shared React/TypeScript frontend. Isolate native packaging and platform adapters from the browser, GitHub Pages, sandbox and generated exports.
 
