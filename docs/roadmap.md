@@ -2,7 +2,7 @@
 
 ## REL-03
 
-Mandatory protected Nightly distribution starts with 0.2.0-nightly.1 after UX-INSPECTOR-01 technical verification. Inspector manual review remains pending. DES-EFX-02A targets 0.2.0-nightly.2. Manual acceptance remains pending. DES-EFX-02B is next. Keep public v0.1.0 and main independent.
+Mandatory protected Nightly distribution starts with 0.2.0-nightly.1 after UX-INSPECTOR-01 technical verification. Inspector manual review remains pending. DES-EFX-02A shipped in 0.2.0-nightly.2. Manual OTA and effects acceptance remain pending. DES-EFX-02A-R1 corrects [uniform blur](effects.md) and inspector ordering for Nightly.3. Confirm on device Safari during manual review. Progressive blur remains next in DES-EFX-02B. Keep public v0.1.0 and main independent.
 
 ## Execution order
 

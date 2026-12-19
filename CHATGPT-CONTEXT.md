@@ -1,8 +1,12 @@
 # Component as Code project context
 
-## DES-EFX-02A · Nightly.2 candidate
+## DES-EFX-02A-R1 · Nightly.3 candidate
 
-feature/firstcommit-v1.0 adds [ordered effects](docs/effects.md) to the existing renderer and all three React engines. Six Starter builds executed in both browsers. Chromium background blur is limited to closed native fills and WebKit rendered sharp backdrop content. [Technical evidence and pending manual checks](docs/overnight-review.md). No new manual acceptance. Require protected approval before publication. DES-EFX-02B remains next.
+[Uniform blur](docs/effects.md) now filters earlier siblings through the transformed native mask. The Nightly.2 sharp seam was corrected in both test engines. Effects use independent inline accordions with contextual type switching and accessible reorder. [Evidence and outstanding manual review](docs/overnight-review.md). Device Safari remains unverified. Require protected approval before publication and verify signed downloads afterwards. DES-EFX-02B remains deferred.
+
+## DES-EFX-02A · Nightly.2 published
+
+feature/firstcommit-v1.0 adds [ordered effects](docs/effects.md) to the existing renderer and all three React engines. Six Starter builds executed in both browsers. Chromium background blur is limited to closed native fills and WebKit rendered sharp backdrop content. [Technical evidence and pending manual checks](docs/overnight-review.md). Nightly.1 discovered Nightly.2 through the real updater in a disposable profile. Installation, restart and user acceptance remain pending. WebKit background blur is high priority for DES-EFX-02B.
 
 ## REL-03 · 0.2.0-nightly.1
 

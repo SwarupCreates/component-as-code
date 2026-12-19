@@ -1,5 +1,11 @@
 # Design guidelines
 
+## Inspector density and contextual guidance
+
+Prioritize compact, intuitive, icon-driven controls over explanatory copy. Keep paragraphs and instruction blocks out of routine inspector surfaces. Use semantic icons, accessible names, concise tooltips and contextual validation. Make compatibility limits discoverable through contextual details or compact warnings with expandable details. Put technical explanations in documentation. Preserve meaningful errors, security warnings, destructive confirmations and essential accessibility information.
+
+Keep each effect in its own rounded disclosure. Use a grip, contextual type icon, name, visibility and removal in the header. Keep controls inside the row and let the parent inspector own scrolling.
+
 ## Inspector flow and disclosure motion
 
 Keep one primary vertical scroll owner per inspector. The bounded workspace grid and column flex containers need min-height zero. The flexible .inspector-body owns overflow-y auto and position relative. Its children keep their intrinsic height. Absolute screen-reader labels must resolve inside this scrollport. Preserve their accessible text. Do not mask document overflow or give inline properties their own scrolling regions.

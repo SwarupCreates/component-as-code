@@ -4,7 +4,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 // BEGIN EXPORT
 /*ts*/type EffectFrame = { type: string; id: string; visible: boolean; x: number; y: number; spread: number; blur: number; color: string; opacity: number };/*end*/
 export function LayerEffects({ effects, timing, overflow, clip, children }/*ts*/: {
-  effects: EffectFrame[]; clip?: string; overflow: number; timing?: string | null; children: ReactNode;
+  effects: EffectFrame[]; clip?: '' | {d:string; evenOdd:boolean; width:number; height:number; flipX:boolean; flipY:boolean}; overflow: number; timing?: string | null; children: ReactNode;
 }/*end*/) {
   const id = 'shadow-' + useId().replace(/:/g, '_');
   const neutral = (e/*ts*/: EffectFrame/*end*/) => e.type.endsWith('-blur') ? { ...e, blur: 0 } : { ...e, opacity: 0 };
@@ -63,7 +63,50 @@ export function LayerEffects({ effects, timing, overflow, clip, children }/*ts*/
   const visible = frame.filter(e => e.type === 'layer-blur' ? e.blur > 0 : e.type !== 'background-blur' && e.opacity > 0);
   // Gaussian convolutions combine by variance. Keep the glass plane behind the foreground filters.
   const glass = Math.hypot(...frame.filter(e=>e.type==='background-blur').map(e=>e.blur/2));
-  const backdropFilter = 'blur(' + glass + 'px)';
+  const marker = useRef/*ts*/<HTMLDivElement>/*end*/(null);
+  const [matrixText,setMatrixText] = useState('');
+  const [coverage,setCoverage] = useState(1);
+  const active = Boolean(clip && glass>0);
+  useLayoutEffect(()=>{
+    if (!active || !clip || !marker.current) return;
+    const parent = marker.current.parentElement;
+    const layer = parent?.hasAttribute('data-artwork-reflection') ? parent.parentElement : parent;
+    const source = layer?.previousElementSibling;
+    if (!layer || !(source instanceof HTMLElement) || !source.hasAttribute('data-backdrop-source')) return;
+    // Follow the actual driver transform. No screen capture or readback.
+    const align=()=>{
+      const pad=parseFloat(source.style.width)/2;
+      const style=getComputedStyle(layer);
+      const matrix=new DOMMatrix(style.transform==='none' ? undefined : style.transform);
+      const w=parseFloat(style.width), h=parseFloat(style.height);
+      if(!(w>0 && h>0 && clip.width>0 && clip.height>0))return;
+      setCoverage(Number(style.opacity));
+      const transform=new DOMMatrix().translate(pad,pad).multiply(matrix)
+        .scale((clip.flipX?-1:1)*w/clip.width,(clip.flipY?-1:1)*h/clip.height)
+        .translate(-clip.width/2,-clip.height/2).toString();
+      setMatrixText(transform);
+    };
+    align();
+    // Connecting before the transformed mask is laid out can cache the
+    // untransformed path on the first zero-to-positive radius change.
+    let connect=requestAnimationFrame(()=>{
+      connect=requestAnimationFrame(()=>{
+        source.style.filter='url(#'+id+'-glass)';
+      });
+    });
+    let request=0;
+    const observe=new MutationObserver(align);
+    observe.observe(layer,{attributes:true,attributeFilter:['style']});
+    observe.observe(source,{attributes:true,attributeFilter:['style']});
+    const track=()=>{
+      cancelAnimationFrame(request);
+      align();
+      if(layer.getAnimations().length)request=requestAnimationFrame(track);
+    };
+    request=requestAnimationFrame(track);
+    layer.addEventListener('transitionrun',track);
+    return ()=>{cancelAnimationFrame(connect);observe.disconnect();cancelAnimationFrame(request);layer.removeEventListener('transitionrun',track);source.style.filter='';};
+  },[active,id,!!matrixText,JSON.stringify(clip)]);
   let extent = 0;
   let input = 'SourceGraphic';
   // Merge consecutive drop shadows in original paint order, including pre-stack projects.
@@ -98,8 +141,19 @@ export function LayerEffects({ effects, timing, overflow, clip, children }/*ts*/
   });
   const pad = overflow + Math.ceil(extent) + 2;
   return <>
-    {clip && glass > 0 && <div aria-hidden="true" data-effect-backdrop="" style={{position:'absolute',inset:0,pointerEvents:'none',
-      clipPath:clip,backdropFilter,WebkitBackdropFilter:backdropFilter}}/>}
+    {clip && glass > 0 && <div ref={marker} aria-hidden="true" data-effect-backdrop="" style={{position:'absolute',inset:0,pointerEvents:'none'}}>
+      <svg width="0" height="0"><defs>
+        {/* WebKit drops a referenced element's own transform. Transform its child instead. */}
+        <g id={id+'-mask'}><path transform={matrixText} fillOpacity={coverage} d={clip.d} fillRule={clip.evenOdd?'evenodd':'nonzero'}/></g>
+        {matrixText && <filter id={id+'-glass'} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation={glass} result="soft"/>
+          <feImage key={matrixText} xlinkHref={'#'+id+'-mask'} result="mask"/>
+          <feComposite operator="in" in="soft" in2="mask" result="inside"/>
+          <feComposite operator="out" in="SourceGraphic" in2="mask" result="outside"/>
+          <feComposite operator="arithmetic" in="inside" in2="outside" k2="1" k3="1"/>
+        </filter>}
+      </defs></svg>
+    </div>}
     {visible.length > 0 && <svg width="0" height="0" aria-hidden="true" style={{ position:'absolute', pointerEvents:'none' }}>
       <defs><filter id={id} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
         {stages}

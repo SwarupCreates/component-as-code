@@ -73,13 +73,11 @@ async function verify(page,label,selector){
     console.log(label,metrics);
     assert.ok(metrics.inside>180 && metrics.center<15 && metrics.outside>30);
     assert.ok(metrics.edge<10 && metrics.host>65,'external stripes must stay sharp');
-    if(page.context().browser().browserType().name()==='webkit' && metrics.glass===0)
-      console.warn('WebKit backdrop unavailable. Verify explicit diagnostic.');
-    else assert.ok(metrics.glass>35 && metrics.glass<120);
+    assert.ok(metrics.glass>35 && metrics.glass<120);
     assert.ok(metrics.halo>10 && metrics.halo<metrics.far-10);
   }
-  const read=()=>target.evaluate(el=>[parseFloat(el.querySelector('[data-effect-backdrop]').style.backdropFilter.replace('blur(','')),
-    ...Array.from(el.querySelectorAll('feGaussianBlur'),b=>Number(b.getAttribute('stdDeviation')))]);
+  const read=()=>target.evaluate(el=>[Number(el.querySelector('[data-effect-backdrop] feGaussianBlur').getAttribute('stdDeviation')),
+    ...Array.from(el.querySelectorAll('filter:not([id$="-glass"]) feGaussianBlur'),b=>Number(b.getAttribute('stdDeviation')))]);
   const original=await read();
   console.log(label,box,original);
   assert.deepEqual(original,[12,5,7,4,1,2,4,1.5]);
@@ -125,9 +123,9 @@ async function inspect(browser){
       await plane.waitFor({state:'attached',timeout:15000});
       const summary=await plane.evaluate(el=>{
         const p=el.parentElement.parentElement;
-        return [el.style.backdropFilter,p.querySelectorAll('feGaussianBlur').length];
+        return [el.querySelector('feGaussianBlur').getAttribute('stdDeviation'),p.querySelectorAll('feGaussianBlur').length];
       });
-      assert.deepEqual(summary,['blur(12px)',7]);
+      assert.deepEqual(summary,['12',8]);
       console.log(name,kind,summary);
     };
     await page.getByRole('tab',{name:'Prototype',exact:true}).click();
@@ -158,7 +156,7 @@ async function inspect(browser){
   const section=page.locator('.layer-effects');
   const btn=label=>section.getByRole('button',{name:label,exact:true});
   const select=section.getByRole('combobox',{name:'Effect type'});
-  const values=select.locator('.material-select-value');
+  const values=section.locator('.effect-name');
   await btn('Background blur settings').click();
   await page.waitForTimeout(650);
   await verify(page,name+'-design','.artboard');
@@ -186,11 +184,47 @@ async function inspect(browser){
   const small=await height();
   const samples=await page.evaluate(()=>{window.observer.disconnect();return window.heights});
   assert.ok(samples.some(mid=>big>mid && mid>small),JSON.stringify([big,samples,small]));
-  await btn('Duplicate effect').click();
-  await page.waitForTimeout(550);
+  await btn('Add drop shadow').click();
+  await page.waitForTimeout(650);
   await chooseField(select.nth(1),'inner-shadow');
-  await btn('Move effect down').click();
-  await page.waitForTimeout(550);
+  assert.equal(await section.locator('.effect-name[aria-expanded=true]').count(),2);
+  assert.equal(await section.locator('h5').count(),1);
+  for(const w of [240,260,280,300,320,375]){
+    await section.evaluate((el,w)=>el.closest('.workbody').style.gridTemplateColumns='260px minmax(0,1fr) '+w+'px',w);
+    await page.waitForTimeout(160);
+    const bad=await section.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return [...el.querySelectorAll('button,input')].filter(e=>{
+        const r=e.getBoundingClientRect();return r.width&&(r.left<box.left-1||r.right>box.right+1);
+      }).map(e=>e.outerHTML);
+    });
+    assert.deepEqual(bad,[]);
+    if(out && [240,320].includes(w))await section.screenshot({path:out+'/'+name+'-stack-'+w+'.png'});
+  }
+  const grip=section.locator('.effect-grip');
+  const drag=async cancel=>{
+    await section.evaluate(e=>e.scrollIntoView({block:'center'}));
+    await page.waitForTimeout(400);
+    const from=await grip.first().boundingBox(), dest=await grip.last().boundingBox();
+    await page.mouse.move(from.x+12,from.y+14);await page.mouse.down();
+    await page.mouse.move(dest.x+12,dest.y+170,{steps:15});
+    await section.locator('[data-insert]').waitFor();
+    if(cancel)await page.keyboard.press('Escape');
+    await page.mouse.up();await page.waitForTimeout(350);
+  };
+  await drag(true);
+  assert.equal(await values.first().innerText(),'Layer blur');
+  await drag(false);
+  assert.equal(await values.first().innerText(),'Inner shadow');
+  await page.getByRole('button',{name:'Undo (Ctrl+Z)'}).click();
+  assert.equal(await values.first().innerText(),'Layer blur');
+  await page.getByRole('button',{name:'Redo (Ctrl+Shift+Z)'}).click();
+  assert.equal(await values.first().innerText(),'Inner shadow');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await grip.first().press('ArrowDown');
+  assert.equal(await values.first().innerText(),'Layer blur');
+  await grip.last().press('ArrowUp');
+  await page.waitForTimeout(250);
   assert.equal(await values.first().innerText(),'Inner shadow');
   await btn('Hide effect').click();await btn('Show effect').click();
   await page.waitForTimeout(1000);
@@ -202,7 +236,7 @@ async function inspect(browser){
   await page.getByRole('button',{name:'Undo (Ctrl+Z)'}).click();await page.waitForTimeout(550);
   assert.equal(await select.count(),2);
   assert.equal(await page.evaluate(()=>performance.getEntriesByType('measure').filter(e=>e.name.startsWith('cac:compile')).length),0);
-  console.log(name,'switch, reorder, duplicate, visibility, restore, undo, inspector widths passed');
+  console.log(name,'switch, independent expansion, pointer cancel, reorder, keyboard, visibility, restore, undo, inspector widths passed');
   await page.close();
 }
 const browsers=[];
@@ -212,7 +246,7 @@ try{
   else for(const engine of ['css','animejs','framer-motion'])for(const format of ['tsx','jsx']){
     if(process.argv[2]==='quick' && (engine!=='css'||format!=='tsx'))continue;
     const result=compileProject(project,format,engine);
-    assert.ok(result.diagnostics.some(d=>d.includes('WebKit')));
+    assert.ok(result.diagnostics.some(d=>d.includes('earlier siblings')));
     if(format==='tsx')assert.deepEqual(strictTsx(result.code),[]);
     const root=await buildStarter(Buffer.from(createStarterZip(result,format)),engine,format);
     const app=await preview({root,preview:{port:0,host:'127.0.0.1'}});

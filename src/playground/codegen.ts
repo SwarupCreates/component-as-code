@@ -1,5 +1,5 @@
 import effectSource from './LayerEffects.tsx?raw';
-import { backdropClip, hasBackdropSlot, needsBackdrop, hasEffects, sourceOverflow } from './effectModel';
+import { backdropClip, backdropExtent, hasBackdropSlot, hasEffects, sourceOverflow } from './effectModel';
 import { compileTextFrames, motionStylesheets } from './textCompiler';
 import { hasStateText, textTransitionProperties } from './stateTypography';
 import { nativeTextColor, nativeTypographyCss, resolveTextFill, textProbeContent, textProbeStyle } from './nativeTextModel';
@@ -1139,12 +1139,23 @@ export function generateComponentCode(
   );
   const hasSvgLayer = visibleLayers.some(l => l.kind === 'icon');
   const partsById = new Map<string, LayerCodeParts>();
+  function siblingBlocks(siblings: LayerBase[]) {
+    const blocks: string[] = [];
+    for (const layer of siblings) {
+      if(layer.kind==='shape' && hasBackdropSlot(project.states,layer.id)) {
+        const pad=backdropExtent(project.states,project.layers,siblings);
+        blocks.unshift(`<div data-backdrop-source="" style={{position:'absolute',left:'50%',top:'50%',margin:-${pad},width:${2*pad},height:${2*pad},pointerEvents:'none'}}><div style={{position:'absolute',inset:${pad},pointerEvents:'auto'}}>`);
+        blocks.push('</div></div>');
+      }
+      blocks.push(buildRecursive(layer).jsxBlock);
+    }
+    return blocks;
+  }
   const buildRecursive = (layer: LayerBase): LayerCodeParts => {
     const idx = indexById.get(layer.id) ?? 0;
     const childJsx =
       layer.kind === 'group'
-        ? getGroupChildren(visibleLayers, layer.id)
-            .map(child => buildRecursive(child).jsxBlock)
+        ? siblingBlocks(getGroupChildren(visibleLayers, layer.id))
             .join('\n\n')
         : '';
     const built = buildLayerCode(project, layer, idx, 'activeState', engine, ts, childJsx);
@@ -1152,7 +1163,7 @@ export function generateComponentCode(
     return built;
   };
   const rootLayers = getRootLayers(visibleLayers);
-  const rootJsxBlocks = rootLayers.map(root => buildRecursive(root).jsxBlock);
+  const rootJsxBlocks = siblingBlocks(rootLayers);
   const layerParts = visibleLayers.map(l => partsById.get(l.id)!);
   const motionFrames = layerParts.flatMap(p=>p.textMotion ? [p.textMotion] : []);
   const withEffects = visibleLayers.some(layer => hasEffects(project.states,layer.id));
@@ -1248,9 +1259,7 @@ export function generateComponentCode(
     `  const rootCurrent = rootStates[activeState] ?? rootStates[${JSON.stringify(defaultStateId)}];`;
 
   const layerVarSection = layerParts.map(p => p.varBlock).join('\n\n');
-  const artwork = rootJsxBlocks.join('\n\n');
-  const layerJsxSection = needsBackdrop(project.states)
-    ? `<span style={{position:'absolute',inset:0,filter:'opacity(1)'}}>${artwork}</span>` : artwork;
+  const layerJsxSection = rootJsxBlocks.join('\n\n');
   const needsCssLayerTransition = layerJsxSection.includes('cssLayerTransition');
   const needsCssPathTransition = layerJsxSection.includes('cssPathTransition');
   const needsCssOpacityTransition = layerJsxSection.includes('cssOpacityTransition');

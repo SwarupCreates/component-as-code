@@ -22,7 +22,25 @@ export function backdropClip(layer: LayerBase, props: LayerProps) {
   if (layer.kind !== 'shape' || resolveLayerFillPaint(props).kind === 'none') return '';
   const geometry = buildLayerVectorGeometry(layer,props);
   if (geometry.isOpen) return '';
-  return 'path(' + geometry.fillRule + ', "' + geometry.d + '")';
+  return {d:geometry.d, evenOdd:geometry.fillRule==='evenodd', width:props.width, height:props.height,
+    flipX:!!props.flipX, flipY:!!props.flipY};
+}
+
+// Bound a backdrop to its local sibling scene, including transformed child effects.
+export function backdropExtent(states: ComponentState[], layers: LayerBase[], siblings: LayerBase[]) {
+  let extent = 1;
+  for (const layer of siblings) {
+    const overflow = sourceOverflow(states,layers,layer);
+    states.forEach((_,i)=>{
+      const p = resolveLayerProps(states,i,layer.id);
+      const extra = (p.effects??[]).reduce((n,e)=>e.type==='layer-blur' ? n+2*e.blur :
+        e.type==='drop-shadow' ? Math.max(n,Math.max(Math.abs(e.x),Math.abs(e.y))+Math.abs(e.spread)+2*e.blur) : n,0);
+      const margin = overflow+extra;
+      extent = Math.max(extent,Math.max(Math.abs(p.x),Math.abs(p.y)) +
+        Math.abs(p.scale)*Math.hypot(p.width/2+margin,p.height/2+margin));
+    });
+  }
+  return Math.ceil(extent)+4;
 }
 
 export function hasBackdropSlot(states: ComponentState[], id: string) {
@@ -33,7 +51,7 @@ export function needsBackdrop(states: ComponentState[]) {
   return states.some(s=>Object.values(s.layers).some(p=>p?.effects?.some(e=>e.type==='background-blur')));
 }
 
-export const backdropHelp = 'Use a closed native shape with translucent fill. Filtered groups and layer opacity limit sampling. WebKit may show the fill without blur.';
+export const backdropHelp = 'Background blur samples earlier siblings in the same group. Use a closed native shape with a fill. Large filter surfaces depend on browser limits.';
 
 export function validEffects(value: unknown): value is LayerEffect[] {
   if (!Array.isArray(value)) return false;

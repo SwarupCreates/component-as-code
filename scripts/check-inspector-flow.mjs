@@ -23,7 +23,7 @@ return [p.offsetWidth,document.documentElement.scrollHeight-innerHeight,body.cli
 
 const button=name=>panel.getByRole('button',{name,exact:true});
 const height=()=>panel.locator('.inspector-body').evaluate(e=>e.scrollHeight);
-const effect=panel.locator('.effect-head button:first-child').first();
+const effect=panel.locator('.effect-head .effect-name').first();
 const sample=async locator=>locator.evaluate(async trigger=>{
   const body=trigger.closest('.inspector-body');
   const heights=[body.scrollHeight];

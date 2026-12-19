@@ -1,5 +1,5 @@
 import { needsBackdrop } from './effectModel';
-import { reflectArtwork } from './reflectArtwork';
+import { paintSiblings, reflectArtwork } from './reflectArtwork';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { shapeEnterSpring, useLayoutMotion } from '../motion';
@@ -354,7 +354,7 @@ export function ComponentComposition({
           onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
         >
           {reflectArtwork(states, layers, layer, props, <>
-          {children.map(renderNode)}
+          {paintSiblings(states,layers,children,renderNode)}
           {renderTextDraft(layer.id)}
 
           </>)}
@@ -545,7 +545,7 @@ export function ComponentComposition({
       )}
 
       {isolate ? <>
-        <div style={{position:'absolute',inset:0,filter:'opacity(1)'}}>{rootLayers.map(renderNode)}</div>
+        {paintSiblings(states,layers,rootLayers,renderNode)}
         {/* Selection chrome must never enter the backdrop sampling surface. */}
         {interactive && layers.filter(l=>l.visible && (selectedIds.includes(l.id) || enteredGroupId===l.id)).map(layer=>{
           const {width,height}=resolveShapeLayerProps(states,stateIndex,layer);

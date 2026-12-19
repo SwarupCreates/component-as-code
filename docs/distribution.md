@@ -1,8 +1,21 @@
 # CAC distribution
 
+## DES-EFX-02A · Nightly.2 publication verification
+
+[Nightly.2](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.2) published as a prerelease at 41b1f38b19c61db0cf1f7f88fdb150d2f25331e2. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50501672549) passed validate, package and publish. All eight public files, clean release metadata, SHA-256 checksums and updater signatures verified. The published Nightly.1 EXE discovered Nightly.2 on the live channel in a disposable WebView2 profile. No installation. Stable Latest and public Pages remain v0.1.0.
+
+GitHub was waiting for windows-nightly review. Codex submitted the owner's explicit approval through the designated account. Tag, feature branch, workflow and revision.json matched, including the tagged handoff. Metadata reported nightly, release and dirty false. Both product versions matched 0.2.0-nightly.2. All eight public downloads matched GitHub sizes and digests. Both executables, checksums, notes and revision matched the protected package. Manifest notes, notes.md and release body agreed after line-ending normalization.
+
+- Standalone EXE SHA-256 3EA9D73C04A13C5E68C9633306F13BB0FB85D755DFF5CAA9E8F22D515AFC568D
+- NSIS SHA-256 F3B2F59925FAF8D39952355D9D44CD303A0F1EBAC151DDF327D17C8429FB265F
+
+The release-mode Rust signed_delivery test used the downloaded files as a temporary fixture. It verified latest.json.sig, platform, version, URL and installer signature against the unchanged trusted key. Changed bytes, platform and version were rejected. The Windows installer has no Authenticode signature. The standalone executable is checksummed.
+
+Nightly.1 showed Stable 0.1.0 without an update offer. Selecting Nightly fetched the live feed and authenticated manifest, displayed Update now for Nightly.2 and showed two notification dots. Installation and restart remain pending manual acceptance. The [Pages run](https://github.com/SwarupCreates/component-as-code/actions/runs/49626089573) still points to 7c75a31 with unchanged live build ID 606ccf65-05f8-4f94-8ae1-3361edd85325.
+
 ## REL-03 publication verification
 
-[v0.2.0-nightly.1](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.1) published as a prerelease from e63f7a47458fc0073412f154a8e9381b97996a12. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50481923604) passed validation, package and publish. All eight public downloads, binary checksums, clean revision and updater signatures verified. Stable Latest and public Pages remain v0.1.0. Manual Nightly installation and inspector review pending. Stop before DES-EFX-02A.
+[v0.2.0-nightly.1](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.1) published as a prerelease from e63f7a47458fc0073412f154a8e9381b97996a12. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50481923604) passed validation, package and publish. All eight public downloads, binary checksums, clean revision and updater signatures verified. Stable Latest and public Pages remain v0.1.0. Manual Nightly installation and inspector review pending.
 
 GitHub still showed a pending review after chat approval. Codex submitted the owner's approval through the designated account for windows-nightly. No protection changes. Tag and release metadata agree, channel nightly, kind release, dirty false. Both Windows product versions match. All assets matched GitHub sizes and SHA-256 digests. Both binaries matched SHA256SUMS.txt and the protected package. Release body, manifest notes and notes.md agreed after newline normalization.
 

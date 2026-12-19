@@ -2,7 +2,7 @@
 
 ## Layer effects export
 
-DES-EFX-02A uses one exported filter renderer for Framer Motion, Anime.js and CSS in TSX and JSX. Cache generation 3 retains on-demand compilation. All six targets share compatible ID/type timing, neutral radius or opacity for insertion and removal, and discrete destination stacks for changed types or reordered shared IDs. Interruption resumes from the last sampled frame. CSS and effect channels use sampled spring timing. No velocity-equivalence guarantee. Background sampling is a separate plane and has [mask and WebKit limitations](effects.md).
+DES-EFX-02A uses one exported filter renderer for Framer Motion, Anime.js and CSS in TSX and JSX. Cache generation 4 retains on-demand compilation. All six targets share compatible ID/type timing, neutral radius or opacity for insertion and removal, and discrete destination stacks for changed types or reordered shared IDs. Interruption resumes from the last sampled frame. CSS and effect channels use sampled spring timing. No velocity-equivalence guarantee. Generated sibling wrappers mirror the editor. Background sampling has [mask and group limits](effects.md).
 
 The compiler emits [LayerEffects](../src/playground/LayerEffects.tsx) only for visible layers with authored effect slots in at least one variant. It strips the annotated TypeScript spans for JSX and embeds resolved variant lists and overflow allowances. The same renderer wraps live artwork, including nested groups and text. Shape exports with effects take the vector path so the shadow follows actual coverage. Artwork with no effect list emits no effects runtime. Imported SVG filters stay inside their original artwork.
 

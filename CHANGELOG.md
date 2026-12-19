@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.2.0-nightly.3 — Background blur and Effects inspector
+
+- Blur earlier artwork inside closed native shapes without leaving sharp edges under translucent fills. Sampling stays within the same group. Tested in Chromium and Windows Playwright WebKit. Device Safari remains unverified.
+- Expand multiple effects independently. Change type from the icon and edit shadow settings in place.
+- Drag the handle to reorder, press Escape to cancel or use Up and Down on the handle. Undo restores the previous order.
+- Manual acceptance is pending. This is an opt-in Nightly build.
+
 ## 0.2.0-nightly.2 — Advanced effects
 
 - Add inner shadows and uniform layer blur to artwork, text and groups. Existing drop shadows retain their appearance.

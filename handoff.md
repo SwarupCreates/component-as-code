@@ -1,12 +1,22 @@
 # CAC Handoff
 
+## DES-EFX-02A-R1 · 0.2.0-nightly.3 candidate · feature/firstcommit-v1.0
+
+[Effects](docs/effects.md) replaces the sharp backdrop underneath transparent native shapes with masked blurred sibling pixels. Foreground stroke and editor chrome stay sharp. Independent accordions include inline shadow controls, icon type switching and pointer/keyboard reorder with cancellation and single-step undo.
+
+[Evidence and manual checklist](docs/overnight-review.md). Passed production, Pages, check:exports, check:interactions, check:updates, desktop packaging and disposable WebView2 smoke. Both browsers passed three shape masks, six inspector widths and all six React Starter targets for advanced and existing effects. Vite retains module directive and chunk warnings. Windows WebKit regression resolved in these fixtures. Check device Safari and brief initial mask attachment manually. Sampling is limited to earlier siblings and closed native fills.
+
+Manual effects, inspector and installed OTA review remain pending. Require green Windows CI, exact tag and verified clean packages before protected approval. After approval verify published files, signatures and discovery separately. Stable and Pages stay on v0.1.0. Stop before DES-EFX-02B.
+
 ## DES-EFX-02A · 0.2.0-nightly.2 · feature/firstcommit-v1.0
 
 Extends published Nightly.1 with ordered, independently editable effects. Append, switch, duplicate and move slots. Inner shadow follows the original alpha, layer blur filters the current foreground, and closed native fills can sample earlier artwork in an isolated backdrop. [Capability limits](docs/effects.md) include filtered ancestors, discrete geometry changes and WebKit rendering a sharp background despite CSS support. Keep this limitation in release notes.
 
 Passed TypeScript, production, Pages, check:exports, check:updates, check:interactions, build:desktop and offline disposable check:desktop. [Advanced fixture](scripts/check-advanced-effects.mjs) plus existing layer effects ran all six Starter combinations in Chromium and WebKit. Sampled rendered pixels and reversal. Both passed Design, Prototype, live Preview, Library and opaque harness checks. Inspector flow passed serially at six widths after concurrent timing misses. [Evidence, sizes and open manual checks](docs/overnight-review.md). Vite reported existing chunk and Motion warnings and concurrent test socket conflicts. No installed app changes.
 
-Require green branch CI, clean revision and verified checksums before tagging. Dispatch protected Windows Nightly and stop for review. No Nightly.2 publication or genuine Nightly OTA acceptance claimed. Stable main and Pages remain v0.1.0. DES-EFX-02B remains next.
+[Nightly.2](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.2) published as a prerelease at 41b1f38b19c61db0cf1f7f88fdb150d2f25331e2. [Protected workflow](https://github.com/SwarupCreates/component-as-code/actions/runs/50501672549) passed validate, package and publish. All eight public files, clean release metadata, SHA-256 checksums and updater signatures verified. The published Nightly.1 EXE discovered Nightly.2 on the live channel in a disposable WebView2 profile. No installation. Stable Latest and public Pages remain v0.1.0.
+
+[Release evidence](docs/distribution.md). Await manual download, install, restart, data preservation and notification checks. No acceptance assumed. [WebKit background blur](docs/effects.md) is high priority for DES-EFX-02B. No 02B implementation started.
 
 ## REL-03 · 0.2.0-nightly.1 · feature/firstcommit-v1.0
 

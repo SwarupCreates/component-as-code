@@ -1,5 +1,4 @@
-import { needsBackdrop } from './effectModel';
-import { reflectArtwork } from './reflectArtwork';
+import { paintSiblings, reflectArtwork } from './reflectArtwork';
 import { NativeText } from './NativeText';
 import { loadAuthoredFace } from './authoredFontFace';
 import { hasStateText, textTransitionProperties, resolveStateText, stateTextTracks } from './stateTypography';
@@ -429,7 +428,7 @@ function FramerAnimatedComposition({
           transformTemplate={formatMotionTransform}
           transition={frameTx}
         >
-          {reflectArtwork(states, layers, layer, props, children.map(renderMotionLayer), effectTiming)}
+          {reflectArtwork(states, layers, layer, props, paintSiblings(states,layers,children,renderMotionLayer), effectTiming)}
         </m.div>
       );
     }
@@ -566,7 +565,7 @@ function FramerAnimatedComposition({
       transformTemplate={formatMotionTransform}
       transition={isSmart ? tx : { duration: 0 }}
     >
-      {needsBackdrop(states) ? <div style={{position:'absolute',inset:0,filter:'opacity(1)'}}>{rootLayers.map(renderMotionLayer)}</div> : rootLayers.map(renderMotionLayer)}
+      {paintSiblings(states,layers,rootLayers,renderMotionLayer)}
     </m.div>
   );
 
@@ -958,7 +957,7 @@ function AnimeAnimatedComposition({
           }}
           className="canvas-layer is-group"
         >
-          {reflectArtwork(states, layers, layer, props, children.map(renderAnimeLayer), effectTiming)}
+          {reflectArtwork(states, layers, layer, props, paintSiblings(states,layers,children,renderAnimeLayer), effectTiming)}
         </div>
       );
     }
@@ -1075,7 +1074,7 @@ function AnimeAnimatedComposition({
   return (
     <div ref={sceneRef} className="composition-scene-frame">
       <div ref={rootRef} className="composition-root">
-        {needsBackdrop(states) ? <div style={{position:'absolute',inset:0,filter:'opacity(1)'}}>{rootLayers.map(renderAnimeLayer)}</div> : rootLayers.map(renderAnimeLayer)}
+        {paintSiblings(states,layers,rootLayers,renderAnimeLayer)}
       </div>
     </div>
   );
@@ -1131,7 +1130,7 @@ function CssAnimatedComposition({
             transition: layerTransition,
           }}
         >
-          {reflectArtwork(states, layers, layer, props, children.map(renderCssLayer), effectTiming)}
+          {reflectArtwork(states, layers, layer, props, paintSiblings(states,layers,children,renderCssLayer), effectTiming)}
         </div>
       );
     }
@@ -1251,7 +1250,7 @@ function CssAnimatedComposition({
         transition: rootTransition,
       }}
     >
-      {needsBackdrop(states) ? <div style={{position:'absolute',inset:0,filter:'opacity(1)'}}>{rootLayers.map(renderCssLayer)}</div> : rootLayers.map(renderCssLayer)}
+      {paintSiblings(states,layers,rootLayers,renderCssLayer)}
     </div>
   );
 }

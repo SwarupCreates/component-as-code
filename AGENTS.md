@@ -43,6 +43,8 @@ Use [shared Material 3 Expressive indicators](src/components/MaterialProgress.ts
 
 ## UI acceptance
 
+- Prioritize compact, intuitive, icon-driven controls over explanatory copy. Keep paragraphs and instruction blocks out of routine inspector surfaces. Use semantic icons, accessible names, concise tooltips and contextual validation. Make compatibility limits discoverable through contextual details or compact warnings with expandable details. Put technical explanations in documentation. Preserve meaningful errors, security warnings, destructive confirmations and essential accessibility information.
+
 - Give distinct functions recognizable semantic icons. Use the shared icon registry and central interaction metadata. Update the local font subset and verify all ligatures after extending the registry. Keep suggested triggers inactive and clone connections through one validated history transaction.
 
 - Keep the interface visually driven and professional. Remove redundant counts, labels, explanatory text and decorative badges. Use compact contextual controls, purposeful whitespace and a clear hierarchy with few nested containers. Prefer familiar Material Symbols with accessible names and tooltips. Preserve meaningful warnings and statuses, clear keyboard focus, established tokens and all supported themes.

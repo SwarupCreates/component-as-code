@@ -1,5 +1,6 @@
 import { InspectorSection, InspectorReveal, InspectorItem } from '../components/InspectorSection';
-import { AnimatePresence } from 'motion/react';
+import { useEffectOrder } from './useEffectOrder';
+import { AnimatePresence, m } from 'motion/react';
 import type { NativeTextAnimation, NativeTextFont, NativeTextTypography } from './types';
 import { engineCapabilities, getMotionEngineMeta } from './engines';
 import { NativeTypographyControls } from './NativeTypographyControls';
@@ -445,7 +446,8 @@ function EffectsSection({ ids, states, stateIndex, apply }: {
   stateIndex: number;
   apply: PropertiesPanelProps['onBatchPatchLayers'];
 }) {
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useState<string[]>([]);
+  const order=useEffectOrder();
   const stacks = ids.map(id => resolveLayerProps(states, stateIndex, id).effects ?? []);
   const count = Math.max(...stacks.map(stack => stack.length));
   function add() {
@@ -455,7 +457,7 @@ function EffectsSection({ ids, states, stateIndex, apply }: {
       color: '#000000', opacity: .2,
     }));
     apply(ids, (props, index) => ({ effects: [...(props.effects ?? []), newEffects[index]] }));
-    setOpen(newEffects[0].id);
+    setOpen(current=>[...current,newEffects[0].id]);
   }
   return <section className="prop-group layer-effects" aria-label="Effects">
     <InspectorSection title="Effects" actions={<button type="button" className="layer-mini-btn" title="Add effect" aria-label="Add drop shadow" onClick={add}>
@@ -479,18 +481,34 @@ function EffectsSection({ ids, states, stateIndex, apply }: {
         return next;
       });
       const shadow = row.every(item=>!item || item.type.endsWith('-shadow'));
-      const expanded = open === effect.id;
+      const expanded = open.includes(effect.id);
+      const min = Math.max(...stacks.map(stack=>count-stack.length));
+      const label = mixed('type') ? row.some(item=>!item) ? 'Partial' : 'Mixed' : effectNames[effect.type];
       const hide = effect.visible && !row.some(item => item && !item.visible);
       const toggle = (hide ? 'Hide ' : 'Show ') + (shadow ? 'shadow' : 'effect');
-      return <InspectorItem key={effect.id}><div className="effect-row">
+      return <InspectorItem key={effect.id}><m.div className="effect-row" {...order.position(i)}>
         <div className="effect-head">
-          <button type="button" className="layer-mini-btn" title="Effect settings" aria-label={effectNames[effect.type]+' settings'} aria-expanded={expanded} aria-controls={effect.id + "-settings"} onClick={() => setOpen(expanded ? undefined : effect.id)}>
-            <Icon name={effectIcons[effect.type]} size={16}/>
-          </button>
-          <MaterialSelect<string> label="Effect type" value={mixed('type') ? '' : effect.type}
-            placeholder={row.some(item=>!item) ? 'Partial' : 'Mixed'}
-            options={Object.entries(effectNames).map(([value,label])=>({value,label}))}
+          <button type="button" className="layer-mini-btn effect-grip" aria-label={'Reorder '+label}
+            title="Drag to reorder or use Up and Down" aria-keyshortcuts="ArrowUp ArrowDown"
+            disabled={i<min || count-min<2}
+            onPointerDown={e=>order.start(e,i,min,move)}
+            onKeyDown={e=>{
+              if(e.key!=='ArrowUp' && e.key!=='ArrowDown')return;
+              e.preventDefault();e.stopPropagation();
+              const by=e.key==='ArrowUp'?-1:1;
+              if(i+by>=min && i+by<count)move(by);
+            }}><Icon name="drag" size={16}/></button>
+          <MaterialSelect<string> label="Effect type" className="effect-type" value={mixed('type')?'':effect.type}
+            placeholder={label} triggerIcon={<Icon name={effectIcons[effect.type]} size={17}/>}
+            options={Object.entries(effectNames).map(([value,label])=>({value,label,
+              icon:<Icon name={effectIcons[value as LayerEffect['type']]} size={16}/>,
+              description:value==='background-blur'?backdropHelp:undefined}))}
             onChange={type=>patch({ type:type as LayerEffect['type'] })}/>
+          <button type="button" className="effect-name" title={effect.type==='background-blur'?backdropHelp:label}
+            aria-label={label+' settings'} aria-expanded={expanded} aria-controls={effect.id + "-settings"}
+            onClick={()=>setOpen(current=>expanded?current.filter(id=>id!==effect.id):[...current,effect.id])}>
+            {label}
+          </button>
           <button type="button" className="layer-mini-btn" title={toggle} aria-label={toggle}
             aria-pressed={mixed('visible') ? 'mixed' : effect.visible} onClick={() => patch({ visible: !hide })}>
             <Icon name={hide ? 'eye' : 'eyeOff'} size={16}/>
@@ -501,21 +519,9 @@ function EffectsSection({ ids, states, stateIndex, apply }: {
           </button>
         </div>
         <InspectorReveal open={expanded} id={effect.id + "-settings"}>
-          <div className="effect-actions">
-            <button type="button" className="layer-mini-btn" title="Duplicate effect" aria-label="Duplicate effect"
-              onClick={()=>update(stack=>{ const at=slot(stack); const next=stack.slice();
-                next.splice(at+1,0,{...stack[at],id:effectId()}); return next; })}><Icon name="copy" size={16}/></button>
-            <button type="button" className="layer-mini-btn" title="Move effect up" aria-label="Move effect up"
-              disabled={stacks.some(stack=>slot(stack)<=0)} onClick={()=>move(-1)}><Icon name="arrowUp" size={16}/></button>
-            <button type="button" className="layer-mini-btn" title="Move effect down" aria-label="Move effect down"
-              disabled={i===count-1 || row.some(item=>!item)} onClick={()=>move(1)}><Icon name="arrowDown" size={16}/></button>
-          </div>
           <PrecisionSlider label="Blur" unit="px" min={0} max={128} step={1}
             precision={{icon:'contrast',description:'Blur',decimals:2}} value={effect.blur}
             mixed={mixed('blur')} onChange={blur=>patch({blur})}/>
-          <InspectorReveal open={row.some(item=>item?.type==='background-blur')}>
-            <p className="inspector-note">{backdropHelp}</p>
-          </InspectorReveal>
           <InspectorReveal open={shadow}>
           <div className="precision-grid">
             {(['x','y'] as const).map(key => <NumberInput key={key} {...precisionFields[key]}
@@ -525,12 +531,12 @@ function EffectsSection({ ids, states, stateIndex, apply }: {
           <PrecisionSlider label="Spread" unit="px" min={-64} max={64} step={1}
             precision={{icon:'fitScreen',description:'Spread',decimals:2}} value={effect.spread}
             mixed={mixed('spread')} onChange={spread=>patch({spread})}/>
-          <ColorOpacityField title="Shadow" color={effect.color} opacity={effect.opacity} sliderOpacity
+          <ColorOpacityField title="Shadow" color={effect.color} opacity={effect.opacity} inline sliderOpacity
             mixedColor={mixed('color')} mixedOpacity={mixed('opacity')} showOpacitySummary={false}
             onColorChange={color => patch({ color })} onOpacityChange={opacity => patch({ opacity })}/>
           </InspectorReveal>
         </InspectorReveal>
-      </div></InspectorItem>;
+      </m.div></InspectorItem>;
     })}</AnimatePresence>
     </InspectorSection>
   </section>;
@@ -551,6 +557,7 @@ function ColorOpacityField({
   onResetOpacity,
   showOpacitySummary = true,
   mixedColor = false,
+  inline = false,
   sliderOpacity = false,
   mixedOpacity = false,
 }: {
@@ -568,6 +575,7 @@ function ColorOpacityField({
   onResetOpacity?: () => void;
   showOpacitySummary?: boolean;
   mixedColor?: boolean;
+  inline?: boolean;
   sliderOpacity?: boolean;
   mixedOpacity?: boolean;
 }) {
@@ -601,23 +609,7 @@ function ColorOpacityField({
     onChange={nextPct => onOpacityChange(clamp(nextPct / 100, 0, 1))}
   />;
 
-  return (
-    <div className="prop-group">
-      <InspectorSection title={title} actions={<>
-          {allowNone && onToggleNone && (
-            <button
-              type="button"
-              className={'none-paint-btn' + (isNone ? ' is-active' : '')}
-              aria-label={`Set ${title} to none`}
-              aria-pressed={isNone}
-              title={isNone ? `Enable ${title.toLowerCase()} color` : `Set ${title.toLowerCase()} to none`}
-              onClick={() => onToggleNone(!isNone)}
-            >
-              None
-            </button>
-          )}
-        </>}>
-
+  const fields = <>
       <div className="color-hex-row">
         <button
           type="button"
@@ -693,6 +685,26 @@ function ColorOpacityField({
 
       {opacityControl}
       {controls}
+  </>;
+  if (inline) return fields;
+  return (
+    <div className="prop-group">
+      <InspectorSection title={title} actions={<>
+          {allowNone && onToggleNone && (
+            <button
+              type="button"
+              className={'none-paint-btn' + (isNone ? ' is-active' : '')}
+              aria-label={`Set ${title} to none`}
+              aria-pressed={isNone}
+              title={isNone ? `Enable ${title.toLowerCase()} color` : `Set ${title.toLowerCase()} to none`}
+              onClick={() => onToggleNone(!isNone)}
+            >
+              None
+            </button>
+          )}
+        </>}>
+
+        {fields}
       </InspectorSection>
     </div>
   );

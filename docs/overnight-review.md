@@ -1,5 +1,18 @@
 # CAC overnight manual acceptance
 
+## DES-EFX-02A-R1 · Nightly.3 technical evidence
+
+- Reproduced sharp overlap and bloom with a blue triangle behind an 18% pink triangle, 3 px stroke and 36 px background blur. Before/after captures reviewed locally. The rear edge now softens only inside the foreground path.
+- [Shape fixture](../scripts/check-backdrop.mjs) passed in Chromium and Windows Playwright WebKit. Rectangle, ellipse and triangle over checkerboard, text and colors. At blur 0/8/32, tile contrast fell from 255 to 221 to 0 in Chromium and 255 to 217 to 0 in WebKit. At blur 32, transparent/35%/opaque cyan gave seam red 128/83/0 and 127/83/0 respectively. Outside, stroke and later foreground probes stayed unchanged.
+- Initial Chromium CSS TSX export cached a stale mask. Deferring filter attachment through layout corrected it. All six [advanced Starters](../scripts/check-advanced-effects.mjs) passed in both browsers with red 91/89 inside versus 0 outside. Existing layer-effects exports also passed 12 runs including reversal. Design, Prototype, Preview, isolated harness and Library fixtures passed. Surface checks establish integration, pixel evidence comes from Design and Starter runs.
+- Both browsers passed independent expansion, switching, cancellation, pointer and keyboard ordering, visibility, undo/redo and reload plus inspector flow at 240/260/280/300/320/375 px, reduced motion and one scroll owner. Chromium simulated touch edge scrolling and pen reorder passed. No physical device or Safari claim.
+
+Manual review pending. Check triangles and opaque fill, expand two effects, change type, edit shadow color and offsets, drag across rows, cancel, reorder with arrows, undo, reload and compare Preview with export. Review on device Safari. Keep installed OTA acceptance separate.
+
+## Nightly.2 · Manual OTA pending
+
+Live discovery passed in the signed-update-capable Nightly.1 Windows executable with a fresh profile. Stable listed 0.1.0 without offering a downgrade. Nightly listed 0.2.0-nightly.2, Update now and two notification dots. No application update was started. On the installed Nightly.1 application check download progress, installation, restart, version, projects, fonts, preferences, channel and cleared notifications. Record actual results separately. WebKit backdrop compatibility is high priority for DES-EFX-02B.
+
 ## DES-EFX-02A · Technical checks for 0.2.0-nightly.2
 
 - Prior manual passes remain DES-EFX-01 10/10 and 7R.4M-A5 4/4. UX-INSPECTOR-01, REL-03 installation and advanced effects manual reviews are open.

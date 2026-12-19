@@ -1,5 +1,9 @@
 # CAC decision log
 
+## DES-EFX-02A-R1 · Replace backdrop pixels within sibling scope
+
+Use a shared SVG source filter in Design, playback and generated components. CSS backdrop support detection missed WebKit rendering failures and a translucent overlay left sharp alpha edges visible. Keep the foreground independent, bind masks after layout and require rendered pixel tests. Use pointer capture and keyboard commands on stable effect rows, committing only a completed reorder. [Details](effects.md).
+
 ## DES-EFX-02A · Ordered foreground and isolated backdrop
 
 Retain v3 slot IDs and dormant parameters on type change. Share the SVG graph and existing transition clock across engines. Keep backdrop sampling behind foreground filters with a native shape clip and artwork-only boundary. Unsupported coverage stays explicit. Avoid per-frame rasterization or rectangular substitutes for arbitrary silhouettes. See [effects](effects.md).

@@ -143,11 +143,11 @@ async function inspector(browser){
   await button('Undo (Ctrl+Z)').click();await check(8);
   await button('Redo (Ctrl+Shift+Z)').click();await check(10);
   await row('fresh').click();
-  await section.locator('.effect-head button:first-child').click();
+  await section.locator('.effect-head .effect-name').click();
   const x=section.locator('input[aria-label="Shadow X"]');
   await x.fill('16');await x.press('Enter');
   await row('other').click({modifiers:['Control']});
-  await section.locator('.effect-head button:first-child').click();
+  await section.locator('.effect-head .effect-name').click();
   assert.equal(await x.getAttribute('placeholder'),'Mixed');
   for(const width of [240,260,280,300,320,375]){
     const bounds=await section.evaluate((node,w)=>{

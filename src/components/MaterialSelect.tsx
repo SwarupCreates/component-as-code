@@ -20,7 +20,7 @@ function SelectOverlay({ children, ...props }: ComponentProps<typeof m.div>) {
 }
 
 export function MaterialSelect<T extends string>({
-  label, value, options, onChange, disabled, placeholder = 'Select', className = '',
+  label, value, options, onChange, disabled, placeholder = 'Select', className = '', triggerIcon,
 }: {
   label: string;
   value: T;
@@ -28,6 +28,7 @@ export function MaterialSelect<T extends string>({
   onChange: (value: T) => void;
   disabled?: boolean;
   placeholder?: string;
+  triggerIcon?: ReactNode;
   className?: string;
 }) {
   const id = useId();
@@ -156,10 +157,11 @@ export function MaterialSelect<T extends string>({
   const overlayRoot = trigger.current?.closest('dialog') ?? (typeof document === 'undefined' ? null : document.body);
   return <>
     <button ref={trigger} type="button" className={'material-select ' + className} role="combobox"
-      aria-description={options[selected]?.description} aria-label={label} aria-expanded={expanded} aria-haspopup="listbox" aria-controls={id}
+      title={triggerIcon ? label+' · '+(options[selected]?.label ?? placeholder) : undefined} aria-description={options[selected]?.description} aria-label={label} aria-expanded={expanded} aria-haspopup="listbox" aria-controls={id}
       aria-activedescendant={expanded && active >= 0 ? `${id}-${active}` : undefined}
       data-select-value={value} disabled={disabled || !enabled.length}
       onClick={() => expanded ? setOpen(false) : show()} onKeyDown={onKeyDown} onBlur={() => setOpen(false)}>
+      {triggerIcon ?? <>
       {options[selected]?.icon
         ? <span className="material-select-option-content">
             <span className="material-select-icon" aria-hidden="true">{options[selected].icon}</span>
@@ -169,6 +171,7 @@ export function MaterialSelect<T extends string>({
       <m.span aria-hidden="true" animate={{ rotate: expanded ? 180 : 0 }} initial={false} transition={transition}>
         <Icon name="chevronDown" size={16} />
       </m.span>
+      </>}
     </button>
     {overlayRoot && createPortal(<AnimatePresence>
       {expanded && <SelectOverlay key={id} ref={menu} id={id} aria-label={label + ' options'}
