@@ -40,7 +40,13 @@ try {
     migrateLegacyStateDelays,
     resolveInteractionDelayMs,
     transitionSummary,
+    SPRING_PRESETS,
   } = await server.ssrLoadModule('/src/playground/motionMath.ts');
+  for (const easing of ['quick', 'gentle', 'bouncy', 'slow']) {
+    assert.deepEqual(createDefaultTransition({ easing }).spring, SPRING_PRESETS[easing]);
+  }
+  const authored = { stiffness: 163, damping: 11, mass: 2 };
+  assert.deepEqual(createDefaultTransition({ easing: 'gentle', spring: authored }).spring, authored);
   const { serializeStatesMetadata } = await server.ssrLoadModule('/src/playground/codegenRuntime.ts');
   const { resolveLayerTimings } = await server.ssrLoadModule('/src/playground/layerTiming.ts');
   const { generateComponentCode } = await server.ssrLoadModule('/src/playground/codegen.ts');

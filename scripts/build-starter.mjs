@@ -7,6 +7,12 @@ export async function buildStarter(archive, engine, format) {
   const cache = path.resolve('node_modules/.cache');
   await mkdir(cache, { recursive: true });
   const root = await mkdtemp(path.join(cache, 'cac-vector-' + engine + '-' + format + '-'));
+  await extractStarter(archive, root);
+  await build({ root, logLevel: 'error' });
+  return root;
+}
+
+export async function extractStarter(archive, root) {
   let entries = 0;
   for (let offset = 0; archive.readUInt32LE(offset) === 0x04034b50;) {
     const size = archive.readUInt32LE(offset + 18);
@@ -22,6 +28,4 @@ export async function buildStarter(archive, engine, format) {
     entries++;
   }
   assert.ok(entries >= 6);
-  await build({ root, logLevel: 'error' });
-  return root;
 }

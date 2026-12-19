@@ -1,5 +1,7 @@
 # Version policy
 
+Use X.Y.Z-nightly.N for every major verified checkpoint towards X.Y.Z. Increase N numerically, never reuse a tag, and advance the target after promotion. Nightly opt-in accepts newer Nightly and Stable versions. Stable only accepts regular releases.
+
 Use SemVer. Edit `package.json` first. Sync both npm lock entries, the Rust package and its Cargo lock entry, and the first CHANGELOG section. Tauri reads the package version. Verify the frontend, Windows product version, NSIS filename, tag, notes and signed metadata agree using the [release process](release-process.md).
 
 | Example | Audience and promotion |

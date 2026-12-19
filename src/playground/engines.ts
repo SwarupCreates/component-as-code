@@ -140,7 +140,7 @@ type EngineSupport = { preview: CapabilitySupport; export: CapabilitySupport };
 
 export function engineCapabilities(engine: MotionEngine): Record<EngineFeature, EngineSupport> {
   const verified = { preview: 'verified', export: 'verified' } as const;
-  const typographyMotion = { preview: engine === 'framer-motion' ? 'verified' : 'unverified', export: 'unsupported' } as const;
+  const typographyMotion = { preview: engine === 'framer-motion' ? 'verified' : 'unverified', export: 'verified' } as const;
   const fallback = { preview: 'fallback', export: 'fallback' } as const;
   return {
     spring: engine === 'css' ? fallback : verified, bezier: verified, states: verified, layerTiming: verified, stagger: verified,
@@ -164,11 +164,7 @@ export function engineDiagnostics(project: ComponentProject, engine: MotionEngin
   }
   if (project.states.some(state => !state.isBase && Object.values(state.layers).some(layer =>
     layer && (layer.textTypography || layer.textFont !== undefined || layer.textAxes || layer.textRuns?.length)))) {
-    if (capabilities.richTextStates[surface] === 'unsupported') {
-      messages.push('State typography is available in Playground Preview. This export uses the shared text styles.');
-    } else if (capabilities.richTextStates[surface] === 'unverified') {
-      messages.push('Animated state typography has focused verification in Framer Motion Preview.');
-    }
+    messages.push('State typography uses layer timing. Variable motion requires the same loaded face and compatible axes. Static font changes switch discretely.');
   }
   return messages;
 }

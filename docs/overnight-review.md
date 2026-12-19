@@ -1,5 +1,41 @@
 # CAC overnight manual acceptance
 
+## REL-03 · Candidate verification
+
+Production, exports, interactions, update selection and persistence, Chromium/WebKit Settings, x64 NSIS build, Rust guard and retry tests passed. Published v0.1.0 manifest and installer passed signature and tamper checks. After detecting a stale alpha.5 alias, used the checksum-matched v0.1.0 EXE for offline disposable WebView2 migration. Project digest, font ID, dark preference and graph matched Nightly. No installation. Inspector manual review remains open. After approval verify signed Nightly assets, Stable Latest, opt-in, next build discovery, installation and restart separately.
+
+## UX-INSPECTOR-01 manual review pending
+
+- [ ] At a narrow inspector width, expand several sections and scroll to Effects. Check that the page and drawing board stay put.
+- [ ] Add two shadows. Rapidly toggle, edit and remove one. Check that subsequent rows slide into place without overlap.
+- [ ] Use Tab, Space and Enter to toggle sections, then try reduced motion. Confirm hidden fields leave the tab order.
+- [ ] Open Fill, gradient settings, the font browser and variable axes. Check the floating panels and their independent scroll behavior.
+
+## DES-EFX-01 manual acceptance
+
+User reported **10/10 PASS** on 2026-12-18. Effect-type switching belongs to DES-EFX-02A.
+
+## Accepted baselines and A5 review
+
+User-confirmed REL-02 genuine OTA 10/10, UX-LOAD-01-R3 Material 3 dimensional fidelity 7/7 and 7R.4M-A4 manual acceptance **8/8 PASS** on 2026-12-17 for A4.
+
+1. Variable weight and width.
+2. Selected-range typography animation.
+3. Typography with rotation, scale and position.
+4. Quick, Gentle, Bounce and custom Bézier.
+5. Interruption and reversal.
+6. Multiline wrapping and sizing modes.
+7. TSX and JSX across three engines.
+8. Missing-font diagnostics and reduced motion.
+
+### 7R.4M-A5 manual acceptance
+
+User reported **4/4 PASS** on 2026-12-18 for generated starter comparison, reversal and reduced motion, offline font recovery, and web-font delivery and engine switching.
+
+[Technical evidence](text-motion.md#a5-generated-applications) is separate from manual acceptance.
+
+## Earlier checkpoints
+
 7R.3B passed the user's 26 checks. The user also confirmed the physical iPad rotation is no longer reproducible. The original rotation cause remains unconfirmed. New milestones below remain pending manual acceptance even when automated checks pass.
 
 ## ENG-01 project animation engine
@@ -91,7 +127,7 @@ Review the reconciled icon, left editable value and right-edge track. Visual acc
 
 - [ ] **PENDING** Style separate characters and words within one layer. Check mixed values, reset, insertion, deletion, undo/redo and reload. Move between Fonts, Type settings and Fill without losing the selected range.
 - [ ] **PENDING** Compare mixed-script and variable lettering in Design, Playground Preview and Standalone Preview. Check text selection on touch and composition with an OS-level IME.
-- [ ] **PENDING** After A4, compare variable glyphs and layout during interrupted transitions across Playground, Standalone Preview and generated exports.
+- [x] A5 comparison and interruption review accepted as part of the user-reported 4/4 above.
 - [ ] **PENDING** In Playground, author a different verified axis on each letter of one CAC layer in Hover and Pressed. Check Default isolation, range and whole-layer Reset, rapid reversal, and the difference between Auto width, Auto height and Fixed size. The export check for state typography belongs to A4.
 
 ## INT-01C-R2 · pending manual review
@@ -133,9 +169,9 @@ User confirmed a successful GitHub-hosted OTA installation from the corrected lo
 
 User confirmed direct signed alpha.4 → alpha.5 OTA without recovery, installed and latest 0.1.0-alpha.5, Settings showing Up to date and notification cleared. APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01 accepted for verified scope. No additional project, font or physical-device results inferred.
 
-## REL-02 · pending
+## REL-02 · manual OTA accepted 10/10
 
-After publication check automatic discovery from alpha.5, both dots and banner, genuine download progress, signed installation, automatic restart, installed 0.1.0, preserved projects, fonts, theme and engine preferences, and cleared notifications. Retain physical-device and 7R.5 regression reviews.
+User confirmed successful alpha.5 → v0.1.0 OTA acceptance, 10/10. R3 visual verification uses simulated byte callbacks separately. Retain physical-device and 7R.5 regression reviews.
 
 Historical test checklist for future releases
 

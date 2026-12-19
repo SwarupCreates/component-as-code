@@ -113,3 +113,14 @@ export function normalizeNativeText(value: unknown): string {
   if (typeof value !== 'string') return '';
   return value.replace(/\r\n?/g, '\n').slice(0, MAX_NATIVE_TEXT_LENGTH).replace(/[\ud800-\udbff]$/, '');
 }
+
+export function animatedTextLayout(typography?: NativeTextTypography) {
+  const t = normalizeNativeTypography(typography);
+  const animatedLayout = (t.sizing === 'auto-width' || t.sizing === 'auto-height') ? {
+    width: t.sizing === 'auto-width' ? 'max-content' : '100%', height: 'auto',
+    position: 'absolute' as const, left: '50%', top: '50%', translate: '-50% -50%',
+  } : {};
+  const lineHeight = t.lineHeightUnit === 'auto' ? 'normal' : t.lineHeightUnit === 'px' ? t.lineHeight + 'px'
+    : (t.lineHeight * t.size / (t.lineHeightUnit === 'percent' ? 100 : 1)) + 'px';
+  return { lineHeight, ...animatedLayout };
+}

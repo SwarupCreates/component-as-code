@@ -1,5 +1,9 @@
 # Windows release checklist
 
+For each major verified milestone use the [Nightly checklist](distribution.md) on the feature branch instead of the Stable merge and dispatch steps below. Keep the asset and recovery checks for both channels.
+
+## Stable
+
 1. Obtain approval for the version and scope. Follow [versioning](versioning.md), finalize the first changelog entry (remove any proposal label), refresh the handoff and review the diff. Preserve LF checkout rules. Run `npm ci`, `node scripts/distribution.mjs`, `npm run check:updates`, `node scripts/check-settings-browser.mjs`, production, Pages and Windows builds and the [native checks](distribution.md). Verify the installed version in a disposable profile.
 2. With authorization, push the feature branch and require successful Windows validation and packaging. Merge through review, verify Pages and Windows on main and inspect the clean revision. Tag that exact commit with the matching annotated v-prefixed version only after approval. Verify the remote tag dereferences to main and contains the handoff.
 3. Dispatch [Windows](../.github/workflows/windows.yml) on main with `release_tag` set to that tag. Require fresh validation, locked tests and packaging with matching SHA, version, checksums and dirty false. Reject CI packages. Review the source and artifact before approving windows-release. Keep publishing rights confined to that job. Only its signing step receives the protected updater secrets. For REL-02 verify the public early-access title and Latest status. Preserve all prior prereleases.

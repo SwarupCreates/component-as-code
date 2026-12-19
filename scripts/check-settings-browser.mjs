@@ -41,7 +41,8 @@ for (const native of [false,true]) {
         let requests=0,offline=false;
         await page.route('https://api.github.com/**',route=>{
           requests++;
-          return offline?route.abort():route.fulfill({json:[row,{...row,tag_name:'v2.0.0-canary.1'}]});
+          return offline?route.abort():route.fulfill({json:[row,{...row,tag_name:'v2.0.0-nightly.1',
+            assets:row.assets.map(a=>({name:a.name.replace(next,'2.0.0-nightly.1')}))}]});
         });
         await page.goto(server.resolvedUrls.local[0]+'#library',{waitUntil:'domcontentloaded'});
         await el('.personalize-fab').waitFor();
@@ -66,7 +67,7 @@ for (const native of [false,true]) {
         await button('Dark theme').click();
         await page.waitForTimeout(400);
         await tab('Theme').focus();
-        const pill=el('.release-tabs .segmented-active-pill');
+        const pill=el('.personalize-head .release-tabs .segmented-active-pill');
         const node=await pill.elementHandle();
         const start=await pill.boundingBox();
         await page.keyboard.press('ArrowRight');
@@ -94,7 +95,7 @@ for (const native of [false,true]) {
         await notes.locator('.release-notes').waitFor();
         assert.equal(requests,1);
         const content=await el('.release-settings').innerText();
-        for(const term of [version,'2.0.0-canary.1','Changelog','Example release'])assert.ok(content.includes(term),term);
+        for(const term of [version,'Changelog','Example release'])assert.ok(content.includes(term),term);
         assert.ok(content.includes('<img src=x'));
         assert.equal(await el('.release-notes img,.release-notes script').count(),0);
         assert.equal(await page.evaluate(()=>window.noteExecuted),undefined);
@@ -108,15 +109,34 @@ for (const native of [false,true]) {
         await page.emulateMedia({reducedMotion:'reduce'});
         if(native){
           assert.equal(await el('.update-dot').count(),2);
+          assert.ok(!content.includes('2.0.0-nightly.1'));
+          await button('Nightly').click();
+          await page.getByText('2.0.0-nightly.1',{exact:true}).first().waitFor();
+          assert.equal(await page.evaluate(()=>localStorage.getItem('cac.updateChannel')),'nightly');
+          await button('Stable').click();
+          await button('Update now').waitFor();
+          assert.ok(!(await el('.release-settings').innerText()).includes('2.0.0-nightly.1'));
           await shot('settings-fixture');
           await button('Update now').click();
           const progress=el('.update-transfer svg');
           await progress.waitFor();
           assert.equal(await progress.getAttribute('aria-valuenow'),null);
+          await page.emulateMedia({reducedMotion:'no-preference'});
+          await shot('ota-unknown');
           await page.evaluate(()=>window.measure());
           await el('[aria-valuenow="50"]').waitFor();
           assert.match(await el('.update-transfer').innerText(),/bytes/);
           await shot('progress-fixture');
+          for (const width of [170,132]) {
+            await progress.evaluate((svg,w)=>{svg.style.maxWidth=w+'px'},width);
+            await page.waitForFunction(w=>document.querySelector('.update-transfer svg').viewBox.baseVal.width===w,width);
+            const metrics=await progress.evaluate(svg=>[
+              svg.getBoundingClientRect().height,svg.getScreenCTM().a,
+              svg.querySelector('circle').r.baseVal.value,
+              svg.querySelector('.progress-active').getBBox().height,
+            ]);
+            assert.ok(metrics.every((v,i)=>Math.abs(v-[10,1,2,6][i])<.05),JSON.stringify(metrics));
+          }
           await page.evaluate(()=>window.finish());
           await button('Install and restart').waitFor();
           assert.equal(await el('.update-dot').count(),2);

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useAuthoredFontCss } from './authoredFontFace';
 import type { NativeTextAnimation, NativeTextFont, NativeTextRun, NativeTextTypography } from './types';
 import { nativeTextAnimationCss, segmentNativeText } from './nativeTextAnimation';
-import { MAX_NATIVE_TEXT_LENGTH, nativeTextPaintStyle, nativeTypographyCss, normalizeNativeText, normalizeNativeTypography, type resolveTextFill, type TextDimensions } from './nativeTextModel';
+import { animatedTextLayout, MAX_NATIVE_TEXT_LENGTH, nativeTextPaintStyle, nativeTypographyCss, normalizeNativeText, type resolveTextFill, type TextDimensions } from './nativeTextModel';
 import { NativeTextProbe } from './NativeTextLayout';
 import { rebaseNativeTextRuns } from './nativeTextRuns';
 import { NativeTextSpans } from './NativeTextSpans';
@@ -12,14 +12,7 @@ export function NativeText({ text, font, typography, runs, paint, animation, tri
   paint: ReturnType<typeof resolveTextFill>;
   animation?: NativeTextAnimation; triggerKey?: number; transition?: string;
 }) {
-  const t = normalizeNativeTypography(typography);
-  const animatedLayout = transition && (t.sizing === 'auto-width' || t.sizing === 'auto-height') ? {
-    width: t.sizing === 'auto-width' ? 'max-content' : '100%', height: 'auto',
-    position: 'absolute' as const, left: '50%', top: '50%', translate: '-50% -50%',
-  } : {};
-  const lineHeight = t.lineHeightUnit === 'auto' ? 'normal' : t.lineHeightUnit === 'px' ? t.lineHeight + 'px'
-    : (t.lineHeight * t.size / (t.lineHeightUnit === 'percent' ? 100 : 1)) + 'px';
-  const style = { ...nativeTypographyCss(typography), ...(transition ? { lineHeight } : {}), ...animatedLayout,
+  const style = { ...nativeTypographyCss(typography), ...(transition ? animatedTextLayout(typography) : {}),
     transition, ...useAuthoredFontCss(font, text, Boolean(transition)), ...nativeTextPaintStyle(paint),
     ...(runs?.length ? { textDecorationLine: undefined } : {}) };
   if (!animation || animation.effect === 'none') return <span dir="auto" data-native-text style={style}>

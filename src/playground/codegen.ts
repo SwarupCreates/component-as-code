@@ -1,9 +1,13 @@
+import effectSource from './LayerEffects.tsx?raw';
+import { hasEffects, sourceOverflow } from './effectModel';
+import { compileTextFrames, motionStylesheets } from './textCompiler';
+import { hasStateText, textTransitionProperties } from './stateTypography';
 import { nativeTextColor, nativeTypographyCss, resolveTextFill, textProbeContent, textProbeStyle } from './nativeTextModel';
 import { nativeRangeCss } from './NativeTextSpans';
 import { nativeTextPieces } from './nativeTextRuns';
 import { localFontDependency, type LocalFontDependency } from './localFontExport';
 import { nativeTextAnimationCss, segmentNativeText } from './nativeTextAnimation';
-import { googleFontStylesheetUrl, nativeTextFontCss, nativeTextFontStack } from './googleFonts';
+import { nativeTextFontCss, nativeTextFontStack } from './googleFonts';
 import {
   buildPlaybackHook,
   buildMotionHelpers,
@@ -86,32 +90,41 @@ type LayerCodeParts = {
   jsxBlock: string;
   animeAnimateBlock?: string;
   textProbe?: string;
+  textMotion?: ReturnType<typeof compileTextFrames>;
+  textTiming?: string;
 };
 
-function buildNativeTextContent(layer: Extract<LayerBase, { kind: 'text' }>, start = 0, end = layer.text.length) {
+function buildNativeTextContent(layer: Extract<LayerBase, { kind: 'text' }>, start = 0, end = layer.text.length, motion?: string, timing?: string) {
   const literal = (value: string) => '{' + JSON.stringify(value) + '}';
   if (!layer.runs?.length) return literal(layer.text.slice(start, end));
   return nativeTextPieces(layer.text, layer.runs, start, end).map(piece => {
     const text = layer.text.slice(piece.start, piece.end);
+    if (motion) {
+      const run = motion + '.runs[' + layer.runs!.findIndex(r=>r.id===piece.id) + ']';
+      const style = timing ? '{{ ...'+run+'.style, transition: '+timing+' }}' : '{'+run+'.style}';
+      return '<span key={'+run+'.key} data-text-run={'+JSON.stringify(piece.id)+'} style='+style+'>'+literal(text)+'</span>';
+    }
     if (!layer.typography?.underline && !layer.typography?.strikethrough && !Object.keys(piece.style).length) return literal(text);
     const css = { ...nativeRangeCss(piece.style, layer.typography), ...(piece.style.font ? nativeTextFontCss(piece.style.font, text) : {}) };
     return '<span data-text-run={' + JSON.stringify(piece.id) + '} style={' + JSON.stringify(css) + '}>' + literal(text) + '</span>';
   }).join('');
 }
 
-function buildNativeTextJsx(layer: Extract<LayerBase, { kind: 'text' }>, stateKey: string, frame: string, ts: boolean): string {
+function buildNativeTextJsx(layer: Extract<LayerBase, { kind: 'text' }>, stateKey: string, frame: string, ts: boolean, motion?: string, timing?: string): string {
   const css = JSON.stringify({ ...nativeTypographyCss(layer.typography), ...nativeTextFontCss(layer.font, layer.text),
     ...(layer.runs?.length ? { textDecorationLine: undefined } : {}) });
   const paint = layer.runs?.length ? `, '--cac-text-fill': ${frame}.textFill, '--cac-text-fill-opacity': ${frame}.textFillOpacity` : '';
-  const style = `{{ ...${css}, color: ${frame}.textColor${paint} }${paint && ts ? ' as React.CSSProperties' : ''}}`;
+  const style = motion ? `{{ ...${motion}.style, transition: ${timing} }}` : `{{ ...${css}, color: ${frame}.textColor${paint} }${paint && ts ? ' as React.CSSProperties' : ''}}`;
   const animated = layer.animation && layer.animation.effect !== 'none' ? layer.animation : null;
-  if (!animated) return '        <span dir="auto" style=' + style + '>' + buildNativeTextContent(layer) + '</span>';
+  const content = (start = 0, end = layer.text.length) => buildNativeTextContent(layer,start,end,motion,timing);
+  const identity = motion ? ' key={'+motion+'.key} data-native-text' : '';
+  if (!animated) return '        <span dir="auto"'+identity+' style=' + style + '>' + content() + '</span>';
   let position = 0;
   const parts = segmentNativeText(layer.text, animated).map(item => {
     const alternate = item.decoyA ? '<span className="cac-native-text-decoy a" data-cac-decoy={' + JSON.stringify(item.decoyA) + '} /><span className="cac-native-text-decoy b" data-cac-decoy={' + JSON.stringify(item.decoyB) + '} />' : '';
     const start = position;
     position += item.text.length;
-    return '<span aria-hidden="true" className={' + JSON.stringify('cac-native-text-unit ' + item.effect) + '} style={{animationDelay:' + JSON.stringify(item.delay + 'ms') + '}}><span className="cac-native-text-actual">' + buildNativeTextContent(layer, start, position) + '</span>' + alternate + '</span>';
+    return '<span aria-hidden="true" className={' + JSON.stringify('cac-native-text-unit ' + item.effect) + '} style={{animationDelay:' + JSON.stringify(item.delay + 'ms') + '}}><span className="cac-native-text-actual">' + content(start, position) + '</span>' + alternate + '</span>';
   }).join('');
   return '        <><style>{' + JSON.stringify(nativeTextAnimationCss) + '}</style><span dir="auto" key={' + stateKey + '} aria-label={' + JSON.stringify(layer.text) + '} data-text-animation={' + JSON.stringify(animated.effect) + '} style=' + style + '>' + parts + '</span></>';
 }
@@ -129,16 +142,25 @@ function buildLayerCode(
   const varName = `layer${idx + 1}States`;
   const activeVar = `${varName}Current`;
   const reflected = hasArtworkReflection(project.states, layer.id);
-  const reflectionOpen = reflected
-    ? `          <div data-artwork-reflection style={{ position: 'absolute', inset: 0, transform: ${activeVar}.reflection, transition: 'none' }}>\n`
+  const effects = hasEffects(project.states, layer.id);
+  const frames = effects && project.states.map((state,i) => [state.id, resolveLayerProps(project.states,i,layer.id).effects ?? []]);
+  const effectOpen = frames
+    ? `          <LayerEffects overflow={${sourceOverflow(project.states,project.layers,layer)}} effects={Object.fromEntries(${JSON.stringify(frames)})[${stateKeyExpr}] ?? []} timing={txState.config.animation === 'smart-animate' ? layerCssTiming(${layerKey}) : undefined}>\n`
     : '';
-  const reflectionClose = reflected ? '          </div>\n' : '';
+  const reflectionOpen = (reflected
+    ? `          <div data-artwork-reflection style={{ position: 'absolute', inset: 0, transform: ${activeVar}.reflection, transition: 'none' }}>\n`
+    : '') + effectOpen;
+  const reflectionClose = (effects ? '          </LayerEffects>\n' : '') + (reflected ? '          </div>\n' : '');
   const reflectionFrame = (props: Parameters<typeof artworkReflection>[0]) =>
     reflected ? `      reflection: ${JSON.stringify(artworkReflection(props))},\n` : '';
   const defaultKey = JSON.stringify(project.states[interactionStates(project.states).base].id);
   const expr = `${varName}[${stateKeyExpr}] ?? ${varName}[${defaultKey}]`;
 
   if (layer.kind === 'group' || layer.kind === 'text') {
+    const textMotion = layer.kind === 'text' && hasStateText(layer,project.states) ? compileTextFrames(project,layer) : undefined;
+    const motion = textMotion ? varName+'Text' : undefined;
+    const timing = textMotion ? varName+'Transition' : undefined;
+    const textLayer = layer.kind === 'text' && textMotion ? { ...layer, runs:textMotion.states[0].tracks } : layer;
     const entries = project.states.map((st, sIdx) => {
       const p = resolveLayerProps(project.states, sIdx, layer.id);
       const opacityVal = clamp(p.opacity ?? 1, 0, 1);
@@ -166,11 +188,15 @@ function buildLayerCode(
     const textProbe = intrinsic && layer.kind === 'text' ? (() => {
       const style = JSON.stringify({ ...nativeTypographyCss(layer.typography),
         ...nativeTextFontCss(layer.font, layer.text), ...textProbeStyle });
-      const width = sizing === 'auto-height' ? ` style={{ ...${style}, width: (${expr}).width }}` : ` style={${style}}`;
-      const content = buildNativeTextContent(layer) + `{${JSON.stringify(textProbeContent(layer.text).slice(layer.text.length))}}`;
+      const width = motion ? ` style={{ ...${motion}.style, ...${JSON.stringify(textProbeStyle)}${sizing === 'auto-height' ? ', width: ('+expr+').width' : ''} }}`
+        : sizing === 'auto-height' ? ` style={{ ...${style}, width: (${expr}).width }}` : ` style={${style}}`;
+      const content = buildNativeTextContent(textLayer.kind==='text' ? textLayer : layer,0,layer.text.length,motion) + `{${JSON.stringify(textProbeContent(layer.text).slice(layer.text.length))}}`;
       return `      <span ref={${varName}Probe} dir="auto" aria-hidden="true"${width}>${content}</span>`;
     })() : undefined;
-    const varBlock =
+    const textBlock = textMotion ? `  const ${motion} = (${JSON.stringify(
+      Object.fromEntries(textMotion.states.map(s=>[s.id,s.frame])), null, 2
+    )}${ts ? ' as Record<string, TextFrame>' : ''})[${stateKeyExpr}];\n` : '';
+    const varBlock = textBlock +
       `  const ${varName}${ts ? ': Record<string, GroupLayerFrame>' : ''} = {\n` +
       `${entries.join(',\n')}\n` +
       `  };\n` +
@@ -178,8 +204,9 @@ function buildLayerCode(
         ? `  const [${varName}Probe, ${varName}Metrics] = useNativeTextFrame();\n` +
           `  const ${activeVar} = fitNativeTextFrame(${expr}, ${varName}Metrics, ${sizing === 'auto-width'});`
         : `  const ${activeVar} = ${expr};`);
-    const measurement = { textProbe };
-    const inner = layer.kind === 'text' ? buildNativeTextJsx(layer, stateKeyExpr, activeVar, ts) : childrenJsx;
+    const textTiming = timing ? `  const ${timing} = textTransition(${layerKey});\n` : undefined;
+    const measurement = { textProbe, textMotion, textTiming };
+    const inner = textLayer.kind === 'text' ? buildNativeTextJsx(textLayer, stateKeyExpr, activeVar, ts, motion, timing) : childrenJsx;
     const indentedChildren = '\n' + reflectionOpen +
       (inner ? indentBlock(inner, reflected ? 4 : 2) + '\n' : '') + reflectionClose;
 
@@ -260,7 +287,7 @@ function buildLayerCode(
     const shapeDef = getShapeDefinition(shapeType);
 
     const nativePaint = nativePaintFrames(project.states, layer);
-    if (layer.kind === 'shape' && isBoxShape(shapeType) && !nativePaint && !needsVectorStrokeJoin(project.states, layer) && !reflected) {
+    if (layer.kind === 'shape' && isBoxShape(shapeType) && !nativePaint && !needsVectorStrokeJoin(project.states, layer) && !reflected && !effects) {
       const entries = project.states.map((st, sIdx) => {
         const p = resolveShapeLayerProps(project.states, sIdx, layer);
         const fillPaint = resolveLayerFillPaint(p);
@@ -329,7 +356,6 @@ function buildLayerCode(
             `            top: '50%',\n` +
             `            boxSizing: 'border-box',\n` +
             `            borderStyle: 'solid',\n` +
-            `            boxShadow: '0 7px 14px rgba(60, 57, 39, 0.13)',\n` +
             `          }}\n` +
             `        />`,
         };
@@ -345,7 +371,6 @@ function buildLayerCode(
             `  const ${initStyle} = useRef${ts ? '<cssProperties>' : ''}({\n` +
             `    position: 'absolute', left: '50%', top: '50%',\n` +
             `    boxSizing: 'border-box', borderStyle: 'solid',\n` +
-            `    boxShadow: '0 7px 14px rgba(60, 57, 39, 0.13)',\n` +
             `    width: ${activeVar}.width, height: ${activeVar}.height,\n` +
             `    marginLeft: ${activeVar}.marginLeft, marginTop: ${activeVar}.marginTop,\n` +
             `    opacity: ${activeVar}.opacity,\n` +
@@ -371,7 +396,6 @@ function buildLayerCode(
           `            left: '50%',\n` +
           `            top: '50%',\n` +
           `            boxSizing: 'border-box',\n` +
-          `            boxShadow: '0 7px 14px rgba(60, 57, 39, 0.13)',\n` +
           `            width: ${activeVar}.width,\n` +
           `            height: ${activeVar}.height,\n` +
           `            marginLeft: ${activeVar}.marginLeft,\n` +
@@ -389,7 +413,6 @@ function buildLayerCode(
 
     // Vector SVG geometric shape export
     const fillRule = layer.kind === 'path' ? layer.geometry.fillRule : shapeDef.fillRule ?? 'nonzero';
-    const isOpen = Boolean(shapeDef.isOpenPath);
     const aspect = layer.kind === 'path' ? ' preserveAspectRatio="none"' : '';
     const trimmed = layer.kind === 'path' && hasStrokeTrim(project.states, layer.id);
     const patterned = hasStrokePattern(project.states, layer.id);
@@ -497,9 +520,7 @@ function buildLayerCode(
       `  };\n` +
       `  const ${activeVar} = ${expr};`;
 
-    const svgStyleObj = isOpen || layer.kind === 'path'
-      ? `{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }`
-      : `{ display: 'block', width: '100%', height: '100%', overflow: 'visible', filter: 'drop-shadow(0 7px 14px rgba(60, 57, 39, 0.13))' }`;
+    const svgStyleObj = `{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }`;
     const fillRuleExpr = morphable ? `${activeVar}.fillRule` : JSON.stringify(fillRule);
 
     if (engine === 'framer-motion') {
@@ -1077,7 +1098,7 @@ export function generateComponentCode(
   project: ComponentProject,
   format: 'tsx' | 'jsx',
   engine: MotionEngine = project.motionEngine ?? 'framer-motion',
-): { componentName: string; fileName: string; code: string; fontStylesheets: string[]; localFonts: LocalFontDependency[] } {
+): { componentName: string; fileName: string; code: string; fontStylesheets: string[]; localFonts: LocalFontDependency[]; textWarnings: string[] } {
   const ts = format === 'tsx';
   const started = performance.now();
   const componentName = componentExportName(project.fileName);
@@ -1107,10 +1128,10 @@ export function generateComponentCode(
   const indexById = new Map(visibleLayers.map((l, idx) => [l.id, idx]));
   const hasGroupLayer = visibleLayers.some(l => l.kind === 'group' || l.kind === 'text');
   const hasBoxShapeLayer = visibleLayers.some(
-    l => l.kind === 'shape' && isBoxShape(resolveShapeType(l)) && !nativePaintFrames(project.states, l) && !needsVectorStrokeJoin(project.states, l) && !hasArtworkReflection(project.states, l.id),
+    l => l.kind === 'shape' && isBoxShape(resolveShapeType(l)) && !nativePaintFrames(project.states, l) && !needsVectorStrokeJoin(project.states, l) && !hasArtworkReflection(project.states, l.id) && !hasEffects(project.states, l.id),
   );
   const hasVectorShapeLayer = visibleLayers.some(
-    l => l.kind === 'path' || (l.kind === 'shape' && (!isBoxShape(resolveShapeType(l)) || nativePaintFrames(project.states, l) || needsVectorStrokeJoin(project.states, l) || hasArtworkReflection(project.states, l.id))),
+    l => l.kind === 'path' || (l.kind === 'shape' && (!isBoxShape(resolveShapeType(l)) || nativePaintFrames(project.states, l) || needsVectorStrokeJoin(project.states, l) || hasArtworkReflection(project.states, l.id) || hasEffects(project.states, l.id))),
   );
   const hasSvgLayer = visibleLayers.some(l => l.kind === 'icon');
   const partsById = new Map<string, LayerCodeParts>();
@@ -1129,6 +1150,10 @@ export function generateComponentCode(
   const rootLayers = getRootLayers(visibleLayers);
   const rootJsxBlocks = rootLayers.map(root => buildRecursive(root).jsxBlock);
   const layerParts = visibleLayers.map(l => partsById.get(l.id)!);
+  const motionFrames = layerParts.flatMap(p=>p.textMotion ? [p.textMotion] : []);
+  const withEffects = visibleLayers.some(layer => hasEffects(project.states,layer.id));
+  const hasTextMotion = motionFrames.length>0;
+  const textWarnings = [...new Set(motionFrames.flatMap(m=>m.warnings))];
   const textProbes = layerParts.flatMap(layer => layer.textProbe ? [layer.textProbe] : []);
   const hasArtworkPaint = rootJsxBlocks.some(block => block.includes('<ArtworkPaintLayers '));
   const hasGeometryPaint = rootJsxBlocks.some(block => block.includes('<NativePaintLayers '));
@@ -1143,18 +1168,19 @@ export function generateComponentCode(
         : '';
 
   const hooks =
-    engine === 'animejs' || hasNativePaint || textProbes.length
+    engine === 'animejs' || withEffects || hasNativePaint || textProbes.length
       ? 'useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore'
       : 'useEffect, useId, useRef, useState, useSyncExternalStore';
   const reactTypeImports = ts
-    ? `, type CSSProperties as cssProperties${hasNativePaint ? ', type ElementType' : ''}${decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
+    ? `, type CSSProperties as cssProperties${hasNativePaint ? ', type ElementType' : ''}${withEffects || decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
     : '';
   const fragmentImport = hasArtworkPaint || rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
-  const fontStacks = visibleLayers.flatMap(layer => layer.kind === 'text' ? [
+  const textVariants = motionFrames.flatMap(m=>m.states.map(s=>s.resolved));
+  const fontStacks = [...visibleLayers,...textVariants].flatMap(layer => layer.kind === 'text' ? [
     ...nativeTextFontStack(layer.font, layer.text),
     ...(layer.runs ?? []).flatMap(run => run.style.font ? nativeTextFontStack(run.style.font, layer.text.slice(run.start, run.end)) : []),
   ] : []);
-  const fontStylesheets = [...new Set(fontStacks.filter(font => !font.localAsset).map(googleFontStylesheetUrl))];
+  const fontStylesheets = motionStylesheets(fontStacks, textVariants);
   const localFonts = [...new Map(fontStacks.flatMap(font => {
     const local = localFontDependency(font);
     return local ? [[local.id, local] as const] : [];
@@ -1374,7 +1400,7 @@ export function generateComponentCode(
     `${stateMachineBody}\n\n` +
     `${rootVars}\n` +
     (layerVarSection ? `\n${layerVarSection}\n` : '') +
-    (needsCssStrokeTrim || hasNativePaint
+    (withEffects || needsCssStrokeTrim || hasNativePaint || hasTextMotion
       ? `  const layerCssTiming = (id${ts ? ': string' : ''}) => {\n` +
         `    const config = txState.config;\n` +
         `    const layer = (txState.directionSign === -1 ? config.layerTiming?.reverse : config.layerTiming?.forward)?.[id]?.motion;\n` +
@@ -1382,6 +1408,12 @@ export function generateComponentCode(
         `    if (timing.durationMs || timing.delayMs) return timing.durationMs + 'ms ' + timing.timing + ' ' + timing.delayMs + 'ms';\n` +
         `  };\n`
       : '') +
+    (hasTextMotion
+      ? `  const textTransition = (id${ts ? ': string' : ''}) => {\n` +
+        `    const timing = txState.config.animation === 'smart-animate' && layerCssTiming(id);\n` +
+        `    return timing ? ${JSON.stringify(textTransitionProperties)}.map(p => p+' '+timing).join(', ') : 'none';\n  };\n`
+      : '') +
+    layerParts.map(p => p.textTiming).join('') +
     (needsCssStrokeTrim
       ? `  const trimCssTransition = (id${ts ? ': string' : ''}) => {\n` +
         `    const value = layerCssTiming(id);\n` +
@@ -1425,7 +1457,9 @@ export function generateComponentCode(
     "  media?.addEventListener('change', notify);\n" +
     "  return () => media?.removeEventListener('change', notify);\n" +
     '}\n\n' +
-    buildMotionHelpers(engine, ts, needsCssStrokeTrim || hasNativePaint) +
+    buildMotionHelpers(engine, ts, withEffects || needsCssStrokeTrim || hasNativePaint || hasTextMotion) +
+    (withEffects ? effectSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0]
+      .replace('export function', 'function').replace(/\/\*ts\*\/([\s\S]*?)\/\*end\*\//g, ts ? '$1' : '') : '') +
     (hasNativePaint ? buildNativePaintRenderer(ts, decorated, hasArtworkPaint, hasGeometryPaint) : '') +
     (textProbes.length ? `
 ${nativeTextObserverSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0].replace('export function', 'function')
@@ -1449,13 +1483,15 @@ function fitNativeTextFrame(frame${ts ? ': GroupLayerFrame' : ''}, metrics${ts ?
 ` : '') +
     '\n\n';
 
-  const code = imports + tsFrameTypes + propsType + motionPreamble + buildPlaybackHook(ts) + body;
+  const textTypes = ts && hasTextMotion ? 'type TextSpan = { key: string; style: cssProperties & Record<string, unknown> };\ntype TextFrame = TextSpan & { runs: TextSpan[] };\n' : '';
+  const code = imports + textTypes + tsFrameTypes + propsType + motionPreamble + buildPlaybackHook(ts) + body;
   performance.measure(`cac:compile:${engine}:${format}`, { start: started, end: performance.now() });
   return {
     componentName,
     fileName,
     code,
     fontStylesheets,
+    textWarnings,
     localFonts,
   };
 }

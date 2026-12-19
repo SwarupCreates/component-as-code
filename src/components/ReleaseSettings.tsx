@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { m } from 'motion/react';
+import { AnimatedSegmentedControl } from './AnimatedSegmentedControl';
 import { channel, choose, controller, repo, type Native } from '../releases';
 import { useLayoutMotion } from '../motion';
 import { Icon } from './Icon';
@@ -9,7 +10,7 @@ import './releaseSettings.css';
 
 const desktop: Native | undefined = __CAC_NATIVE__ && !__CAC_CI__ ? {
   version: async()=> (await import('../nativeUpdates')).desktop.version(),
-  verify: async v=> (await import('../nativeUpdates')).desktop.verify(v),
+  verify: async (v,n)=> (await import('../nativeUpdates')).desktop.verify(v,n),
   download: async cb=> (await import('../nativeUpdates')).desktop.download(cb),
   install: async()=> (await import('../nativeUpdates')).desktop.install(),
 } : undefined;
@@ -23,7 +24,7 @@ export function useReleases(starting:boolean,prepare:()=>string|undefined) {
   useEffect(()=>{
     if (!starting && service.native && service.snapshot().phase==='idle') void service.check();
   },[starting,service]);
-  return {service,data,dismissed,dismiss,...choose(data.releases,data.version)};
+  return {service,data,dismissed,dismiss,...choose(data.releases,data.version,data.nightly)};
 }
 
 export type Model = ReturnType<typeof useReleases>;
@@ -89,13 +90,13 @@ function Entry({release, current=false, published=false, expanded=false}:{
 }
 
 export function ReleaseSettings({model,openNotes}:{model:Model;openNotes:boolean}) {
-  const {data,service,latest,canary}=model;
+  const {data,service,latest}=model;
   const {version,phase,error,releases}=data;
   const motion=useLayoutMotion();
   useEffect(()=>{if(service.snapshot().phase==='idle')void service.check();},[service]);
   const release=latest ?? local.find(r=>r.version===version);
   const past=[...releases,...local.filter(r=>!releases.some(p=>p.version===r.version))]
-    .filter(r=>r.version!==release?.version).slice(0,10);
+    .filter(r=>r.version!==release?.version && (data.nightly || channel(r.version)!=='nightly')).slice(0,10);
   return <m.div className="personalize-body release-settings" role="tabpanel" aria-label="Settings"
     initial={motion?{opacity:0,x:6}:false} animate={{opacity:1,x:0}} transition={{duration:.16}}>
     <dl>
@@ -103,8 +104,14 @@ export function ReleaseSettings({model,openNotes}:{model:Model;openNotes:boolean
       <dt><Icon name="channel" size={18}/>Channel</dt><dd>{__CAC_CI__?'CI build':channel(version)}</dd>
       <dt><Icon name="installed" size={18}/>{__CAC_NATIVE__?'Installed':'Web build'}</dt><dd>{version}</dd>
       <dt><Icon name="latest" size={18}/>Latest release</dt><dd>{latest?.version ?? (phase==='checking'?'Checking…':'Unavailable')}</dd>
-      {canary && <><dt><Icon name="canary" size={18}/>Canary</dt><dd>{canary.version}</dd></>}
     </dl>
+    {service.native && <AnimatedSegmentedControl<'stable'|'nightly'>
+      ariaLabel="Update channel" className="release-tabs" tone="primary-container" arrowNavigation
+      value={data.nightly?'nightly':'stable'} onChange={v=>void service.selectNightly(v==='nightly')}
+      options={[{value:'stable',label:'Stable',disabled:service.locked()},
+        {value:'nightly',label:'Nightly',disabled:service.locked()}]}/>}
+    {service.native && !data.nightly && channel(version)==='nightly' && !model.newer &&
+      <p>Stable updates resume when a newer stable build ships. No downgrade.</p>}
     <div className="update-status">
       {error && <p role="status">{error}</p>}
       {service.native && phase==='current' && <p role="status">Up to date</p>}

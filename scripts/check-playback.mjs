@@ -69,6 +69,8 @@ async function open(browser,url,project,reduce=false) {
   page.on('console',m=>{if(m.text().includes('Stopped immediate')) warnings.push(m.text());});
   await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/,r=>r.abort());
   await page.addInitScript(project=>{
+    // Make the simulated device available when playback registers its polling loop.
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});
     window.links=[];
     window.open=(...args)=>window.links.push(args);
     if(project){

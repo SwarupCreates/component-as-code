@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - feature/firstcommit-v1.0
-      - develop
   workflow_dispatch:
 
 permissions:
@@ -17,6 +15,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,6 +25,7 @@ jobs:
         with:
           node-version: 22.12.0
           cache: npm
+      - run: node -e "if (require('./package.json').version.includes('-')) process.exit(1)"
       - run: npm ci
       - run: npm run build:pages
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

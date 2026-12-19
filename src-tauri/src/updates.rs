@@ -14,11 +14,18 @@ type Result<T> = std::result::Result<T, &'static str>;
 #[derive(Default)]
 pub struct Pending(Mutex<Option<(Update, Option<Vec<u8>>)>>);
 
-fn compatible(current: &Version, next: &Version) -> bool {
+fn nightly(v: &Version) -> bool {
+    v.pre.as_str().strip_prefix("nightly.").is_some_and(|n|
+        !n.is_empty() && n != "0" && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn compatible(current: &Version, next: &Version, opt_in: bool) -> bool {
     let track = |v: &Version| match v.pre.as_str().split('.').next() {
         Some("") => 4, Some("rc") => 3, Some("beta") => 2, Some("alpha") => 1, _ => 0,
     };
-    track(current)>0 && track(next)>=track(current) && next.build.is_empty()
+    let eligible = next.pre.is_empty() || (opt_in && nightly(next))
+        || (track(current)>0 && track(next)>=track(current));
+    (nightly(current) || track(current)>0) && eligible && next.build.is_empty()
         && next.cmp_precedence(current).is_gt()
 }
 
@@ -93,10 +100,10 @@ where F: std::future::Future<Output = std::result::Result<Vec<u8>, FetchError>> 
     Err(NETWORK)
 }
 
-async fn discover(app: &AppHandle, version: &str) -> Result<Update> {
+async fn discover(app: &AppHandle, version: &str, opt_in: bool) -> Result<Update> {
     let next = Version::parse(version).map_err(|_| INVALID)?;
     if !cfg!(all(target_os="windows",target_arch="x86_64",not(debug_assertions)))
-        || !compatible(&app.package_info().version, &next) { return Err(INVALID) }
+        || !compatible(&app.package_info().version, &next, opt_in) { return Err(INVALID) }
     let root = format!("{BASE}/v{next}");
     let endpoint = format!("{root}/latest.json");
     let client = transport(reqwest::Client::builder()).timeout(Duration::from_secs(15))
@@ -122,11 +129,11 @@ async fn discover(app: &AppHandle, version: &str) -> Result<Update> {
 }
 
 #[tauri::command]
-pub async fn check_update(app: AppHandle, pending: State<'_, Pending>, version: String) -> Result<()> {
+pub async fn check_update(app: AppHandle, pending: State<'_, Pending>, version: String, nightly: bool) -> Result<()> {
     let mut slot = pending.0.try_lock().map_err(|_| BUSY)?;
     if matches!(*slot, Some((_, Some(_)))) { return Err(BUSY); }
     *slot = None;
-    let update = tokio::time::timeout(metadata_budget(), discover(&app, &version))
+    let update = tokio::time::timeout(metadata_budget(), discover(&app, &version, nightly))
         .await.map_err(|_| TIMEOUT)??;
     *slot = Some((update,None));
     Ok(())
@@ -158,8 +165,17 @@ mod tests {
     #[test]
     #[ignore = "requires local delivery assets signed with the configured release key"]
     fn signed_delivery() {
+        verify_delivery(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../delivery"),env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    #[ignore = "requires downloaded public v0.1.0 assets"]
+    fn signed_stable_fixture() {
+        verify_delivery(std::env::var_os("CAC_STABLE_FIXTURE").unwrap().into(),"0.1.0");
+    }
+
+    fn verify_delivery(dir: std::path::PathBuf, version: &str) {
         use std::fs::{read,read_to_string};
-        let dir=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../delivery");
         let config:Value=serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let key=config["plugins"]["updater"]["pubkey"].as_str().unwrap();
         let mut data=read(dir.join("latest.json")).unwrap();
@@ -167,7 +183,6 @@ mod tests {
         let manifest=verified_json(&data,&sig,key).unwrap();
         data[0]^=1;
         assert!(verified_json(&data,&sig,key).is_err());
-        let version=env!("CARGO_PKG_VERSION");
         assert_eq!(manifest["version"],version);
         let target=&manifest["platforms"]["windows-x86_64"];
         let file=format!("CAC-{version}-windows-x64-setup.exe");
@@ -232,7 +247,7 @@ mod tests {
             .plugin(tauri_plugin_updater::Builder::new().build()).build(context).unwrap();
         tauri::async_runtime::block_on(async {
             let start = std::time::Instant::now();
-            let update = tokio::time::timeout(metadata_budget(), discover(app.handle(),"0.1.0-alpha.4"))
+            let update = tokio::time::timeout(metadata_budget(), discover(app.handle(),"0.1.0-alpha.4",false))
                 .await.unwrap().unwrap();
             println!("Authenticated discovery {:?}", start.elapsed());
             let start = std::time::Instant::now();
@@ -245,15 +260,26 @@ mod tests {
     #[test]
     fn channel_and_downgrade_guard() {
         let v=|s| Version::parse(s).unwrap();
-        assert!(compatible(&v("0.1.0-alpha.5"),&v("0.1.0")));
+        let stable = |a: &Version,b: &Version| compatible(a,b,false);
+        let first=v("0.2.0-nightly.2");
+        let later=v("0.2.0-nightly.10");
+        assert!(!stable(&v("0.1.0"),&later));
+        assert!(compatible(&v("0.1.0"),&first,true));
+        assert!(compatible(&first,&later,true));
+        assert!(!compatible(&later,&first,true));
+        assert!(!compatible(&later,&later,true));
+        assert!(!stable(&first,&later));
+        assert!(stable(&later,&v("0.2.0")));
+        assert!(!stable(&later,&v("0.1.1")));
+        assert!(stable(&v("0.1.0-alpha.5"),&v("0.1.0")));
         for s in ["0.1.0","0.0.9","0.1.0-alpha.5","0.2.0-canary.1","0.2.0-beta.1","0.2.0-rc.1"] {
-            assert!(!compatible(&v("0.1.0"),&v(s)));
+            assert!(!stable(&v("0.1.0"),&v(s)));
         }
         let current=v("0.1.0-alpha.2");
         for s in ["0.1.0-alpha.1","0.1.0-alpha.2","1.0.0-canary.1","0.1.0+other"] {
-            assert!(!compatible(&current,&v(s)));
+            assert!(!stable(&current,&v(s)));
         }
-        for s in ["0.1.0-alpha.10","0.1.0-beta.1","0.1.0-rc.1","0.1.0"] {assert!(compatible(&current,&v(s)));}
-        assert!(!compatible(&v("0.1.0"),&v("1.0.0-alpha.1")));
+        for s in ["0.1.0-alpha.10","0.1.0-beta.1","0.1.0-rc.1","0.1.0"] {assert!(stable(&current,&v(s)));}
+        assert!(!stable(&v("0.1.0"),&v("1.0.0-alpha.1")));
     }
 }

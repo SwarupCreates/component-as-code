@@ -1,5 +1,9 @@
 # Approved delivery roadmap
 
+## REL-03
+
+Mandatory protected Nightly distribution starts with 0.2.0-nightly.1 after UX-INSPECTOR-01 technical verification. Inspector manual review remains pending. DES-EFX-02A is next. Keep public v0.1.0 and main independent.
+
 ## Execution order
 
 1. 7R.4M-A3 state typography, technically complete.
@@ -15,11 +19,16 @@
    - UX-LOAD-01-R2 [interface entrances](design.md#interface-entrances) technically verified. Manual acceptance pending.
 9. [Windows distribution](distribution.md) · APP-01A accepted 59/59 and alpha.2 preliminary 10/10. Alpha.3 tagged but unpublished. Signed alpha.4 verified. Original alpha.2 timed out. User completed genuine OTA from corrected alpha.2.1 to alpha.4.
    - APP-OTA-R1, UX-SETTINGS-01-R1 and REL-01 accepted for verified scope. Alpha.5 passed 20/20 with direct OTA from alpha.4.
-   - REL-02 authorized for the first [regular early-access v0.1.0](release-process.md). Protected publication and direct alpha.5 upgrade acceptance precede typography work.
-10. 7R.4M-A4–A5 animated typography export parity and acceptance.
+   - REL-02 [v0.1.0](distribution.md) published as Latest. Direct alpha.5 discovery verified. User accepted OTA 10/10. UX-LOAD-01-R3 accepted 7/7.
+10. 7R.4M-A4 accepted 8/8 and [7R.4M-A5](text-motion.md#a5-generated-applications) accepted 4/4. [DES-EFX-01](effects.md) accepted 10/10. UX-INSPECTOR-01 technically verified, [manual acceptance pending](overnight-review.md).
+    - DES-EFX-02A follows the inspector correction. Complete outstanding effect types and verify switching in the shared accordion.
+    - DES-EFX-02B adds progressive layer and background blur.
 11. 7R.4M-B state-triggered Text Motion presets.
-12. 7R.4M-C interaction scopes, Flex Ripple and Text Pressure.
-13. 7R.4M-D integrated Text Motion verification.
+12. [Independent text interactions](text-motion.md#approved-region-interactions--future-work)
+    - 7R.4M-C1 word, grapheme and selected-range targets.
+    - 7R.4M-C2 Flex Ripple and configurable proximity targeting.
+    - 7R.4M-C3 depth-of-field typography and combined focus effects.
+13. 7R.4M-D cross-engine export verification for supported generated interactions.
 14. 7R.5 comprehensive regression, including WOFF2 metadata compatibility and deferred manual acceptance.
 15. WEB-01 Home and Components experience.
 16. Responsive layout, advanced geometry, production and multi-framework exports, performance, portability, cloud and the community registry in dependency order.

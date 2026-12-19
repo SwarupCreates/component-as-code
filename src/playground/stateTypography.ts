@@ -94,3 +94,13 @@ export function editSharedText(project: ComponentProject, layer: NativeTextLayer
   const committedRuns = hasTextEdits && text === layer.text && runs === layer.runs ? [...(runs ?? [])] : runs;
   return { ...project, states, layers: project.layers.map(item => item.id === layer.id ? { ...layer, text, runs: committedRuns } : item) };
 }
+
+export const textTransitionProperties = ['font-variation-settings', 'font-size', 'letter-spacing', 'line-height', 'color'];
+export function hasStateText(layer: NativeTextLayer, states: ComponentState[]) {
+  return states.some(state => {
+    if (state.isBase) return false;
+    const props = state.layers[layer.id];
+    return props && (props.textTypography || props.textFont !== undefined || props.textAxes || props.textRuns?.length ||
+      props.textFill !== undefined || props.textFillOpacity !== undefined);
+  });
+}

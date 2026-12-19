@@ -1,3 +1,4 @@
+import { InspectorSection } from '../components/InspectorSection';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
@@ -45,10 +46,7 @@ export function LayoutControls({ layers, selection, onAction, position, rotation
       <Icon name={icon} size={18} className={action === 'flipY' ? 'layout-flip-vertical' : undefined} />
     </button>);
   return <section className="prop-group position-controls" aria-label="Position and alignment">
-    <div className="prop-group-head">
-      <h5>Position</h5>
-      {center}
-    </div>
+    <InspectorSection title="Position"  actions={center}>
     <div className="position-alignment">
       <MaterialSelect
         label="Alignment reference"
@@ -68,5 +66,6 @@ export function LayoutControls({ layers, selection, onAction, position, rotation
       <div className="layout-actions" role="group" aria-label="Flip and rotate artwork">{buttons(orientation)}</div>
     </div>
     {unavailable && <p className="coord-hint" role="status">This selection has no eligible bounds for that action.</p>}
+    </InspectorSection>
   </section>;
 }

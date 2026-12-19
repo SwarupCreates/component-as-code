@@ -113,6 +113,7 @@ export type SvgGraphic = {
 };
 
 export type LayerProps = {
+  effects?: import('./effectModel').LayerEffect[];
   flipX?: boolean;
   flipY?: boolean;
   x: number;

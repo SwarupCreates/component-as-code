@@ -1,5 +1,9 @@
 # Working on Component as Code
 
+## Mandatory Nightly distribution
+
+After each major technically verified feature checkpoint, document evidence and outstanding manual review, synchronize the next stable target's increasing X.Y.Z-nightly.N version, refresh handoff last and commit and push the reviewed feature branch. Require green CI, tag the exact validated revision once and dispatch the existing Windows workflow on feature/firstcommit-v1.0. Review clean artifacts and obtain protected approval before signing and publishing a prerelease with Latest disabled. Verify published signatures, checksums and discovery. Stop for build, relevant test, integrity or critical security failures. Batch minor CSS work. Never auto-merge to main or promote CI artifacts. Stable requires separate manual approval. Follow [distribution](docs/distribution.md).
+
 Keep one canonical project document. Its engine drives authored Preview and defaults the export target. A temporary Export selection changes only generated output. Preserve shared Design rendering, capability diagnostics and original authored data during conversion. Use [the engine architecture](docs/engines.md) and [approved roadmap](docs/roadmap.md) for runtime and milestone scope.
 
 Read [handoff.md](handoff.md) first when starting or resuming work. Check the current branch and working tree, including untracked files, before editing. The handoff describes the last reviewed snapshot. Later edits in the checkout may already advance it.

@@ -1,3 +1,4 @@
+import { InspectorReveal } from '../components/InspectorSection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { NumberInput } from '../components/PrecisionInput';
@@ -310,7 +311,7 @@ export function CurveEditor({
               <Icon name="edit" size={14} />
             </button>
           </div>
-          {showCoordinates && (
+          <InspectorReveal open={showCoordinates}>
             <div className="precision-grid">
               {bezierFields.map((name, index) => {
                 const horizontal = index % 2 === 0;
@@ -325,7 +326,7 @@ export function CurveEditor({
                   }} />;
               })}
             </div>
-          )}
+          </InspectorReveal>
 
           <button
             type="button"

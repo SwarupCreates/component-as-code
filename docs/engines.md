@@ -1,5 +1,17 @@
 # Project animation engines
 
+## Layer effects export
+
+The compiler emits [LayerEffects](../src/playground/LayerEffects.tsx) only for visible layers with authored effect slots in at least one variant. It strips the annotated TypeScript spans for JSX and embeds resolved variant lists and overflow allowances. The same renderer wraps live artwork, including nested groups and text. Shape exports with effects take the vector path so the shadow follows actual coverage. Artwork with no effect list emits no effects runtime. Imported SVG filters stay inside their original artwork.
+
+| Driver | TSX starter | JSX starter | Effect playback |
+| --- | --- | --- | --- |
+| Framer Motion | Chromium + WebKit pass | Chromium + WebKit pass | Animated |
+| Anime.js | Chromium + WebKit pass | Chromium + WebKit pass | Animated |
+| CSS | Chromium + WebKit pass | Chromium + WebKit pass | Animated |
+
+[DES-EFX-01 fixture](../scripts/check-layer-effects.mjs) builds extracted ZIPs using the workspace dependency cache. All 12 runs sampled changing offsets, blur and spread, reversed before settling and checked final offset, spread and color. Tests also check strict TSX and CSS dependency isolation. CSS exports use React, native SVG and the browser timing API. Effects share the CSS timing channel including delay, stagger, custom easing and sampled springs. Driver transform physics can differ. See [composition and fallback rules](vector-architecture.md#layer-and-group-effects).
+
 ## Canonical document and authoring
 
 `ComponentProject` is the versioned editable document. Schema v3 retains the layer tree, shared geometry, appearance, typography and rich-text runs, state IDs and sparse overrides, interactions, timing, and asset references. `motionEngine` is the project's driver. The v1/v2 migration reader retains authored values and validates the engine at load. A missing or unrecognized engine uses Framer Motion. Generated code, dependency manifests and ZIP files are derived outputs.
@@ -10,7 +22,7 @@ New component chooses Framer Motion, Anime.js or CSS before creating a project. 
 
 Design and thumbnails render through the shared native canvas. The Playground state machine owns interaction dispatch and transition timing. The Preview driver registry binds the selected engine to the existing Framer, Anime.js or CSS renderer. React mounts just that driver, with the Anime.js package loaded on first Anime Preview. Switching drivers unmounts the old renderer. Anime.js pauses its active tweens during cleanup, Motion uses component lifetime, and CSS transitions follow DOM lifetime. CAC's interface spring animations continue to use Motion independently.
 
-Opening Export loads the compiler module. The selected project, resolved frame snapshots, format and compiler version determine the result. `compileProject` caches by immutable snapshot identity, engine, TSX/JSX and compiler version. Layer, state, engine, referenced asset or measured frame changes produce a new snapshot, and the cache releases old entries with their snapshot. Reopening an unchanged code view reuses its result. SVG-only source display generates its own module. Export and isolated Preview can explicitly request a component compilation from that view. Local asset binaries remain content-addressed and are fetched at the time of ZIP or Preview creation, so a cached source result does not cache license or availability decisions.
+Opening Export loads the compiler module. The selected project, resolved frame snapshots, format and compiler version determine the result. `compileProject` caches by immutable snapshot identity, engine, TSX/JSX and compiler version and loaded motion-face signature. Layer, state, engine, referenced asset or measured frame changes produce a new snapshot, and the cache releases old entries with their snapshot. Reopening an unchanged code view reuses its result. SVG-only source display generates its own module. Export and isolated Preview can explicitly request a component compilation from that view. Local asset binaries remain content-addressed and are fetched at the time of ZIP or Preview creation, so a cached source result does not cache license or availability decisions.
 
 The compiler uses the existing single-engine lowering, declares the driver dependency for Starter ZIPs, and attaches capability diagnostics. Playground Preview is the public playback surface. The isolated page remains an internal export-verification harness with the original HTTP sandbox, CSP, opaque origin, checked message channel, compiler, and font asset validation. Its sealed loader bundles supported runtimes for offline test execution. Export no longer ships its former launcher.
 
@@ -27,10 +39,14 @@ UI-QA-R5 adds a temporary Export engine target that starts with the project's sa
 | Compatible vector morph | Verified | Verified | Discrete geometry switch |
 | Stroke reveal, shared native typography and existing text animation | Verified | Verified | Verified |
 | Variable-font interpolation and rich-text state overrides in Playground | Focused A3 verification | Implemented, A3-specific raster parity pending | Implemented, A3-specific raster parity pending |
-| State typography in Standalone Preview and generated code | Shared-style fallback until A4 | Shared-style fallback until A4 | Shared-style fallback until A4 |
+| Generated state typography | TSX/JSX verified | TSX/JSX verified | TSX/JSX verified |
 | Current interaction model | Shared triggers and actions | Shared triggers and actions | Shared triggers and actions |
 
-The common trigger model covers click, drag, hover, press, pointer enter/leave, down/up, key/gamepad and delayed actions. Preview state typography diagnostics and export omissions are centralized in `engines.ts`. The capability matrix expresses observed support for currently authored cases. It does not promise parity for future graph triggers or arbitrary path topology.
+The common trigger model covers click, drag, hover, press, pointer enter/leave, down/up, key/gamepad and delayed actions. The capability summary lives in `engines.ts`. The text compiler adds per-face diagnostics.
+
+A4 emits [resolved text frames](text-motion.md#a4-compiler-contract) alongside geometry. The graph and playback hook choose the active state. The generated layer timing helper reads the existing forward/reverse motion specification, including inherited stagger, delay, duration, preset spring or custom Bézier. The text root and its spans share one transition string per layer. As in Preview, every driver uses browser transitions for font variation settings, metrics and color. This lets interrupted text retarget from computed values. Reduced motion and non-Smart-Animate changes bypass interpolation.
+
+Framer Motion drives transforms with its transition model. Anime.js retains its own easing and cancellation lifecycle. CSS uses browser transforms. Typography uses the existing sampled spring linear() curve, so native driver velocity and settling can differ. CSS output adds no animation dependency. [A5](text-motion.md#a5-generated-applications) verified all six installed starters in Chromium and WebKit. Sparse transitions inherit the named spring parameters during normalization. Explicit parameters win. Web-font compilation includes binary-verified axes referenced only by variant ranges. The signed desktop updater and native capabilities have no role in these exports. See [focused verification](../scripts/check-animated-typography.mjs). The capability matrix expresses observed support for currently authored cases. It does not promise parity for future graph triggers or arbitrary path topology.
 
 ## Pre-change trace
 

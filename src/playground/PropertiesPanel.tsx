@@ -1,6 +1,9 @@
+import { InspectorSection, InspectorReveal, InspectorItem, DisclosureIcon } from '../components/InspectorSection';
+import { AnimatePresence } from 'motion/react';
 import type { NativeTextAnimation, NativeTextFont, NativeTextTypography } from './types';
 import { engineCapabilities, getMotionEngineMeta } from './engines';
 import { NativeTypographyControls } from './NativeTypographyControls';
+import type { DropShadow } from './effectModel';
 import type { NativeTextRangeInspector } from './nativeTextRuns';
 import { resolveStateText } from './stateTypography';
 import { DEFAULT_TEXT_FILL, resolveTextFill } from './nativeTextModel';
@@ -110,7 +113,7 @@ type PropertiesPanelProps = {
   ) => void;
   onPatchLayer: (layerId: string, patch: Partial<LayerProps>) => void;
   onLayoutAction: (action: LayoutAction, reference: LayoutReference, label: string) => boolean;
-  onBatchPatchLayers: (layerIds: string[], patch: Partial<LayerProps>) => void;
+  onBatchPatchLayers: (layerIds: string[], patch: Partial<LayerProps> | ((props: LayerProps, index: number) => Partial<LayerProps>)) => void;
   onResetLayer: (layerId: string, prop: keyof LayerProps, ...additionalProps: (keyof LayerProps)[]) => void;
   onMoveOrder: (layerId: string, direction: -1 | 1) => void;
   onReparentOut?: (layerId: string) => void;
@@ -139,7 +142,8 @@ const precisionFields = {
   opacity: { label: 'Layer opacity', unit: '%', min: 0, max: 100, precision: { icon: 'contrast', description: 'Layer opacity percentage', decimals: 2 } },
 } as const satisfies Record<string, { label: string; unit: string; min?: number; max?: number; step?: number; precision: PrecisionOptions }>;
 
-function NativePaintField({ channel, paint, seed, onChange, active, onActivate, onDeactivate, pickerOpen, onPickerOpenChange }: {
+function NativePaintField({ controls, channel, paint, seed, onChange, active, onActivate, onDeactivate, pickerOpen, onPickerOpenChange }: {
+  controls?: React.ReactNode;
   channel: PaintChannel;
   paint: VectorPaint;
   seed: string;
@@ -329,7 +333,7 @@ function NativePaintField({ channel, paint, seed, onChange, active, onActivate, 
           add((start + end) / 2);
         }}><Icon name="add" size={16} /></button>
     </div>
-    {stops.map(stop => <div key={stop.id} className={'gradient-stop-row' + (stop.id === selected.id ? ' is-selected' : '')}
+    <AnimatePresence initial={false}>{stops.map(stop => <InspectorItem key={stop.id}><div className={'gradient-stop-row' + (stop.id === selected.id ? ' is-selected' : '')}
         onFocus={() => select(stop.id)} onClick={event => {
           if (event.target === event.currentTarget) select(stop.id);
         }}>
@@ -346,7 +350,7 @@ function NativePaintField({ channel, paint, seed, onChange, active, onActivate, 
           onClick={event => { event.stopPropagation(); remove(stop.id); }}>
           <Icon name="close" size={16} />
         </button>
-      </div>)}
+      </div></InspectorItem>)}</AnimatePresence>
   </>;
   const geometryControls = definition && <>
     <h5 className="gradient-settings-title">{title} gradient settings</h5>
@@ -377,14 +381,11 @@ function NativePaintField({ channel, paint, seed, onChange, active, onActivate, 
       swatch.current?.focus();
     }
   }}>
-    <div className="prop-group-head">
-      <h5>{title}</h5>
-      <div className="prop-group-head-actions">
+    <InspectorSection title={title} onCollapse={() => togglePicker(false)} actions={<>
         <button type="button" className={'none-paint-btn' + (isNone ? ' is-active' : '')}
           aria-label={`Set ${title} to none`} aria-pressed={isNone}
           onClick={() => isNone ? changeMode('solid') : onChange({ kind: 'none' })}>None</button>
-      </div>
-    </div>
+      </>}>
     <div className="color-hex-row paint-summary">
       <button ref={swatch} type="button" className={'swatch-picker swatch-picker-btn' + (isNone ? ' is-none' : '')}
         aria-label={title + ' color'} aria-expanded={pickerOpen} title={`Edit ${channel} paint`}
@@ -399,18 +400,20 @@ function NativePaintField({ channel, paint, seed, onChange, active, onActivate, 
       {!isNone && <PaintPercent label={title + (definition ? ' gradient opacity' : ' opacity')} value={opacity}
         onChange={alpha => definition ? patch(definition, alpha) : onChange({ kind: 'solid', color, opacity: alpha })} />}
     </div>
-    {pickerOpen && <div className="prop-spectrum-popover">
+    <InspectorReveal open={pickerOpen}><div className="prop-spectrum-popover">
       {modeControls}
       <ColorSpectrumPicker label={selected ? stopLabel(selected) : title} value={draftColor ?? color}
         showHexInput={false} showEyedropper={false}
         onChange={(value, { isDragging }) => isDragging ? setDraftColor(value) : setColor(value)} />
-      {gradientControls}
+      <InspectorReveal open={!!gradientControls}>{gradientControls}</InspectorReveal>
       <TypographyPopover id={settingsId} onDismiss={dismissSettings}
         content={settingsOpen && definition && settingsTrigger.current ? {
           label: title + ' gradient settings', anchor: settingsTrigger.current,
           sideBoundary: paintGroup.current ?? undefined, children: geometryControls,
         } : null} />
-    </div>}
+    </div></InspectorReveal>
+    {controls}
+    </InspectorSection>
   </div>;
 }
 
@@ -433,7 +436,77 @@ function PaintHex({ label, color, onChange }: { label: string; color: string; on
     }} /></HexField>;
 }
 
+function EffectsSection({ ids, states, stateIndex, apply }: {
+  ids: string[];
+  states: ComponentState[];
+  stateIndex: number;
+  apply: PropertiesPanelProps['onBatchPatchLayers'];
+}) {
+  const [open, setOpen] = useState<string>();
+  const stacks = ids.map(id => resolveLayerProps(states, stateIndex, id).effects ?? []);
+  const count = Math.max(...stacks.map(stack => stack.length));
+  function add() {
+    const newEffects = ids.map((): DropShadow => ({
+      id: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+      type: 'drop-shadow', visible: true, x: 0, y: 4, blur: 8, spread: 0,
+      color: '#000000', opacity: .2,
+    }));
+    apply(ids, (props, index) => ({ effects: [newEffects[index], ...(props.effects ?? [])] }));
+    setOpen(newEffects[0].id);
+  }
+  return <section className="prop-group layer-effects" aria-label="Effects">
+    <InspectorSection title="Effects" actions={<button type="button" className="layer-mini-btn" title="Add drop shadow" aria-label="Add drop shadow" onClick={add}>
+        <Icon name="add" size={18} />
+      </button>}>
+    <AnimatePresence initial={false}>{Array.from({ length: count }, (_, i) => {
+      const row = stacks.map(stack => stack[i]);
+      const effect = row.find(Boolean)!;
+      // Partial rows edit only layers that own the slot. Leave other variants inheriting.
+      const update = (change: (stack: DropShadow[]) => DropShadow[]) =>
+        apply(ids.filter((_,index) => row[index]), props => ({ effects: change(props.effects ?? []) }));
+      const mixed = (key: keyof DropShadow) => row.some(item => item?.[key] !== effect[key]);
+      const patch = (value: Partial<DropShadow>) => update(stack =>
+        stack.map((item, index) => i === index ? { ...item, ...value } : item));
+      const expanded = open === effect.id;
+      const hide = effect.visible && !row.some(item => item && !item.visible);
+      const toggle = hide ? 'Hide shadow' : 'Show shadow';
+      return <InspectorItem key={effect.id}><div className="effect-row">
+        <div className="effect-head">
+          <button type="button" aria-expanded={expanded} aria-controls={effect.id + "-settings"} onClick={() => setOpen(expanded ? undefined : effect.id)}>
+            <DisclosureIcon open={expanded}/>
+            Drop shadow{row.some(item => !item) ? ' (partial)' : ''}
+          </button>
+          <button type="button" className="layer-mini-btn" title={toggle} aria-label={toggle}
+            aria-pressed={mixed('visible') ? 'mixed' : effect.visible} onClick={() => patch({ visible: !hide })}>
+            <Icon name={hide ? 'eye' : 'eyeOff'} size={16}/>
+          </button>
+          <button type="button" className="layer-mini-btn" title="Remove shadow" aria-label="Remove shadow"
+            onClick={() => update(stack => stack.filter((_, index) => index !== i))}>
+            <Icon name="delete" size={16}/>
+          </button>
+        </div>
+        <InspectorReveal open={expanded} id={effect.id + "-settings"}>
+          <div className="precision-grid">
+            {(['x','y'] as const).map(key => <NumberInput key={key} {...precisionFields[key]}
+              label={'Shadow ' + key.toUpperCase()} min={-512} max={512} step={1}
+              mixed={mixed(key)} value={effect[key]} onChange={v => patch({ [key]: v })} />)}
+          </div>
+          {([['blur','Blur',0,128,'contrast'],['spread','Spread',-64,64,'fitScreen']] as const)
+            .map(([key,label,min,max,icon]) => <PrecisionSlider key={key} label={label} unit="px"
+              min={min} max={max} step={1} precision={{ icon, description: label, decimals: 2 }}
+              value={effect[key]} mixed={mixed(key)} onChange={v => patch({ [key]: v })}/>)}
+          <ColorOpacityField title="Shadow" color={effect.color} opacity={effect.opacity} sliderOpacity
+            mixedColor={mixed('color')} mixedOpacity={mixed('opacity')} showOpacitySummary={false}
+            onColorChange={color => patch({ color })} onOpacityChange={opacity => patch({ opacity })}/>
+        </InspectorReveal>
+      </div></InspectorItem>;
+    })}</AnimatePresence>
+    </InspectorSection>
+  </section>;
+}
+
 function ColorOpacityField({
+  controls,
   title,
   color,
   opacity,
@@ -447,8 +520,10 @@ function ColorOpacityField({
   onResetOpacity,
   showOpacitySummary = true,
   mixedColor = false,
+  sliderOpacity = false,
   mixedOpacity = false,
 }: {
+  controls?: React.ReactNode;
   title: string;
   color: string;
   opacity: number;
@@ -462,6 +537,7 @@ function ColorOpacityField({
   onResetOpacity?: () => void;
   showOpacitySummary?: boolean;
   mixedColor?: boolean;
+  sliderOpacity?: boolean;
   mixedOpacity?: boolean;
 }) {
   const safeHex = normalizeHex(color);
@@ -474,15 +550,16 @@ function ColorOpacityField({
     }
   }, [isNone, safeHex, hexFocused]);
 
-  const pct = isNone ? 0 : Math.round(opacity * 100);
+  const pct = isNone ? 0 : sliderOpacity ? Number((opacity * 100).toFixed(2)) : Math.round(opacity * 100);
   const displayedHex = hexFocused ? hexDraft : isNone ? 'none' : mixedColor ? '' : safeHex;
-  const opacityControl = <NumberInput
+  const OpacityInput = sliderOpacity ? PrecisionSlider : NumberInput;
+  const opacityControl = <OpacityInput
     label={`${title} opacity`}
     value={pct}
     mixed={mixedOpacity}
     placeholder={mixedOpacity ? 'Mixed' : undefined}
     unit="%"
-    precision={{ icon: 'contrast', description: title + ' opacity', decimals: 0 }}
+    precision={{ icon: 'contrast', description: title + ' opacity', decimals: sliderOpacity ? 2 : 0 }}
     showLabel labelPosition="inline" liveTyping
     min={0}
     max={100}
@@ -495,9 +572,7 @@ function ColorOpacityField({
 
   return (
     <div className="prop-group">
-      <div className="prop-group-head">
-        <h5>{title}</h5>
-        <div className="prop-group-head-actions">
+      <InspectorSection title={title} actions={<>
           {allowNone && onToggleNone && (
             <button
               type="button"
@@ -510,8 +585,7 @@ function ColorOpacityField({
               None
             </button>
           )}
-        </div>
-      </div>
+        </>}>
 
       <div className="color-hex-row">
         <button
@@ -574,7 +648,7 @@ function ColorOpacityField({
         {showOpacitySummary && <span className="opacity-pill">{isNone ? 'None' : `${pct}%`}</span>}
       </div>
 
-      {spectrumOpen && (
+      <InspectorReveal open={spectrumOpen}>
         <div className="prop-spectrum-popover">
           <ColorSpectrumPicker
             label={title}
@@ -584,9 +658,11 @@ function ColorOpacityField({
             onChange={onColorChange}
           />
         </div>
-      )}
+      </InspectorReveal>
 
       {opacityControl}
+      {controls}
+      </InspectorSection>
     </div>
   );
 }
@@ -686,7 +762,7 @@ function SvgConversionAction({ review, convert }: { review: () => SvgConversionS
         <Icon name="ungroup" size={15} />
         Convert to editable layers
       </button>
-      {report && <>
+      <InspectorReveal open={!!report}>{report && <>
         <div className="svg-conversion-summary" role="status">
           {'blocked' in report ? report.blocked : <>
             <p>{report.paths} editable {report.paths === 1 ? 'path' : 'paths'} · {report.preserved} preserved SVG {report.preserved === 1 ? 'layer' : 'layers'}</p>
@@ -699,7 +775,7 @@ function SvgConversionAction({ review, convert }: { review: () => SvgConversionS
             {'blocked' in report ? 'Close' : 'Cancel'}
           </button>
         </div>
-      </>}
+      </>}</InspectorReveal>
     </section>
   );
 }
@@ -870,7 +946,7 @@ export function PropertiesPanel({
           </div>
 
           <div className="prop-group">
-            <h5>Cartesian Position</h5>
+            <InspectorSection title="Cartesian Position">
             <div className="precision-grid" key={currentState.id}>
               <NumberInput
                 {...precisionFields.x}
@@ -888,10 +964,11 @@ export function PropertiesPanel({
               />
             </div>
             <p className="coord-hint">Origin (0, 0) is canvas center; +Y moves up.</p>
+            </InspectorSection>
           </div>
 
           <div className="prop-group">
-            <h5>Transform</h5>
+            <InspectorSection title="Transform">
             <div className="precision-grid" key={currentState.id}>
               <NumberInput
                 {...precisionFields.rotation}
@@ -908,6 +985,7 @@ export function PropertiesPanel({
                 onChange={v => onUpdateRoot('scale', v)}
               />
             </div>
+            </InspectorSection>
           </div>
         </div>
       </aside>
@@ -952,6 +1030,8 @@ export function PropertiesPanel({
   }
 
   // Multi-selection shared/mixed property inspector
+  const effects = <EffectsSection key={JSON.stringify([currentState.id,selectedIds])} ids={selectedIds}
+    states={states} stateIndex={stateIndex} apply={onBatchPatchLayers}/>;
   if (selectedIds.length > 1) {
     const topmostIds = getTopmostSelectedIds(layers, selectedIds);
     const activeIds = topmostIds.length > 0 ? topmostIds : selectedIds;
@@ -1052,10 +1132,7 @@ export function PropertiesPanel({
               />
             } />
           <div className="prop-group dimensions-controls">
-            <div className="prop-group-head">
-              <h5>Appearance</h5>
-              {(sharedRot.mixed || sharedScale.mixed || sharedOp.mixed) && <span className="mixed-badge">Mixed values</span>}
-            </div>
+            <InspectorSection title="Appearance" actions={(sharedRot.mixed || sharedScale.mixed || sharedOp.mixed) && <span className="mixed-badge">Mixed values</span>}>
             <div className="precision-grid">
               <NumberInput
                 {...precisionFields.scale}
@@ -1070,14 +1147,12 @@ export function PropertiesPanel({
               mixed={sharedOp.mixed}
               onChange={v => onBatchPatchLayers(activeIds, { opacity: clamp(v / 100, 0, 1) })}
             />
+            </InspectorSection>
           </div>
 
           {hasPaintable && firstPaintableProps && (
             <div className="prop-group">
-              <div className="prop-group-head">
-                <h5>Shared Fill</h5>
-                {isMixedFill && <span className="mixed-badge">Mixed</span>}
-              </div>
+              <InspectorSection title="Shared Fill" actions={isMixedFill && <span className="mixed-badge">Mixed</span>}>
               <ColorOpacityField
                 title="Fill color"
                 color={
@@ -1119,9 +1194,11 @@ export function PropertiesPanel({
                   })
                 }
               />
+              </InspectorSection>
             </div>
           )}
 
+          {effects}
           {paintableIds.length < selectedIds.length && (
             <p className="coord-hint">
               {selectedIds.length - paintableIds.length} selected group/preserved SVG item(s) keep their individual paints.
@@ -1171,6 +1248,64 @@ export function PropertiesPanel({
     ? svgAppearance.strokePaint.kind === 'none'
     : (layer.kind === 'shape' || layer.kind === 'path') && props.strokePaint?.kind === 'none';
 
+  const strokeControls = showUniformPaintControls && (
+    <div className="prop-group">
+      <PrecisionSlider
+        label="Stroke thickness"
+        value={props.strokeWidth}
+        unit="px" precision={{ icon: 'distributeY', description: 'Stroke thickness', decimals: 2 }} liveTyping
+        min={layer.kind === 'shape' && shapeDef.isOpenPath ? 1 : 0}
+        sliderMax={24}
+        step={0.5}
+        overridden={isLayerOverridden(currentState, layer.id, 'strokeWidth')}
+        onReset={() => onResetLayer(layer.id, 'strokeWidth')}
+        onChange={v => {
+          if (v > 0 && isStrokeNone) {
+            onPatchLayer(layer.id, {
+              strokeWidth: v,
+              strokePaint: {
+                kind: 'solid',
+                color: normalizeHex(props.stroke, '#22231e'),
+                opacity: props.strokeOpacity || 1,
+              },
+            });
+          } else {
+            onUpdateLayer(layer.id, 'strokeWidth', v);
+          }
+        }}
+      />
+      <InspectorReveal open={(layer.kind === 'path' || layer.kind === 'shape') && props.strokeWidth > 0}>
+        <StrokeSelector kind="style" value={props.strokePattern ?? 'solid'}
+          onChange={value => onUpdateLayer(layer.id, 'strokePattern', value)} />
+        <InspectorReveal open={props.strokePattern === 'dashed' || props.strokePattern === 'dotted'}><div className="precision-grid stroke-style-grid">
+          {([
+            ...(props.strokePattern === 'dashed' ? [['strokeDashLength', 'Dash length', 8] as const] : []),
+            ['strokeGapLength', 'Gap length', props.strokePattern === 'dotted' ? Math.max(2, props.strokeWidth * 2) : 5] as const,
+            ['strokeDashOffset', 'Dash offset', 0] as const,
+          ]).map(([key, label, fallback]) => <NumberInput key={key} label={label} unit="px"
+            min={key === 'strokeDashOffset' ? -512 : 0.5} max={512} step={0.5} value={props[key] ?? fallback}
+            precision={{ icon: 'distributeX', description: label, decimals: 2 }} showLabel liveTyping
+            overridden={isLayerOverridden(currentState, layer.id, key)}
+            onReset={() => onResetLayer(layer.id, key)} onChange={value => onUpdateLayer(layer.id, key, value)} />)}
+        </div></InspectorReveal>
+      </InspectorReveal>
+      <InspectorReveal open={props.strokeWidth > 0}>
+        {(isImportedSvg || layer.kind === 'icon' ||
+          layer.kind === 'path' && (props.pathGeometry ?? layer.geometry)?.subpaths.some(contour => !contour.closed) ||
+          layer.kind === 'shape' && shapeDef.isOpenPath) &&
+          <StrokeSelector kind="cap" disabled={props.strokePattern === 'dotted'}
+            value={props.strokePattern === 'dotted' ? 'round' : props.strokeLinecap ?? (isImportedSvg ? 'butt' : 'round')}
+            onChange={value => onUpdateLayer(layer.id, 'strokeLinecap', value)} />}
+        {(isImportedSvg || layer.kind === 'icon' ||
+          layer.kind === 'path' && (props.pathGeometry ?? layer.geometry)?.subpaths.some(contour => contour.anchors.length > 2) ||
+          layer.kind === 'shape' && shapeSupportsStrokeJoin(shapeDef.type, props)) &&
+          <>
+            <StrokeSelector kind="join" value={props.strokeLinejoin ?? (isImportedSvg || layer.kind === 'shape' && isBoxShape(shapeDef.type) ? 'miter' : 'round')}
+              onChange={value => onUpdateLayer(layer.id, 'strokeLinejoin', value)} />
+          </>}
+      </InspectorReveal>
+    </div>
+  );
   return (
     <aside className="inspector" aria-label="Properties">
       {inspectorHead}
@@ -1354,7 +1489,7 @@ export function PropertiesPanel({
           } />
 
         <div className="prop-group dimensions-controls">
-          <h5>Dimensions &amp; appearance</h5>
+          <InspectorSection title="Dimensions &amp; appearance">
           <div className="precision-grid" key={layerScope}>
             <NumberInput
               {...precisionFields.width}
@@ -1401,6 +1536,7 @@ export function PropertiesPanel({
               onChange={v => onUpdateLayer(layer.id, 'cornerRadius', v)}
             />
           )}
+          </InspectorSection>
         </div>
 
         {layer.kind === 'shape' &&
@@ -1413,6 +1549,7 @@ export function PropertiesPanel({
             shapeDef.editable.endpoints ||
             shapeDef.editable.curveControl) && (
             <div className="prop-group">
+              <InspectorSection title="Shape settings">
               {shapeDef.editable.polygonSides && (
                 <NumberInput
                   label="Sides"
@@ -1572,6 +1709,7 @@ export function PropertiesPanel({
                   />
                 </div>
               )}
+              </InspectorSection>
             </div>
           )}
 
@@ -1667,7 +1805,7 @@ export function PropertiesPanel({
           const trim = resolveStrokeTrim(props);
           return (
             <div className="prop-group">
-              <h5>Stroke trim</h5>
+              <InspectorSection title="Stroke trim">
               {([
                 ['strokeTrimStart', 'Stroke start', trim.start, 0, 'alignLeft'],
                 ['strokeTrimEnd', 'Stroke end', trim.end, 0, 'alignRight'],
@@ -1693,6 +1831,7 @@ export function PropertiesPanel({
                   ]}
                 />
               </div>
+              </InspectorSection>
             </div>
           );
         })()}
@@ -1700,7 +1839,7 @@ export function PropertiesPanel({
         {showUniformPaintControls && (
           <>
             {(layer.kind === 'path' || layer.kind === 'shape' || importedPaint) &&
-              <NativePaintField {...paintPicker(layer.id, 'stroke')} key={currentState.id + layer.id + 'stroke'} channel="stroke" paint={resolveLayerStrokePaint(props)} seed={props.stroke}
+              <NativePaintField controls={strokeControls} {...paintPicker(layer.id, 'stroke')} key={currentState.id + layer.id + 'stroke'} channel="stroke" paint={resolveLayerStrokePaint(props)} seed={props.stroke}
                 active={gradientChannel === 'stroke'} onActivate={importedPaint && !importedOverlay ? undefined : () => onGradientChannel(layer.id, 'stroke')} onDeactivate={() => onGradientChannel(layer.id, null)}
                 onChange={strokePaint => onPatchLayer(layer.id, {
                   strokePaint,
@@ -1708,7 +1847,7 @@ export function PropertiesPanel({
                   ...(strokePaint.kind !== 'none' && (!importedPaint || isStrokeNone) && !props.strokeWidth ? { strokeWidth: 2 } : {}),
                 })} />}
             {layer.kind === 'icon' && !importedPaint && <ColorOpacityField
-              title="Stroke"
+              title="Stroke" controls={strokeControls}
               color={props.stroke}
               opacity={props.strokeOpacity}
               isNone={isStrokeNone}
@@ -1750,64 +1889,10 @@ export function PropertiesPanel({
               }}
             />}
 
-            <div className="prop-group">
-              <PrecisionSlider
-                label="Stroke thickness"
-                value={props.strokeWidth}
-                unit="px" precision={{ icon: 'distributeY', description: 'Stroke thickness', decimals: 2 }} liveTyping
-                min={layer.kind === 'shape' && shapeDef.isOpenPath ? 1 : 0}
-                sliderMax={24}
-                step={0.5}
-                overridden={isLayerOverridden(currentState, layer.id, 'strokeWidth')}
-                onReset={() => onResetLayer(layer.id, 'strokeWidth')}
-                onChange={v => {
-                  if (v > 0 && isStrokeNone) {
-                    onPatchLayer(layer.id, {
-                      strokeWidth: v,
-                      strokePaint: {
-                        kind: 'solid',
-                        color: normalizeHex(props.stroke, '#22231e'),
-                        opacity: props.strokeOpacity || 1,
-                      },
-                    });
-                  } else {
-                    onUpdateLayer(layer.id, 'strokeWidth', v);
-                  }
-                }}
-              />
-              {(layer.kind === 'path' || layer.kind === 'shape') && props.strokeWidth > 0 && <>
-                <StrokeSelector kind="style" value={props.strokePattern ?? 'solid'}
-                  onChange={value => onUpdateLayer(layer.id, 'strokePattern', value)} />
-                {(props.strokePattern === 'dashed' || props.strokePattern === 'dotted') && <div className="precision-grid stroke-style-grid">
-                  {([
-                    ...(props.strokePattern === 'dashed' ? [['strokeDashLength', 'Dash length', 8] as const] : []),
-                    ['strokeGapLength', 'Gap length', props.strokePattern === 'dotted' ? Math.max(2, props.strokeWidth * 2) : 5] as const,
-                    ['strokeDashOffset', 'Dash offset', 0] as const,
-                  ]).map(([key, label, fallback]) => <NumberInput key={key} label={label} unit="px"
-                    min={key === 'strokeDashOffset' ? -512 : 0.5} max={512} step={0.5} value={props[key] ?? fallback}
-                    precision={{ icon: 'distributeX', description: label, decimals: 2 }} showLabel liveTyping
-                    overridden={isLayerOverridden(currentState, layer.id, key)}
-                    onReset={() => onResetLayer(layer.id, key)} onChange={value => onUpdateLayer(layer.id, key, value)} />)}
-                </div>}
-              </>}
-              {props.strokeWidth > 0 && <>
-                {(isImportedSvg || layer.kind === 'icon' ||
-                  layer.kind === 'path' && (props.pathGeometry ?? layer.geometry)?.subpaths.some(contour => !contour.closed) ||
-                  layer.kind === 'shape' && shapeDef.isOpenPath) &&
-                  <StrokeSelector kind="cap" disabled={props.strokePattern === 'dotted'}
-                    value={props.strokePattern === 'dotted' ? 'round' : props.strokeLinecap ?? (isImportedSvg ? 'butt' : 'round')}
-                    onChange={value => onUpdateLayer(layer.id, 'strokeLinecap', value)} />}
-                {(isImportedSvg || layer.kind === 'icon' ||
-                  layer.kind === 'path' && (props.pathGeometry ?? layer.geometry)?.subpaths.some(contour => contour.anchors.length > 2) ||
-                  layer.kind === 'shape' && shapeSupportsStrokeJoin(shapeDef.type, props)) &&
-                  <>
-                    <StrokeSelector kind="join" value={props.strokeLinejoin ?? (isImportedSvg || layer.kind === 'shape' && isBoxShape(shapeDef.type) ? 'miter' : 'round')}
-                      onChange={value => onUpdateLayer(layer.id, 'strokeLinejoin', value)} />
-                  </>}
-              </>}
-            </div>
+
           </>
         )}
+        {effects}
       </div>
     </aside>
   );

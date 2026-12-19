@@ -10,11 +10,11 @@ const tracks = ['alpha','beta','rc','stable'];
 
 // Only retry transport failures and temporary server errors. Respect GitHub
 // rate limits and leave invalid release data to the validation path below.
-async function releaseRows(request: typeof fetch): Promise<unknown> {
+async function releaseRows(request: typeof fetch, suffix='?per_page=30'): Promise<unknown> {
   for (const delay of [0, 350, 1050]) {
     if (delay) await new Promise(resolve => setTimeout(resolve,delay));
     try {
-      const response = await request('https://api.github.com/repos/'+repo+'/releases?per_page=30', {
+      const response = await request('https://api.github.com/repos/'+repo+'/releases'+suffix, {
         signal: AbortSignal.timeout(6000), credentials:'omit', referrerPolicy:'no-referrer', cache:'no-cache',
       });
       if ([403,429].includes(response.status)) throw Error('GitHub request limit reached. Try again later.');
@@ -32,6 +32,9 @@ async function releaseRows(request: typeof fetch): Promise<unknown> {
 export async function history(request = fetch): Promise<Release[]> {
   const rows = await releaseRows(request);
   if (!Array.isArray(rows)) throw Error('Invalid release list.');
+  // A busy Nightly stream can push Stable off the first page.
+  if (rows.length>=30 && !rows.some(r=>!r?.draft && /^v\d+\.\d+\.\d+$/.test(r?.tag_name)))
+    rows.push(await releaseRows(request,'/latest'));
   const items: Release[] = [];
   for (const row of rows) {
     if (row?.draft) continue;
@@ -45,26 +48,38 @@ export async function history(request = fetch): Promise<Release[]> {
   return items.sort((a,b)=>rcompare(a.version,b.version));
 }
 
-export function choose(items: Release[], version: string) {
-  const rank = tracks.indexOf(channel(version));
-  const latest = items.find(r=>rank>=0 && tracks.indexOf(channel(r.version))>=rank);
+export function choose(items: Release[], version: string, nightly=false) {
+  const rank = tracks.indexOf(channel(version)==='nightly' ? 'stable' : channel(version));
+  const latest = items.find(r=>rank>=0 && (tracks.indexOf(channel(r.version))>=rank ||
+    (nightly && /^\d+\.\d+\.\d+-nightly\.[1-9]\d*$/.test(r.version))));
   const canary = items.find(r=>channel(r.version)==='canary');
   return {latest,canary,newer:!!latest && gt(latest.version,version)};
 }
 
 export type Native = {
   version():Promise<string>;
-  verify(version:string):Promise<void>;
+  verify(version:string,nightly:boolean):Promise<void>;
   download(progress:(received:number,total?:number)=>void):Promise<void>;
   install():Promise<void>;
 };
 type Phase = 'idle'|'checking'|'current'|'unavailable'|'available'|'downloading'|'ready'|'installing'|'failed';
 export type Snapshot = {
-  phase:Phase; version:string; releases:Release[]; error?:string; progress?:number; received?:number; total?:number; verified?:Release;
+  nightly:boolean; phase:Phase; version:string; releases:Release[]; error?:string; progress?:number; received?:number; total?:number; verified?:Release;
 };
 export function controller(version: string, native: Native | undefined, prepare:()=>string|undefined,
   list=history) {
-  let state:Snapshot={phase:'idle',version,releases:[]};
+  const key='cac.updateChannel';
+  let nightly=false;
+  try { nightly=!!native && localStorage.getItem(key)==='nightly'; } catch { /* Stable offline default */ }
+  let state:Snapshot={phase:'idle',version,releases:[],nightly};
+  const locked=()=>['checking','downloading','installing','ready'].includes(state.phase);
+  function selectNightly(enabled:boolean) {
+    if (!native || locked() || enabled===state.nightly) return;
+    try { localStorage.setItem(key,enabled?'nightly':'stable'); }
+    catch { return set(state.phase,{error:'Could not save update channel.'}); }
+    set('idle',{nightly:enabled,verified:undefined,releases:[]});
+    return check();
+  }
   const listeners = new Set<()=>void>();
   function set(phase:Phase, patch:Partial<Snapshot>={}) {
     state = {...state,phase,error:undefined,progress:undefined,received:undefined,total:undefined,...patch};
@@ -74,7 +89,7 @@ export function controller(version: string, native: Native | undefined, prepare:
     e instanceof Error && !['TypeError','TimeoutError','AbortError'].includes(e.name)
     ? e.message : 'Release service unavailable. Check your connection.';
   async function check() {
-    if (['checking','downloading','installing','ready'].includes(state.phase)) return;
+    if (locked()) return;
     set('checking');
     try {
       if (native) {
@@ -82,14 +97,14 @@ export function controller(version: string, native: Native | undefined, prepare:
         set('checking',{version,verified:state.verified && gt(state.verified.version,version) ? state.verified : undefined});
       }
       const releases=await list();
-      const {latest,newer}=choose(releases,version);
+      const {latest,newer}=choose(releases,version,state.nightly);
       if (!latest) return set('unavailable',{releases,verified:undefined,error:'No compatible release published.'});
       if (!native || !newer) return set('current',{releases,verified:undefined});
       const expected=['latest.json','latest.json.sig','CAC-'+latest.version+'-windows-x64-setup.exe'];
       if (!expected.every(file=>latest.files.includes(file)))
         return set('unavailable',{releases,verified:undefined,error:'No signed Windows x64 package for this version.'});
       set('checking',{releases,verified:state.verified?.version===latest.version ? state.verified : undefined});
-      await native.verify(latest.version);
+      await native.verify(latest.version,state.nightly);
       set('available',{releases,verified:latest});
     } catch(e) {set('failed',{error:problem(e)});}
   }
@@ -111,6 +126,6 @@ export function controller(version: string, native: Native | undefined, prepare:
       }
     } catch(e) {set(phase==='available'?'available':'failed',{error:problem(e)});}
   }
-  return {check,apply, native:!!native, snapshot:()=>state,
+  return {check,apply,locked,selectNightly, native:!!native, snapshot:()=>state,
     subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>{listeners.delete(fn);};}};
 }

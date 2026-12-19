@@ -1,3 +1,4 @@
+import { validEffects } from './effectModel';
 import { normalizeNativeTextAnimation } from './nativeTextAnimation';
 import { normalizeNativeText, normalizeNativeTypography } from './nativeTextModel';
 import { normalizeNativeTextRuns, normalizeTextAxes } from './nativeTextRuns';
@@ -45,6 +46,11 @@ export function normalizeProject(raw: unknown): ComponentProject | null {
     layers: st.layers && typeof st.layers === 'object' ? { ...st.layers } : {},
   }));
   const states = normalizedStates;
+  for (const state of states) {
+    for (const props of Object.values(state.layers)) {
+      if (props?.effects !== undefined && !validEffects(props.effects)) return null;
+    }
+  }
   const rawLayers = candidate.layers
     .filter(layer => layer && typeof layer === 'object' && typeof layer.id === 'string')
     .map(layer => {

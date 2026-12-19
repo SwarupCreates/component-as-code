@@ -1,3 +1,4 @@
+import { InspectorDetails, InspectorReveal, DisclosureIcon } from '../components/InspectorSection';
 import { newInteraction } from './interactionGraph';
 import { actions, triggers, triggerInfo } from './interactionMetadata';
 import { NativeTextAnimationControls } from './NativeTextAnimationControls';
@@ -211,8 +212,7 @@ function SelectedLayerTiming({ layer, transition, onChange }: {
   const inherited = resolveTimingOverride(transition);
   const motionInherited = { ...resolveTimingOverride(inherited, motion), delayMs: motion.delayMs };
   return (
-    <details className="proto-layer-timing" key={layer.id}>
-      <summary>Layer timing · {layer.name}</summary>
+    <InspectorDetails className="proto-layer-timing" key={layer.id} title={<>Layer timing · {layer.name}</>}>
       <p>Empty fields inherit the interaction or layer values.</p>
       <LayerTimingFields label="Layer motion" inherited={inherited} value={motion}
         onChange={value => onChange({ ...value, opacity, stagger })} />
@@ -240,7 +240,7 @@ function SelectedLayerTiming({ layer, transition, onChange }: {
           </label>
         </>
       )}
-    </details>
+    </InspectorDetails>
   );
 }
 
@@ -367,11 +367,10 @@ export function PrototypePanel({
 
   return (
     <div className="inspector-body proto-inspector">
-      {selectedLayer?.kind === 'text' && <details className="typography-effects" key={selectedLayer.id}>
-        <summary>Text animation</summary>
+      {selectedLayer?.kind === 'text' && <InspectorDetails className="typography-effects" key={selectedLayer.id} title="Text animation">
         <NativeTextAnimationControls text={selectedLayer.text} value={selectedLayer.animation}
           onChange={value => onNativeTextAnimationChange(selectedLayer.id, value)} />
-      </details>}
+      </InspectorDetails>}
       <div className="prop-group">
         <div className="state-inline-name-row">
           {editingName ? (
@@ -463,6 +462,7 @@ export function PrototypePanel({
                     >
                       <Icon name={meta.icon} size={15}/>
                       <span>{transitionSummary(rule, states)}</span>
+                      <DisclosureIcon open={isOpen}/>
                       {!needsDestination && <Icon name={actions[rule.action].icon} size={15}/>}
                     </button>
                     <button
@@ -475,7 +475,7 @@ export function PrototypePanel({
                     </button>
                   </div>
 
-                  {isOpen && (
+                  <InspectorReveal open={isOpen}>
                     <div className="interaction-card-body">
                       {suggestion && <button className="tool-chip interaction-suggestion" type="button"
                         title={'Apply suggested trigger: ' + suggestion.description}
@@ -679,7 +679,7 @@ export function PrototypePanel({
                         </>
                       )}
                     </div>
-                  )}
+                  </InspectorReveal>
                 </div>
               );
             })}

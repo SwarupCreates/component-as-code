@@ -163,10 +163,7 @@ export function useAuthoredFontFace(font?: NativeTextFont) {
 export function authoredFontCss(font: NativeTextFont | undefined, text: string, face?: Face, motion = false) {
   if (!font || !face) return nativeTextFontCss(font, text);
   const css = nativeTextFontCss(font, text);
-  const axes = Object.fromEntries(face.axes.flatMap(({ tag, min, max, initial }) => {
-    const value = font.axes?.[tag] ?? (motion ? tag === 'wght' ? font.weight : initial : undefined);
-    return value === undefined ? [] : [[tag, Math.min(max, Math.max(min, value))]];
-  }));
+  const axes = faceAxes(font, face, motion);
   return {
     ...nativeTextFontCss({ ...font, axes }, text),
     fontFamily: face.source === 'local' && 'fontFamily' in css ? css.fontFamily
@@ -191,4 +188,21 @@ export function useAuthoredFontCss(font: NativeTextFont | undefined, text: strin
   const css = authoredFontCss(font, text, face, motion);
   return motion && !face ? { ...css, fontVariationSettings: undefined, fontOpticalSizing: undefined,
     transitionProperty: 'font-size, letter-spacing, line-height, color' } : css;
+}
+
+function faceAxes(font: NativeTextFont, face: Face, motion: boolean) {
+  return Object.fromEntries(face.axes.flatMap(({ tag, min, max, initial }) => {
+    const value = font.axes?.[tag] ?? (motion ? tag === 'wght' ? font.weight : initial : undefined);
+    return value === undefined ? [] : [[tag, Math.min(max, Math.max(min, value))]];
+  }));
+}
+
+// Read only the installed binary's axes. The host uses its own family or local alias.
+export function verifiedFaceAxes(font: NativeTextFont) {
+  return resolvedFaces.get(faceKey(font))?.axes;
+}
+
+export function exportFace(font: NativeTextFont) {
+  const face = resolvedFaces.get(faceKey(font));
+  return face && faceAxes(font, face, true);
 }

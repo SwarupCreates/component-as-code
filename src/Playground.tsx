@@ -568,7 +568,7 @@ export default function Playground({
     return true;
   }
 
-  function batchPatchLayersCommitted(layerIds: string[], patch: Partial<LayerProps>) {
+  function batchPatchLayersCommitted(layerIds: string[], patch: Partial<LayerProps> | ((props: LayerProps, index: number) => Partial<LayerProps>)) {
     if (layerIds.length === 0) return;
     commitProjectChange('Edit selected layers', prev => ({
       project: {
@@ -576,8 +576,9 @@ export default function Playground({
         states: prev.states.map((s, i) => {
           if (i !== stateIndexRef.current) return s;
           const nextLayers = { ...s.layers };
-          for (const id of layerIds) {
-            nextLayers[id] = { ...(nextLayers[id] ?? {}), ...patch };
+          for (const [index,id] of layerIds.entries()) {
+            const changes = typeof patch === 'function' ? patch(resolveLayerProps(prev.states,i,id), index) : patch;
+            nextLayers[id] = { ...(nextLayers[id] ?? {}), ...changes };
           }
           return { ...s, layers: nextLayers };
         }),

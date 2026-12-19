@@ -35,6 +35,17 @@ try {
   assert.equal(channel('0.1.0-alpha.1'), 'alpha');
   assert.equal(channel('0.1.0'), 'stable');
 
+  const stream=await history(async()=>Response.json(['0.2.0-nightly.2','0.2.0-nightly.10','0.1.0'].map(version=>({
+    tag_name:'v'+version,published_at:'2026-12-18',assets:[]}))));
+  assert.equal(choose(stream,'0.1.0').latest.version,'0.1.0');
+  assert.equal(choose(stream,'0.2.0-nightly.2',true).latest.version,'0.2.0-nightly.10');
+  assert.equal(choose(stream,'0.2.0-nightly.10',true).newer,false);
+  assert.equal(choose(stream,'0.2.0-nightly.2').newer,false);
+  for(const opt of [true,false]) assert.equal(choose([{version:'0.2.0'}],'0.2.0-nightly.10',opt).newer,true);
+  const crowded=await history(async url=>Response.json(url.endsWith('/latest')
+    ? {tag_name:'v0.1.0',published_at:'2026-12-18',assets:[]}
+    : Array.from({length:30},(_,i)=>({tag_name:'v0.2.0-nightly.'+(i+1),published_at:'2026-12-19',assets:[]}))));
+  assert.equal(choose(crowded,'0.1.0').latest.version,'0.1.0');
   const transition = choose(releases, '0.1.0-alpha.5');
   assert.equal(transition.latest.version, '0.1.0');
   assert.equal(transition.newer, true);
@@ -167,6 +178,25 @@ try {
   const rc={...releases[0],version:'0.2.0-rc.1'};
   assert.equal(choose([rc],'0.1.0').newer,false);
   assert.equal(choose([rc],'0.2.0-beta.1').newer,true);
+  const prefs=new Map([['theme','dark']]);
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:key=>prefs.get(key),setItem:(key,value)=>prefs.set(key,value)}});
+  const opted=[];
+  const make=()=>controller('0.1.0',{
+    version:async()=>'0.1.0',verify:async(v,enabled)=>opted.push([v,enabled])
+  },()=>undefined,async()=>stream.map(r=>({...r,files:['latest.json','latest.json.sig',`CAC-${r.version}-windows-x64-setup.exe`]})));
+  const fresh=make();
+  await fresh.check();
+  assert.equal(fresh.snapshot().phase,'current');
+  await fresh.selectNightly(true);
+  const restored=make();
+  await restored.check();
+  assert.deepEqual(opted,Array(2).fill(['0.2.0-nightly.10',true]));
+  await restored.selectNightly(false);
+  assert.equal(restored.snapshot().verified,undefined);
+  assert.equal(make().snapshot().nightly,false);
+  assert.equal(prefs.get('theme'),'dark');
+  console.log('Nightly persistence, Stable fallback and opt-out passed');
   console.log('Incomplete package and signature-verification failures passed');
 } finally {
   await server.close();

@@ -1,12 +1,12 @@
 # Text Motion and variable typography
 
-Batch 7R.4M follows local font imports and the 7R.4 typography, text Fill and text-box work. Native text stays editable and retains authored Unicode. Existing effects and document versions remain readable. The following is a design checkpoint.
+Batch 7R.4M follows local font imports and the 7R.4 typography, text Fill and text-box work. Native text stays editable and retains authored Unicode. Existing effects and document versions remain readable. A4 covers generated state typography. Later effect specifications remain queued.
 
-The R3 rendering foundation separates authored faces from chrome and gates editing on verified loaded axes. Future motion compatibility must use the effective asset and axis ranges, with explicit fallback diagnostics. Catalog metadata alone cannot establish compatible interpolation.
+The R3 rendering foundation separates authored faces from chrome and gates editing on verified loaded axes. Motion compatibility uses the effective asset and axis ranges, with explicit fallback diagnostics. Catalog metadata alone cannot establish compatible interpolation.
 
-ENG-01 records the engine on each editable project. Switching engines preserves state typography and authored axis values. The [engine capability model](engines.md) and export diagnostics retain the A3 boundary. UI-QA-R4 keeps generated preview in the internal verification harness. The [approved sequence](roadmap.md) places INT-01 before A4–A5 and defines the generalized interaction scopes for 7R.4M-C. Use the [Unified Motion contract](vector-architecture.md#unified-motion-and-morphing) for timing and static glyph-outline research.
+ENG-01 records the engine on each editable project. Switching engines preserves state typography and authored axis values. The [engine capability model](engines.md) and export diagnostics describe verified axes and discrete changes. UI-QA-R4 keeps generated preview in the internal verification harness. The [approved sequence](roadmap.md) places INT-01 before A4–A5 and defines the generalized interaction scopes for 7R.4M-C. Use the [Unified Motion contract](vector-architecture.md#unified-motion-and-morphing) for timing and static glyph-outline research.
 
-Schema v3 keeps range, axis and font overrides on variants. The [interaction graph](interactions.md) reuses the shared transition and per-layer timing for typography. Grapheme and word targets remain future work. Animated typography export parity remains pending.
+Schema v3 keeps range, axis and font overrides on variants. The [interaction graph](interactions.md) reuses the shared transition and per-layer timing for typography. Grapheme and word targets remain future work. Generated component coverage is recorded below. See [A5 results](#a5-generated-applications).
 
 ## State typography and Smart Animate
 
@@ -14,8 +14,52 @@ Schema v3 keeps range, axis and font overrides on variants. The [interaction gra
 - State range overrides use the same layer-local IDs and grapheme-aligned offsets as shared runs. Their boundaries are stored independently, so merging equal shared styles cannot erase secondary styling. Text input replays native replacement ranges through both sets of runs. Duplicate and clipboard operations carry the state records through the existing state remapping.
 - Playground Preview uses the resolved layer timing, delay and stagger for browser interpolation of size, pixel-resolved tracking, numeric line height, color and variation settings. Spring easing uses the existing sampled CSS timing function. Browser transitions retarget their current visual values on interruption. Alignment, features, automatic line height and incompatible font faces switch discretely. A missing face or axis has no verified variation track.
 - Preview partitions range tracks at the union of authored boundaries across states. Face identity uses the loaded family/style or content-addressed local asset. The registered binary supplies valid tags, defaults and bounds. Auto width uses natural inline width, Auto height wraps to the frame width and Fixed size retains the authored frame and overflow behavior. Layout and typography animate independently of layer transforms.
-- Design, editing, thumbnails and Playground Preview resolve state typography. Generated TSX, JSX and Standalone Preview retain shared rich-text styling. The export dialog identifies this limit. State typography in generated code and the standalone runtime remains A4 work.
+- Generated TSX and JSX use those same boundaries and resolved states. The isolated harness consumes the generated component. A5 compared it with Preview and a built starter.
 - 7R.3A stores selected catalog metadata alongside the font reference so variant and axis validation can run synchronously after reload and in exports. The [font catalog architecture](font-catalog.md) keeps upstream axis defaults optional. The Google Sans Flex and Roboto Flex multi-axis fixtures must verify actual ranges and loaded assets before authoring.
+
+## A5 generated applications
+
+A4 manual acceptance passed 8/8. On 2026-12-17 the [starter check](../scripts/check-typography-starters.mjs) reused the [A4 fixture](../scripts/animated-typography-fixture.mjs). Set CAC_QA_ROBOTO_FLEX_TTF to a licensed reference TTF and run node scripts/check-typography-starters.mjs with Vite at 127.0.0.1 port 4317. Use a fresh temporary directory outside the repository for CAC_QA_CAPTURE or leave it unset. The editor origin generates archives. Each extracted app installs its own npm dependencies and runs its own production build. Tests serve dist independently with external traffic blocked and clean browser contexts. The remote phase requires internet access.
+
+| Starter | Build | Chromium | WebKit | Source / ZIP bytes |
+| --- | --- | --- | --- | --- |
+| Framer Motion TSX | Pass | Pass | Pass | 53,151 / 1,844,473 |
+| Framer Motion JSX | Pass | Pass | Pass | 49,845 / 1,840,654 |
+| Anime.js TSX | Pass | Pass | Pass | 53,741 / 1,845,062 |
+| Anime.js JSX | Pass | Pass | Pass | 50,242 / 1,841,050 |
+| CSS TSX | Pass | Pass | Pass | 49,878 / 1,841,174 |
+| CSS JSX | Pass | Pass | Pass | 46,699 / 1,837,482 |
+
+Each pass covers actual intermediate WAVE glyph rasters, weight/width 300/75 → 800/130, selected weight 400 → 860 with outer weights 400, slant and optical size, size/spacing/line height, paint alpha, spatial motion, three sizing modes, reversal, reduced motion, licensed bytes and exact endpoints. Sampled Bouncy peaks were 796–808 rounded outward, settling at 700. The multiline fixture retains Bengali, emoji, combining text, ffi and RTL content. Shaping and coverage depend on the available fonts. No typographic assertion requires splitting graphemes.
+
+Chromium compared Live Preview, the opaque-origin generated harness and the Framer TSX starter. All showed a 370 × 96 WAVE box and distinct intermediate glyphs around weights 475, 478 and 486 respectively. Frames were sampled independently. Anime.js JSX twins ran independently in both browsers through a mid-motion unmount. Playback lifecycle counters returned to zero. Additional CSS JSX checks covered Quick forward, Gentle reverse, custom spring parameters and automatic line height resolving to normal. Timing tests covered nested stagger and reverse order.
+
+Local manifest, relative CSS and original bytes matched. One local TTF request per app served every frame. CSS TSX without bytes was 53,701 bytes. A separate local-only CSS JSX app recovered from fallback after restoring its file, with zero external requests. The multilingual matrix intentionally blocks the Bengali stylesheet and relies on system fallback for those glyphs. Chromium separately fetched live Google CSS and binaries for Roboto Flex, variant-only Inter italic and Noto Sans Bengali. Independent changes to wght, wdth, slnt and opsz changed remote Roboto Flex rasters. The authoring reference TTF was supplied locally. Remote delivery is required for these web dependencies.
+
+Static weight/style/family and unverified axes use discrete frame identities with diagnostics. Automatic line height has no numeric interpolation guarantee. True outline morphing remains separate. No platform-wide performance claim follows from these fixtures.
+
+### Approved region interactions · future work
+
+The compact Text Motion section for a selected text layer will list independently editable interactions. Each entry chooses a trigger (hover, click, press or keyboard focus where applicable), target, destination variant or custom typography, animated properties, transition and contextual radius/falloff controls. A region can resolve the typography of another variant without changing the whole component's active variant. Keep these bindings distinct from component transitions in the shared Prototype graph.
+
+- **7R.4M-C1** targets the whole layer, a word, an individual Unicode grapheme or an explicit range. Animate verified weight, width, slant, optical size and other compatible axes, font size, tracking, fill, opacity, blur, position, rotation and scale. Reuse shared timing, springs and custom cubic Bézier curves.
+- **7R.4M-C2** adds pointer proximity and Flex Ripple. Continuously track hover or press, evaluate nearby regions independently with configurable radius, strength and linear, smooth or Gaussian falloff, and restore smoothly on exit.
+- **7R.4M-C3** combines typography deformation with native blur and opacity where possible. Allow separate focused and peripheral values. For example, sharpen and darken nearby glyphs while distant glyphs become lighter, blurred or translucent as focus follows the pointer.
+
+Keep a single editable text source. Preserve Unicode boundaries, ligatures and complex-script shaping. Where splitting breaks shaping, expand to a safe run or word, then fall back to the full layer with a capability explanation. Never require one authored layer per character. Verify supported generated behavior across engines and languages in 7R.4M-D. These are specifications only.
+
+### Approved follow-up only
+
+7R.4M-B adds state-enter and state-exit Typewriter, Untype, Split Text, Fold Text, Blur Text, Bounce, Wave and Scramble Text. Use shaping-safe character, word or line segmentation and contextual direction, duration, delay, stagger, intensity and easing. 7R.4M-C adds independent letters and ranges, variable Flex Ripple, hover/click deformation, cursor radius and smooth falloff in whole-word and individual-letter modes. Both reuse shared transitions where compatible.
+
+## A4 compiler contract
+
+[Text compilation](../src/playground/textCompiler.ts) uses [state resolution](../src/playground/stateTypography.ts) for each visible text layer with state changes. Frames carry the resolved parent style and ordered range styles. Each rendered slice retains its identity across compatible states. The text itself appears once per visible text tree, with a separate measurement probe where needed. Existing authored text effects keep their original segmentation and replay semantics. A4 adds no character splitting.
+
+- Export prepares referenced faces on demand. The same inspected binary that supplies Preview also supplies defaults and bounds. Matching variable faces share an ordered axis list, including weight, width, slant, optical size and other supported coordinates. Clamp frame endpoints to verified limits without changing the document. Browser font shaping applies the face's physical limits during spring overshoot. Computed CSS numbers can overshoot.
+- A static weight, italic, family or asset change uses a discrete face replacement. Absent or incompatible axes retain authored coordinates where representable and produce a diagnostic. An unavailable local face requires restoring the licensed file. A discrete change does not interpolate outlines. A host must supply the same face with the required axes. A substituted font or a Google subset can expose fewer coordinates.
+- Numeric line heights and tracking use the same pixel resolution as Preview. Font size, tracking, compatible line height and text color including fill alpha use the shared motion channel. Layer opacity uses the existing opacity channel. Automatic line height, alignment and incompatible styles switch discretely. Auto width follows content, Auto height wraps at the authored width and fixed frames keep their bounds. The probe measures the active destination and visible text reflows during motion.
+- The [generated component fixture](../scripts/check-animated-typography.mjs) takes CAC_QA_ROBOTO_FLEX_TTF and optional CAC_QA_CAPTURE. It supplies a reference face in the host, checks strict TSX and executes both languages in two browsers with each driver. Its fixed WAVE sample changes only width and weight, so intrinsic frame movement cannot explain the different glyph rasters. The middle of CAC changes independently while the outer weights stay at 400.
 
 ## Editable ranges
 

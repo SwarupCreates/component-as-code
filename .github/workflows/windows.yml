@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Blank for CI. For a release, enter the existing approved vX.Y.Z tag at main HEAD.'
+        description: 'Blank for CI. For a release, enter the existing validated tag at main (Stable) or feature/firstcommit-v1.0 (Nightly) HEAD.'
         required: false
         type: string
 
@@ -80,10 +80,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   publish:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/firstcommit-v1.0')
     needs: [validate, package]
     runs-on: windows-2022
-    environment: windows-release
+    environment: ${{ github.ref == 'refs/heads/main' && 'windows-release' || 'windows-nightly' }}
     permissions:
       contents: write
     steps:
@@ -111,7 +111,7 @@ jobs:
         run: |
           $assets = (Get-ChildItem delivery -File).FullName
           $flags = @('--verify-tag','--notes-file','delivery/notes.md')
-          if ($env:RELEASE_TAG.Contains('-')) { $flags += '--prerelease' }
+          if ($env:RELEASE_TAG.Contains('-')) { $flags += @('--prerelease','--latest=false') }
           else {
             $flags += '--latest'
             if ($env:RELEASE_TAG -eq 'v0.1.0') {

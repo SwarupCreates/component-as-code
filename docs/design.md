@@ -1,5 +1,21 @@
 # Design guidelines
 
+## Inspector flow and disclosure motion
+
+Keep one primary vertical scroll owner per inspector. The bounded workspace grid and column flex containers need min-height zero. The flexible .inspector-body owns overflow-y auto and position relative. Its children keep their intrinsic height. Absolute screen-reader labels must resolve inside this scrollport. Preserve their accessible text. Do not mask document overflow or give inline properties their own scrolling regions.
+
+Use [InspectorSection, InspectorReveal, InspectorItem and InspectorDetails](../src/components/InspectorSection.tsx) for inline property groups, contextual controls, keyed insertions/removals and native disclosures. Animate the actual grid track between zero and one fractional unit, with the CAC layout spring, fading content and rotating chevrons. Place spacing inside the animated area. Clip only during movement, make exiting controls inert and keep expanded focus rings visible. Keep actions separate from keyboard-operable heading buttons. Honor reduced motion without remounting the editor. Avoid maximum-height guesses, translated siblings and forced scroll resets.
+
+Genuine menus, font browsers and settings popovers stay anchored outside the content flow. Keep their independent viewport constraints, scrolling, entrance/exit motion, Escape behavior and focus restoration. Verify document height, scroll ownership, keyboard focus, interruption and panel bounds at all six inspector widths.
+
+## Layer effects
+
+Artwork starts without elevation. Apply shadows only from the compact Effects section below Fill and Stroke. Selection outlines, the drawing board, interface elevation, library cards and filters imported with SVG retain their separate roles. The former 0 7px 14px brown shadow came from .shape-surface and .shape-vector-surface in editor.css and the box/vector styles emitted in codegen.ts. It was never stored as a user choice.
+
+Use the plus button for a new drop shadow. Each row expands, hides independently and can be removed. Offsets use the shared precision controls, positive X right and positive Y down in local coordinates. Blur, spread and opacity use the icon, editable value and flexible slider pattern. Use the shared spectrum, HEX, Copy and eyedropper controls. New shadows start at X 0, Y 4, blur 8, spread 0 and black at 20%. Use Undo/Redo for recovery.
+
+Multi-selection aligns rows by stack position. Mixed fields retain their distinct values until edited. Partial rows edit only the layers with that slot. Adding creates an independent shadow on each selected item in one history change. Select the group itself for a single composite shadow. See [rendering and overrides](vector-architecture.md#layer-and-group-effects).
+
 ## Theme and Settings
 
 Use the existing Personalize launcher with keyboard-accessible Theme and Settings tabs. Begin Settings with platform, channel and version facts. Include canary only when published. Web is informational. On native Windows, a verified newer offer drives both small count-free dots and the compact banner above the hero. Dismissal affects only the banner. Keep the desktop installation symbol inside the action, with dismiss alongside it. Use measured bytes and the shared wavy linear indicator, indeterminate without a total. Keep reduced motion static. Never imply installation success before reading the actual version on relaunch.
@@ -205,9 +221,31 @@ Follow the [Material loading indicator](https://m3.material.io/components/loadin
 
 Use [shared geometry](../src/components/progressGeometry.ts) based on [AndroidX wavy paths](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/WavyProgressIndicator.kt) and [Material examples](https://github.com/material-components/material-components-android/blob/master/docs/components/ProgressIndicator.md). Compute the active intervals first and draw only their complement on every frame, including wraparound. Allow 4 units of visible gap plus two round caps on 4-unit strokes. At zero draw only the track and any linear stop. At full progress close the circle without a seam and remove the track and stop.
 
-- Reference linear width 240, amplitude 3, wavelengths 40 measured and 20 indeterminate, stop diameter 4. Circular diameters 40 flat and 48 wavy, radial amplitude 1.6 and target wavelength 15. Move one wavelength per second. Use 1,750 ms linear and 6,000 ms circular cycles.
-- Web adaptations include quadratic SVG sampling, whole waves around the circle, conservative trough clearance and suppression of centerlines below one reference unit. Compact rings scale proportionally. Measured waves ease in across 10–15% and out across 90–95% instead of a time-based amplitude tween.
-- On startup move the live authored logo to its responsive navbar position over 480 ms after the one-second hold. Fade the loader first and stagger navigation on arrival. Reduced motion skips movement. Export reserves the final 320 ms of its minimum for a success-only close and brief hold. Slow work stays indeterminate until success, then gets the same close. Keep unknown progress unnumbered. Bypass completion for cancellation, failure and cache hits.
+### Progress dimensions
+
+Translate 1 dp to 1 CSS px at reference size. Use [Material specifications](https://m3.material.io/components/progress-indicators/specs) and AndroidX [linear tokens](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/LinearProgressIndicatorTokens.kt), [circular tokens](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/CircularProgressIndicatorTokens.kt) and [motion tokens](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/MotionTokens.kt). Previous values come from 7c75a31 geometry. The responsive example uses the previous SVG scale factor 132/170.
+
+| Measurement | Material / AndroidX | Previous CAC | R3 CAC |
+| --- | --- | --- | --- |
+| Active / track stroke | 4 / 4 dp | 4 / 4 px | 4 / 4 px |
+| Round cap radius / clear gap | 2 / 4 dp | 2 / ≥4 px | 2 / ≥4 px |
+| Trailing stop diameter / inset | 4 / 0 dp | 4 / 0 px | 4 / 0 px |
+| Flat / wavy linear height | 4 / 10 dp | 10 / 10 px | 4 / 10 px |
+| Linear amplitude | 3 dp | 3 px nominal | 3 px (6 peak to peak) |
+| Measured / unknown wavelength | 40 / 20 dp | 40 / 20 px nominal | 40 / 20 px |
+| OTA at 132 px, stroke / measured wavelength | 4 / 40 dp | 3.11 / 31.06 px | 4 / 40 px |
+| Flat / wavy ring box | 40 / 48 dp | 40 / 48 px | 40 / 48 px |
+| Track outside diameter in wavy box | 48 dp | 44.8 px | 48 px |
+| Radial amplitude / target wavelength | 1.6 / 15 dp | 1.6 / 15 px nominal | 1.6 / 15 px target |
+| Lobes at 48 / 17 px | 9 / minimum 5 | 9 / 9 | 9 / 5 |
+| Wave travel | 1 wavelength/s | 1 wavelength/s | 1 wavelength/s |
+| Amplitude transition | 500 ms at 10% and 95% thresholds | 10–15% and 90–95% ramps | 500 ms |
+| Circular handoff | 300–600 ms by remaining rotation | 260 ms | 300–600 ms |
+
+- Recompute the line from available width. Keep round caps, the stop and wavelength independent of panel width. Clip exact alternating quadratic half-waves at the active boundaries. Preserve the 1,750 ms linear and 6,000 ms circular cycles.
+- Use tangent-continuous polar cubics as the SVG equivalent of the AndroidX rounded polygon. Round the circumference divided by target wavelength to whole lobes (nine at radius 22, about 15.36 px per lobe). Compact icon rings scale stroke and amplitude to fit and retain at least five lobes. Suppress subpixel path fragments.
+- Use the [linear](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/internal/LinearWavyProgressModifiers.kt) and [circular](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/internal/CircularWavyProgressModifiers.kt) modifiers as motion references. Keep measured fill truthful. Only wave height transitions when crossing the thresholds.
+- On startup move the live authored logo to its responsive navbar position over 480 ms after the one-second hold. Fade the loader first and stagger navigation on arrival. Reduced motion skips movement. Export reserves the final 660 ms inside the existing minimum for a success-only rotation to the top, full sweep and hold. Slow work stays indeterminate until success, then gets the same close. Keep unknown progress unnumbered. Bypass completion for cancellation, failure and cache hits.
 
 - Reserve the branded full-screen presentation for startup. Use local indicators in file rows, confirmation actions, the source viewer and ZIP action. Keep the previous project safe until save succeeds. Do not obscure save failures, missing fonts or compatibility warnings.
 - Only pass a fraction for measurable completed work. Unknown work stays indeterminate, including compilation and ZIP assembly. Never fabricate progress. Keep focus and prevent actions from using stale data.

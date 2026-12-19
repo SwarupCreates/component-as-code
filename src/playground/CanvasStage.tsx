@@ -341,10 +341,11 @@ export function ComponentComposition({
           }
           onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
         >
-          {reflectArtwork(states, layer.id, props, <>
+          {reflectArtwork(states, layers, layer, props, <>
           {children.map(renderNode)}
           {renderTextDraft(layer.id)}
 
+          </>)}
           {showHandles && (
             <span className="handles" aria-hidden="true">
               {(['nw', 'ne', 'se', 'sw'] as HandleCorner[]).map(corner => (
@@ -360,7 +361,6 @@ export function ComponentComposition({
               ))}
             </span>
           )}
-          </>)}
         </div>
       );
     }
@@ -399,7 +399,7 @@ export function ComponentComposition({
         }
         onClick={interactive && onClickLayer ? e => onClickLayer(layer.id, e) : undefined}
       >
-        {reflectArtwork(states, layer.id, props, <>
+        {reflectArtwork(states, layers, layer, props, <>
         {layer.kind === 'text' && stateText ? (
           textEditLayerId === layer.id && onFinishTextEdit
             ? <NativeRichTextEditor key={layer.id} layer={{ ...stateText, runs: layer.runs }}
@@ -517,6 +517,7 @@ export function ComponentComposition({
           </svg>
         ) : null}
 
+        </>)}
         {showHandles && (
           <span className="handles" aria-hidden="true">
             {(['nw', 'ne', 'se', 'sw'] as HandleCorner[]).map(corner => (
@@ -532,7 +533,6 @@ export function ComponentComposition({
             ))}
           </span>
         )}
-        </>)}
       </div>
     );
   };

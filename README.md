@@ -20,6 +20,8 @@ Design a component, connect its states and export the interaction as React code.
 
 ## Download for Windows
 
+Stable is the default and the only channel eligible for Latest. Each major verified feature milestone requires a protected [Nightly prerelease](https://github.com/SwarupCreates/component-as-code/releases) and may still await manual review. v0.1.0 has no channel selector. To try Nightly once published, back up your work and deliberately install the Nightly setup from Releases. In channel-aware Windows builds choose **Settings → Nightly** for further previews. Selecting Stable waits for a higher regular version without downgrading. Both builds share your Windows profile.
+
 [Windows x64 installer](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0/CAC-0.1.0-windows-x64-setup.exe) · [Standalone EXE](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0/CAC-0.1.0-windows-x64.exe) · [Checksums and release notes](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0)
 
 **v0.1.0** is our first regular public early-access release. Verify the checksum and run setup for your Windows account. WebView2 is required. See the [installation guide](docs/installation.md) for signed updates from alpha.5.
@@ -43,7 +45,7 @@ Open [Component as Code on localhost](http://127.0.0.1:4317/). Use `npm run buil
 
 ## Deploy to GitHub Pages
 
-The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Push to `main`, `develop` or `feature/firstcommit-v1.0` to deploy; the workflow can also be started manually from the Actions tab.
+The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Deploy only a regular version from `main`. Nightly builds stay off public Pages.
 
 ## Check exports
 

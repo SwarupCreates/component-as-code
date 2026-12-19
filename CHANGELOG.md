@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.2.0-nightly.1 — Nightly preview
+
+- Animate rich text and verified variable axes across React engines, with improved font packaging and timing inheritance.
+- Add independent layer and group drop shadows. New artwork starts without an automatic shadow.
+- Try a single scrolling inspector with animated property sections and corrected accessible label overflow. Manual inspector review is pending.
+- Refined expressive progress indicators. Windows Settings now offers opt-in Nightly updates. Stable remains the default.
+
 ## 0.1.0 — First public early-access release
 
 Design interactive components in the browser or the standalone Windows x64 app, then export React code. This regular release carries forward the accepted alpha.5 features.

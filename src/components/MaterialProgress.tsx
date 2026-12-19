@@ -1,5 +1,5 @@
-import { progressPaths, progressTokens as t } from './progressGeometry';
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { handoffDuration, progressPaths, waveTarget, waveTransition, progressTokens as t } from './progressGeometry';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import './materialProgress.css';
 
 const preference = () => window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -50,8 +50,20 @@ function ProgressIndicator({label,value,size,wavy=false,completing=false,circle}
   const svg = useRef<SVGSVGElement>(null);
   const epoch = useRef(0);
   const amount = value === undefined ? undefined : Math.max(0,Math.min(1,value));
-  const width = circle ? wavy ? t.waveSize : t.flatSize : size ?? t.width;
-  const height = circle ? width : 2*t.amplitude+t.stroke;
+  const [measured, setMeasured] = useState<number>();
+  // A constrained line loses length, never stroke weight or wavelength.
+  useLayoutEffect(() => {
+    if (circle) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setMeasured(entry.contentRect.width);
+    });
+    observer.observe(svg.current!);
+    return () => observer.disconnect();
+  }, [circle]);
+  const width = circle ? wavy ? t.waveSize : t.flatSize : measured ?? size ?? t.width;
+  const target = wavy ? waveTarget(amount) : 0;
+  const wave = useRef({ from: target, to: target, start: 0 });
+  const height = circle ? width : (wavy ? 2*t.amplitude : 0)+t.stroke;
   const initial = progressPaths(circle,wavy,width,amount,600);
   useLayoutEffect(() => {
     const root = svg.current!;
@@ -61,25 +73,29 @@ function ProgressIndicator({label,value,size,wavy=false,completing=false,circle}
     let frame = 0;
     const start = performance.now();
     if (!epoch.current) epoch.current = start;
-    const animate = !still && (amount === undefined || (wavy && amount>.1 && amount<.95));
+    const handoff = handoffDuration(600+start-epoch.current);
+    const strength = (now: number) => waveTransition(wave.current.from,wave.current.to,now-wave.current.start);
+    if (still || target !== wave.current.to) {
+      wave.current = { from: still ? target : strength(start), to: target, start };
+    }
     function draw(now: number) {
       const elapsed = Math.max(0,now-start);
-      const finish = completing ? still ? 1 : Math.min(1,elapsed/(t.finish-60)) : 0;
-      const time = still ? 600 : 600 + Math.max(0,now-epoch.current);
-      const paths = progressPaths(circle,wavy,width,amount,time,finish);
+      const finish = completing ? still ? 1 : Math.min(1,elapsed/handoff) : 0;
+      const time = still ? 600 : 600 + Math.max(0,(completing ? start : now)-epoch.current);
+      const paths = progressPaths(circle,wavy,width,amount,time,finish,strength(now),size);
       active.setAttribute('d',paths.active);
       track.setAttribute('d',paths.track);
       stop?.setAttribute('visibility',paths.stop?'visible':'hidden');
-      if (animate && finish<1) frame = requestAnimationFrame(draw);
+      if (!still && finish<1 && (amount === undefined || completing || strength(now)>0 || target)) frame = requestAnimationFrame(draw);
     }
     draw(start);
     return () => cancelAnimationFrame(frame);
-  },[circle,wavy,width,amount,still,completing]);
+  },[circle,wavy,width,amount,still,completing,target,size]);
 
   return <svg ref={svg} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100}
     aria-valuenow={amount === undefined ? undefined : amount*100}
     className={'material-progress '+(circle?'ring':'linear')} data-completing={completing || undefined}
-    width={size ?? width} height={circle ? size ?? width : height} viewBox={`0 0 ${width} ${height}`}
+    width={size ?? (circle ? width : t.width)} height={circle ? size ?? width : height} viewBox={`0 0 ${width} ${height}`}
     fill="none" strokeWidth={t.stroke} strokeLinecap="round">
     <path className="progress-track" d={initial.track} />
     <path className="progress-active" d={initial.active} />

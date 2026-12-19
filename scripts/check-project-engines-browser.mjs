@@ -63,7 +63,7 @@ for (const browserType of [chromium, webkit]) {
     await button('Change animation engine').click();
     await settings.getByText('Current engine is Framer Motion.').waitFor();
     await settings.getByRole('button', { name: 'CSS', exact: true }).click();
-    await settings.getByText(/uses the shared text styles/).waitFor();
+    await settings.getByText(/State typography uses layer timing/).waitFor();
     await settings.getByRole('button', { name: 'Cancel' }).click();
     await button('My Files').click();
     assert.equal(await artwork.innerHTML(), authored);
@@ -83,7 +83,7 @@ for (const browserType of [chromium, webkit]) {
     await exported.waitFor();
     assert.equal(await exported.getByRole('combobox', { name: 'Export engine' }).getAttribute('data-select-value'), 'css');
     assert.equal(await exported.locator('.engine-selector').count(), 0);
-    await exported.getByText(/uses the shared text styles/).waitFor();
+    await exported.getByText(/State typography uses layer timing/).waitFor();
     assert.deepEqual((await marks()).map(mark => mark[0]), ['cac:compile:css:tsx']);
     await button('Close export modal').click();
     await button('Export code').click();
@@ -98,7 +98,7 @@ for (const browserType of [chromium, webkit]) {
     const popup = context.waitForEvent('page');
     await launchExportFixture(page);
     const isolated = await popup;
-    await isolated.locator('main').getByText('CAC', { exact: true }).waitFor();
+    await isolated.locator('main [data-native-text]').filter({hasText:/^CAC$/}).waitFor();
     assert.equal(await isolated.evaluate(() => window.origin), 'null');
     await isolated.close();
     await button('Close export modal').click();

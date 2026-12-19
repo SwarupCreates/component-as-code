@@ -8,6 +8,7 @@ import { isLayerEffectivelyVisible } from './hierarchy';
 import { componentExportName, generateSvgLayerModule } from './codegen';
 import { MaterialCircularProgress } from '../components/MaterialProgress';
 import { MAJOR_LOADING_MS, useOperation } from '../components/useOperation';
+import { prepareMotionFonts } from './textCompiler';
 import { cachedProject, compileProject } from './engineCompiler';
 import { resolveMotionEngine, getMotionEngineMeta, SUPPORTED_MOTION_ENGINES } from './engines';
 import type { ComponentProject, MotionEngine } from './types';
@@ -62,8 +63,8 @@ export function ExportModal({ open, project, onExport, onClose }: ExportModalPro
     project, format, targetEngine, showSvg,
     hit: showSvg ? undefined : cachedProject(project, format, targetEngine),
   }), [project, format, targetEngine, showSvg]);
-  const [ready,setReady] = useState<typeof request>();
-  const exported = request.hit ?? (ready === request ? cachedProject(project, format, targetEngine) : undefined);
+  const [ready,setReady] = useState<{request: typeof request; source: ReturnType<typeof compileProject>}>();
+  const exported = request.hit ?? (ready?.request === request ? ready.source : undefined);
   const pending = !showSvg && !exported && !generation.error;
   const blocked = pending || !!generation.error || zip.busy;
   const activeCode = useMemo(() => showSvg ? generateSvgLayerModule(svgLayers, format, project.states) : exported?.code ?? '',
@@ -73,8 +74,12 @@ export function ExportModal({ open, project, onExport, onClose }: ExportModalPro
     zip.cancel();
     generation.cancel();
     if (!open || request.hit || request.showSvg) return;
-    void generation.run(() => compileProject(request.project, request.format, request.targetEngine),
-      () => setReady(request), MAJOR_LOADING_MS, progressTokens.finish);
+    void generation.run(async signal => {
+      await prepareMotionFonts(request.project);
+      signal.throwIfAborted();
+      return compileProject(request.project, request.format, request.targetEngine);
+    },
+      source => setReady({request,source}), MAJOR_LOADING_MS, progressTokens.finish);
   }, [open, request, generation.run, generation.cancel, zip.cancel]);
 
   function requestEngine(engine: MotionEngine) {

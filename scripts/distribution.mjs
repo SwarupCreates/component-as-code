@@ -10,7 +10,7 @@ const config = json('src-tauri/tauri.conf.json');
 const command = process.argv[2] ?? 'validate';
 const tag = 'v'+version;
 const channel = semver.prerelease(version)?.[0] ?? 'stable';
-assert.ok(['stable','alpha','beta','rc','canary'].includes(channel) && semver.valid(version)===version && !version.includes('+'));
+assert.ok(['stable','alpha','beta','rc','nightly'].includes(channel) && semver.valid(version)===version && !version.includes('+'));
 assert.equal(json('package-lock.json').version,version);
 assert.equal(json('package-lock.json').packages[''].version,version);
 assert.equal(config.version,'../package.json');
@@ -27,9 +27,17 @@ if(process.env.GITHUB_SHA) assert.equal(sha,process.env.GITHUB_SHA);
 const release = !!process.env.RELEASE_TAG;
 if(release){
   assert.equal(process.env.RELEASE_TAG,tag);
-  assert.equal(process.env.GITHUB_REF,'refs/heads/main');
+  const nightly = channel==='nightly';
+  const branch = nightly ? 'feature/firstcommit-v1.0' : 'main';
+  assert.equal(process.env.GITHUB_REF,'refs/heads/'+branch);
+  assert.equal(git('rev-parse','refs/remotes/origin/'+branch),sha);
+  if(nightly){
+    assert.match(version,/^\d+\.\d+\.\d+-nightly\.[1-9]\d*$/);
+    for(const old of git('tag','--list','v*').split('\n')){
+      if(old!==tag && semver.valid(old.slice(1))) assert.ok(semver.gt(version,old.slice(1)),old);
+    }
+  }
   assert.equal(git('rev-parse','refs/tags/'+tag+'^{commit}'),sha);
-  assert.notEqual(channel,'canary');
 }
 const name = ['CAC',version,'windows-x64',channel,release?'release':'ci',sha.slice(0,12)].join('-');
 console.log(name);
@@ -56,6 +64,8 @@ if(command==='sign'){
   const record=json(dir+'revision.json');
   assert.equal(record.sha,sha);
   assert.equal(record.version,version);
+  assert.equal(record.channel,channel);
+  assert.equal(read(dir+'notes.md','utf8').trim(),notes.trim());
   if(process.env.GITHUB_ACTIONS)assert.ok(release && !record.dirty && record.kind==='release');
   const sums=read(dir+'SHA256SUMS.txt','utf8');
   for (const file of [installer,binary]) {

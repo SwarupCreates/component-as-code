@@ -1,5 +1,76 @@
 # CAC Handoff
 
+## REL-03 · 0.2.0-nightly.1 · feature/firstcommit-v1.0
+
+Candidate from stable 7c75a31 includes accepted progress geometry, A4/A5 typography and font export fixes, layer/group shadows and the technically verified inspector accordion and scrolling corrections. Inspector manual acceptance pending. Stable remains v0.1.0. DES-EFX-02A has not started.
+
+[Mandatory Nightly procedure](docs/distribution.md) uses the Windows workflow with branch-specific approval, opt-in Settings and monotonic OTA checks. Pages restricted to stable main in this branch. Build, check:exports, check:interactions, check:updates, Settings Chromium/WebKit, actionlint, desktop NSIS, Rust tests, historical signed Stable fixture and offline v0.1.0 → candidate profile rehearsal passed. The export check logged a development socket conflict and completed successfully. See [acceptance](docs/overnight-review.md).
+
+Require green remote validation before tagging, then dispatch the matching tag and stop for windows-nightly reviewer approval. No signing, publication or real Nightly OTA claimed in this snapshot. Earlier local-only status below is historical.
+
+## 2026-12-18 · UX-INSPECTOR-01 · technical verification passed
+
+feature/firstcommit-v1.0 at 7c75a31, uncommitted. User confirmed DES-EFX-01 10/10 and 7R.4M-A5 4/4. [Inspector manual review](docs/overnight-review.md) pending. Local Vite server on port 4317. Public v0.1.0 unchanged.
+
+The second scrollbar belonged to the desktop document. Absolute .sr-only labels escaped the inspector scrollport and were positioned against the document. Positioning .inspector-body relatively preserves accessible names and keeps those labels inside the bounded flex column. Sections use intrinsic heights. [Shared Motion disclosures](src/components/InspectorSection.tsx) animate actual grid tracks, opacity and chevrons. This avoids a WebKit zero-height measurement when reopening nested sections. Floating menus, font browser and gradient settings retain independent scrolling.
+
+Expanded shadow fixture at 1440 × 800. Document overflow before in Chromium / WebKit, then inspector content height after in Chromium / WebKit, all in CSS px.
+
+| Width | Before overflow | After content |
+| --- | --- | --- |
+| 240 | 667 / 667 | 1398 / 1396 |
+| 260 | 507 / 507 | 1236 / 1236 |
+| 280 | 507 / 480 | 1236 / 1236 |
+| 300 | 480 / 480 | 1236 / 1236 |
+| 320 | 447 / 447 | 1202 / 1202 |
+| 375 | 447 / 447 | 1202 / 1202 |
+
+All 12 cases ended with one scrolling body, zero document overflow and zero horizontal overflow. At 240 px, adding the expanded shadow increased content by 331 px in each engine. Before/after screenshots in C:/workspace/inspector-{before,after}-{chromium,webkit}.png and C:/workspace/ins-flow.
+
+Passed npm run build, [inspector flow](scripts/check-inspector-flow.mjs), check-layer-effects.mjs ui, and check-design-controls-browser.mjs with checkCompactInspector, checkGradients and checkMaterialControls in both browsers. Updated stale fixture readiness and Prototype outside-tap selectors. Verified rapid reversal, keyboard activation, reduced motion, mobile layout, gradient settings and Roboto Flex parametric disclosure in a floating panel. No physical assistive technology session or full historical suite.
+
+Stop here. [Roadmap](docs/roadmap.md) keeps type switching with DES-EFX-02A, then progressive blur, Text Motion presets and region interactions. No future effect or Text Motion implementation.
+
+## 2026-12-17 · DES-EFX-01 · technical verification passed
+
+feature/firstcommit-v1.0 at 7c75a31. Local work only. Preserved A5 and earlier changes, public v0.1.0 and native isolation. Superseded by the acceptance record above. No 7R.4M-B work.
+
+The default brown elevation came from editor.css shape surfaces and codegen.ts box and vector styles. Removed those hardcoded shadows. Design now offers compact [Effects controls](docs/design.md#layer-effects) on layers, multi-selection and groups. The [model and renderer](docs/vector-architecture.md#layer-and-group-effects) store variant stacks with stable layer-scoped IDs. Individual shadows use source alpha. Group effects composite the descendants and block ungrouping until explicitly removed. Compatible slots animate on existing layer timing, missing slots fade and reordered common IDs switch discretely. Expanded surfaces fixed WebKit clipping on rotated nested shadows. Live Preview subscribes to reduced-motion changes.
+
+Passed npm run build and npm run check:exports with existing Vite warnings. [Focused fixture](scripts/check-layer-effects.mjs) ran ui and exports against localhost:4317 with CAC_QA_CAPTURE=C:/workspace/ef-shots. Design widths 240/260/280/300/320/375, light/dark/custom captures, variant authoring, mixed selection, hide/show/removal, one-step multi undo/redo, duplication, reload, Prototype filter presence, live reversal, reduced motion and zero routine compile measures passed in Chromium and WebKit. [All six TSX/JSX starter builds](docs/engines.md#layer-effects-export) ran in both browsers using shared cached dependencies. Inspected actual glyph, native path, SVG, symbol and nested group frames. Library adapter uses the shared live renderer, verified by inspection only. No full regression, native run or release.
+
+Check unusual SVG overflow, extreme spring bounds and large stacks manually. Fractional morphology is browser-dependent. Inner shadow, blur effects and advanced composition remain deferred.
+
+## 2026-12-17 · 7R.4M-A5 · technical verification passed
+
+feature/firstcommit-v1.0 at 7c75a31, local changes only. Preserved earlier work and public v0.1.0. User accepted A4 8/8, UX-LOAD-01-R3 7/7 and REL-02 live OTA 10/10.
+
+[Results and reproduction](docs/text-motion.md#a5-generated-applications) · [Starter check](scripts/check-typography-starters.mjs) · [Manual review](docs/overnight-review.md). Six independent installs/builds and 12 Chromium/WebKit runs passed. Local captures in C:/workspace/a5-verified. Verified intermediate glyph rasters, ranges, metrics, paint, transforms, interruption, settling, reduced motion and licensed bytes. Chromium compared Preview, sandbox and built app, tested real Google font delivery and recovered an omitted font in a local-only build. Web dependencies still need network access. Static faces switch discretely.
+
+Fixed missing verified range axes in web requests and Quick defaults leaking into sparse Gentle transitions. Final generated component, package, HTML, CSS and manifest matched the six tested installations. The playback test initially missed a WebKit simulated gamepad event. Registering the simulated device before mount fixed the test. No runtime input changes.
+
+Passed production and Pages builds, check:exports, check:timing, check:playback, check-project-engines-browser, check-state-typography-browser and the A5 matrix. Existing Vite chunk, Motion directive and public font stylesheet warnings did not block builds. Verified opaque origin, sandbox header and SVG event/script filtering. Native capability files unchanged, no native rerun. Full regression stays with 7R.5.
+
+Stop for A5 manual review. 7R.4M-B is next and has not started.
+
+## 2026-12-17 · 7R.4M-A4 · local implementation
+
+Feature branch feature/firstcommit-v1.0 at 7c75a31. Public v0.1.0 unchanged. User confirmed REL-02 genuine OTA 10/10 and UX-LOAD-01-R3 7/7. Retained uncommitted release and progress work.
+
+[Compiler](src/playground/textCompiler.ts) now resolves variants, stable rich ranges, verified axes, paint, sizing probes and variant-only font dependencies. It shares Preview layout and timing with generated TSX/JSX. Export waits for relevant font faces and caches by snapshot, driver, language and face capabilities. Static or incompatible faces switch discretely. Host fonts must expose the requested axes. See [text motion](docs/text-motion.md) and [drivers](docs/engines.md).
+
+Checks passed: npm run build (existing Vite chunk warnings), npm run check:exports, check-state-typography-browser, check-project-engines-browser and [check-animated-typography](scripts/check-animated-typography.mjs). Use CAC_QA_ROBOTO_FLEX_TTF to supply the reference TTF. Both browsers executed TSX and JSX for all three targets. In 12 runs WAVE moved from weight 300 / width 75 to 800 / 130 with distinct intermediate rasters. CAC outer weights stayed at 400 while the middle reached 860. Bouncy weight peaked at 800–807 and settled at 700. Reversal, reduced motion, actual sizing, missing-font diagnostics, on-demand compilation and cache reuse passed. Local frames in C:/workspace/a4-glyphs.
+
+A4 manual review subsequently passed 8/8. See A5 above.
+
+## Previous local work
+
+## UX-LOAD-01-R3 · local verification
+
+feature/firstcommit-v1.0 at 7c75a31 plus existing release documentation. REL-02 OTA accepted 10/10. Shared progress now preserves stroke and wavelengths under width constraints, clips smooth quadratic linear waves and uses tangent-matched circular cubics. Success-only closure follows remaining rotation. [Measurement table](docs/design.md#progress-dimensions).
+
+TypeScript, check-progress-browser, check:loading and check-settings-browser passed in their applicable environments. Chromium and WebKit showed 4 px strokes, 6 px peak-to-peak linear travel, 18.8–22 px wavy centerline radii and minimum sampled visible gap 4.00 px rounded. Reviewed light, dark and custom frames plus simulated Settings OTA with unknown and measured bytes, testing 170 and 132 px widths. Local evidence in C:/workspace/r3frames. No updater, dependency or release changes. Stop before 7R.4M-A4.
+
 ## 2026-12-16 · REL-02 · v0.1.0
 
 Branch feature/firstcommit-v1.0 from f4f9bbc. Authorized first regular public early-access release. Design vectors and type, connect variants, preview motion and export React TSX/JSX or starter ZIPs. See [release notes](CHANGELOG.md). No changes to the accepted runtime, project storage, application ID or signing trust.
@@ -8,7 +79,9 @@ APP-01A 59/59, alpha.2 preliminary 10/10. Original alpha.2 timed out. Corrected 
 
 Local checks passed for distribution metadata, update controller and channel selection, locked native retry and version guards, Chromium/WebKit Settings, production and Pages builds, actionlint, Windows EXE and NSIS 0.1.0, disposable WebView2 isolation, downgrade denial, Preview, export, saved graph, layers, engine and themes after restart. Signed delivery and live tests excluded from ordinary Rust run. Updated About and website. README targets regular downloads.
 
-Next verify remote builds, tag validated main, obtain protected review and verify [release](docs/release-process.md) assets, signatures, Latest visibility and live upgrade from alpha.5. User installation untouched. Keep [manual checks](docs/overnight-review.md), project/font preservation, physical devices and 7R.5 open. After REL-02 acceptance resume 7R.4M-A4–A5 animated typography export parity, then follow the [roadmap](docs/roadmap.md).
+[v0.1.0](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0) published as Latest. Main and tag verified at 7c75a31151cf23285b22b5581e7d0c23963961bd including the release handoff. [Windows](https://github.com/SwarupCreates/component-as-code/actions/runs/49626089584), [Pages](https://github.com/SwarupCreates/component-as-code/actions/runs/49626089573) and [protected publication](https://github.com/SwarupCreates/component-as-code/actions/runs/49627114599) passed. Verified clean release metadata, eight public digests, checksums, native signatures and tamper rejection, repository sidebar, README badges and downloads, live web 0.1.0 and automatic discovery in a disposable copy of installed alpha.5 with both dots and banner. See [release evidence](docs/distribution.md).
+
+User confirmed [manual OTA acceptance](docs/overnight-review.md) 10/10. Physical-device and 7R.5 checks remain open. Follow the [roadmap](docs/roadmap.md) for typography and later milestones.
 
 ## Historical checkpoints
 

@@ -14,7 +14,7 @@ const output = process.env.CAC_QA_CAPTURE;
 if (output) await mkdir(output, { recursive: true });
 const exe = 'src-tauri/target/release/component-as-code.exe';
 // Optional two-binary storage rehearsal. Never install a package in this test.
-const previous = process.env.CAC_QA_ALPHA2_EXE;
+const previous = process.env.CAC_QA_STABLE_EXE || process.env.CAC_QA_ALPHA2_EXE;
 let baseline;
 async function launch(restart = false, binary = exe) {
   const started = Date.now();
@@ -71,13 +71,13 @@ async function launch(restart = false, binary = exe) {
     console.log({denied:result.denied, blocked:result.blocked, harness:result.harness});
     assert.ok(result.denied && result.blocked && !result.harness);
     assert.match(result.csp,/frame-src 'none'/);
-    const installed = binary===previous ? '0.1.0-alpha.2' : JSON.parse(await readFile('package.json','utf8')).version;
+    const installed = binary===previous ? (process.env.CAC_QA_STABLE_EXE?'0.1.0':'0.1.0-alpha.2') : JSON.parse(await readFile('package.json','utf8')).version;
     const security = await page.evaluate(async () => {
       const invoke = window.__TAURI_INTERNALS__.invoke;
       return [
         await invoke('plugin:app|version'),
         await invoke('plugin:updater|check').then(()=>false,e=>String(e)),
-        await invoke('check_update',{version:'0.0.1'}).then(()=>false,e=>String(e))
+        await invoke('check_update',{nightly:false,version:'0.0.1'}).then(()=>false,e=>String(e))
       ];
     });
     assert.equal(security[0],installed);
@@ -284,7 +284,7 @@ async function launch(restart = false, binary = exe) {
       await page.keyboard.press('Escape');
       await wait(500);
       baseline=await snapshot();
-      await shot('baseline-alpha2');
+      await shot('baseline-'+installed);
     }
     console.log('Saved', (await doc()).layers.map(l=>l.kind));
   } catch (error) {

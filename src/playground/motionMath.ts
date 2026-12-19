@@ -179,7 +179,9 @@ export function createDefaultTransition(overrides: Partial<TransitionConfig> = {
     direction: 'right',
     easing: 'quick',
     bezier: [0, 0, 0.58, 1],
-    spring: { ...SPRING_PRESETS.quick },
+    // Sparse interactions inherit their named preset. Explicit parameters below still win.
+    spring: { ...SPRING_PRESETS[overrides.easing && isSpringEasing(overrides.easing)
+      ? overrides.easing as keyof typeof SPRING_PRESETS : 'quick'] },
     durationMs: 300,
     delayMs: 0,
     ...overrides,

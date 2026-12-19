@@ -585,6 +585,9 @@ export function ungroupLayers(
     return { ok: false, error: 'Select a group to ungroup.' };
   }
 
+  if (targetGroups.some(group => project.states.some(s => s.layers[group.id]?.effects?.length))) {
+    return { ok: false, error: 'Remove group effects in all variants before ungrouping. Child shadows cannot preserve a combined silhouette.' };
+  }
   let currLayers = normalized;
   let currStates = project.states;
   const releasedIds: string[] = [];

@@ -1,3 +1,4 @@
+import { InspectorSection, InspectorReveal, InspectorDetails } from '../components/InspectorSection';
 import { useCallback, useId, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import { Icon } from '../components/Icon';
@@ -92,10 +93,9 @@ function VariableFontSettings({ font, onChange, range }: {
         </div>;
       });
       if (!hidden) return controls;
-      return controls.length ? <details key="parametric">
-        <summary>Parametric axes</summary>
+      return controls.length ? <InspectorDetails title="Parametric axes" key="parametric">
         {controls}
-      </details> : null;
+      </InspectorDetails> : null;
     })}
   </>;
 }
@@ -189,9 +189,7 @@ export function NativeTypographyControls({ value, font: layerFont, onChange, onF
 
   return <>
     <div className="typography-controls" aria-label="Typography">
-      <div className="prop-group-head">
-        <h5>Typography</h5>
-        <div className="typography-actions">
+      <InspectorSection title="Typography" onCollapse={() => close(false)} actions={<div className="typography-actions">
           <button type="button" className="layer-mini-btn" aria-label="Edit text" title="Edit text" onClick={onEdit}>
             <Icon name="edit" size={16} />
           </button>
@@ -203,8 +201,7 @@ export function NativeTypographyControls({ value, font: layerFont, onChange, onF
             }}>
             <Icon name="design" size={17} />
           </button>
-        </div>
-      </div>
+        </div>}>
       <button type="button" className="material-select typography-family" aria-label="Font family"
         aria-description={range?.mixedFamily ? 'Mixed' : font?.family ?? 'System default'}
         aria-haspopup="dialog" aria-expanded={panel === 'family'} aria-controls={panel === 'family' ? familyPopup : undefined}
@@ -264,12 +261,13 @@ export function NativeTypographyControls({ value, font: layerFont, onChange, onF
             { value: 'fixed', ariaLabel: 'Fixed size', title: 'Fixed size', label: <Icon name="square" size={17} /> },
           ]} onChange={next => { if (next !== sizing) onChange({ ...t, sizing: next }); }} />
       </div>
-      {sizing === 'fixed' && <div className="typography-wrap">
+      <InspectorReveal open={sizing === 'fixed'}><div className="typography-wrap">
         <span className="proto-row-label">Wrapping</span>
         <AnimatedSegmentedControl ariaLabel="Text wrapping" tone="primary-container" arrowNavigation
           value={t.wrap ? 'wrap' : 'no-wrap'} options={[{ value: 'wrap', label: 'Wrap' }, { value: 'no-wrap', label: 'No wrap' }]}
           onChange={next => onChange({ ...t, wrap: next === 'wrap' })} />
-      </div>}
+      </div></InspectorReveal>
+      </InspectorSection>
     </div>
     <TypographyPopover id={panel === 'family' ? familyPopup : settingsPopup} onDismiss={close} content={panel && anchor ? {
       anchor, label: panel === 'family' ? 'Choose a font' : 'Type settings',

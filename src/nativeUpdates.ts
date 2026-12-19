@@ -4,7 +4,7 @@ import type { Native } from './releases';
 
 export const desktop: Native = {
   version: getVersion,
-  verify: version=>invoke('check_update',{version}),
+  verify: (version,nightly)=>invoke('check_update',{version,nightly}),
   download: notify=>{
     const progress=new Channel<[number,number|null]>();
     progress.onmessage=([current,total])=>notify(current,total ?? undefined);

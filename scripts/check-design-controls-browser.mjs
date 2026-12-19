@@ -32,7 +32,8 @@ async function checkGradients(context, origin) {
   const fill = board.locator('linearGradient');
   const stroke = board.locator('radialGradient');
   await page.goto(origin + '/#playground');
-  await board.waitFor();
+  // Wait for the entering workspace to be interactive before sending shortcuts.
+  await board.click({ trial: true });
   const box = await board.boundingBox();
   assert.ok(box);
   await page.keyboard.press('r');
@@ -1246,7 +1247,7 @@ async function checkMaterialControls(context, origin) {
   await trigger.press('Space');
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
   await trigger.tap();
-  await page.locator('.artboard').tap({ position: { x: 35, y: 60 } });
+  await page.locator('.graph-board').tap({ position: { x: 35, y: 60 } });
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
   await page.locator('.layer-item[data-layer-kind="shape"] .layer-row').click();
   await page.locator('.proto-layer-timing summary').click();
