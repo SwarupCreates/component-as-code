@@ -80,7 +80,7 @@ export function sourceOverflow(states: ComponentState[], layers: LayerBase[], la
     if (visiting.has(item.id)) return 0;
     visiting.add(item.id);
     const parent = resolveLayerProps(states,state,item.id);
-    let extra = parent.strokeWidth;
+    let extra = parent.strokeWidth * (parent.strokeAlignment === 'outer' && parent.strokeLinejoin === 'miter' ? 4 : 1);
     for (const id of item.childrenIds ?? []) {
       const child = index.get(id);
       if (!child?.visible || child.parentId !== item.id) continue;

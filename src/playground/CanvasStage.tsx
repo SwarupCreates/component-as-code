@@ -1,3 +1,4 @@
+import { GlyphStroke, glyphPen } from './GlyphStroke';
 import { paintSiblings, reflectArtwork } from './reflectArtwork';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
@@ -27,6 +28,7 @@ import {
   isBoxShape,
   needsVectorStrokeJoin,
   resolveEffectiveCornerRadius,
+  resolveRenderedLayerProps,
   resolveShapeLayerProps,
   resolveShapeType,
 } from './shapes';
@@ -322,7 +324,7 @@ export function ComponentComposition({
 
   const renderNode = (layer: LayerBase): React.ReactNode => {
     if (!layer.visible) return null;
-    const resolvedProps = resolveShapeLayerProps(states, stateIndex, layer);
+    const resolvedProps = resolveRenderedLayerProps(states, stateIndex, layer);
     const stateText = layer.kind === 'text' ? resolveStateText(layer, states, stateIndex) : undefined;
     const props = textEditLayerId === layer.id && editingSize?.layerId === layer.id
       ? { ...resolvedProps, width: editingSize.width, height: editingSize.height } : resolvedProps;
@@ -404,7 +406,10 @@ export function ComponentComposition({
               onMeasure={size => setEditingSize(previous => previous?.layerId === layer.id && previous.width === size.width && previous.height === size.height
                 ? previous : { ...size, layerId: layer.id })}
               onFinish={draft => onFinishTextEdit(layer.id, draft.text, draft.runs, draft.edits)} />
-            : <NativeText text={layer.text} font={stateText.font} typography={stateText.typography} runs={stateText.runs} paint={resolveTextFill(props)} />
+            : <GlyphStroke {...glyphPen(props)}>
+                <NativeText text={layer.text} font={stateText.font} typography={stateText.typography}
+                  runs={stateText.runs} paint={resolveTextFill(props)} />
+              </GlyphStroke>
         ) : (layer.kind === 'shape' || layer.kind === 'path') ? (() => {
           const frames = nativePaintFrames(states, layer);
           const patterned = hasStrokePattern(states, layer.id);

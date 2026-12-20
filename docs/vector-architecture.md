@@ -1,5 +1,13 @@
 # CAC Native Vector, Grouping & Animation Architecture
 
+## DES-STROKE-01
+
+LayerProps.strokeAlignment is an optional inner, center or outer value. Normal layer patches provide sparse inheritance, history and duplication. Missing means Center with legacy box borders and shape insets preserved. Explicitly aligned closed primitives use their full geometry without pen padding. Native path anchors do not move. Open or mixed open/closed paths stay centered. SVG imports retain their own paint.
+
+The shared rendering resolver doubles only the drawing pen for one-sided strokes. NativePaintLayers paints through an instance-local luminance mask referencing the canonical closed path with its fill rule, independent of fill opacity. Outer inverts that silhouette. Mask bounds cover state extents and stroke clearance. Dash caps use the expanded pen and can meet on very short gaps. Concave insets can meet in narrow regions. Selection, layout and hit testing retain authored bounds. Future rounded geometry belongs in the existing path producer.
+
+GlyphStroke retains native HTML text and uses pointer-inert, accessibility-hidden copies of the same runs to isolate a WebKit text outline by luminance and tint it. Only solid glyph strokes are offered. Editing shows the live text without the overlay. Fixed text frame overflow remains clipped. Color emoji, decorations, complex-script fallback, extreme stroke widths and every font/browser combination are unverified.
+
 ## DES-STYLE-01 and UI-CANVAS-01
 
 Only insertion calls closedArtworkPaint. Legacy definitions remain intact for templates, missing-property resolution and recovery. Closed shapes retain their definition width, closed Pen paths use 3 px, open paths retain existing ink. Never infer new colors on load.

@@ -1,8 +1,9 @@
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
 import type { StrokeLinecap, StrokeLinejoin, StrokePattern } from './types';
 
-type StrokeOptions = { style: StrokePattern; cap: StrokeLinecap; join: StrokeLinejoin };
+type StrokeOptions = { alignment: 'inner' | 'center' | 'outer' | ''; style: StrokePattern; cap: StrokeLinecap; join: StrokeLinejoin };
 const values: { [K in keyof StrokeOptions]: readonly StrokeOptions[K][] } = {
+  alignment: ['inner', 'center', 'outer'],
   style: ['solid', 'dashed', 'dotted'],
   cap: ['butt', 'round', 'square'],
   join: ['miter', 'round', 'bevel'],
@@ -11,6 +12,11 @@ const values: { [K in keyof StrokeOptions]: readonly StrokeOptions[K][] } = {
 function StrokeSpecimen({ kind, value }: { kind: keyof StrokeOptions; value: StrokeOptions[keyof StrokeOptions] }) {
   return <svg viewBox="0 0 28 17" aria-hidden="true" focusable="false"
     fill="none" stroke="currentColor" strokeWidth={3.5}>
+    {kind === 'alignment' && <>
+      <rect x="8.5" y="3" width="11" height="11" strokeWidth="1" strokeDasharray="2 1" opacity=".65" />
+      <rect x="-5.5" y="-5.5" width="11" height="11" strokeWidth="2.5" vectorEffect="non-scaling-stroke"
+        transform={'translate(14 8.5) scale(' + (value === 'inner' ? .75 : value === 'outer' ? 1.25 : 1) + ')'} />
+    </>}
     {kind === 'style' && <path d="M3 8.5H25"
       strokeLinecap={value === 'dotted' ? 'round' : 'butt'}
       strokeDasharray={value === 'dashed' ? '5 3.5' : value === 'dotted' ? '0.01 6' : undefined} />}
@@ -30,10 +36,10 @@ export function StrokeSelector<K extends keyof StrokeOptions>({ kind, value, onC
 }) {
   const label = kind[0].toUpperCase() + kind.slice(1);
   return <div className="proto-row stroke-selector">
-    <span className="proto-row-label">{label}</span>
+    {kind !== 'alignment' && <span className="proto-row-label">{label}</span>}
     <AnimatedSegmentedControl ariaLabel={'Stroke ' + kind} value={value} onChange={onChange}
       tone="primary-container" arrowNavigation options={values[kind].map(option => {
-        const name = option[0].toUpperCase() + option.slice(1);
+        const name = option[0].toUpperCase() + option.slice(1) + (kind === 'alignment' ? ' stroke' : '');
         return {
           value: option,
           ariaLabel: name,

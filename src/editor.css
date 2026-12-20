@@ -3033,6 +3033,10 @@ summary:has(> .disclosure-icon)::-webkit-details-marker { display: none; }
   font-weight: 650;
 }
 
+.stroke-selector .animated-segmented:only-child {
+  grid-column: 1 / -1;
+}
+
 .stroke-selector .animated-segmented {
   display: grid;
   grid-template-columns: repeat(3, 2.25rem);

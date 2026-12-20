@@ -1,5 +1,9 @@
 # Component as Code project context
 
+## Nightly.7 candidate · DES-STROKE-01
+
+[Verified Nightly.6](docs/distribution.md) including opt-in discovery without installation. Nightly.7 adds closed-vector and editable text alignment with shared rendering and a compact Stroke selector. [Checks and pending review](docs/overnight-review.md). Six ZIPs, twelve browser runs and disposable Windows smoke passed. Solid glyph outlines only, discrete alignment, centered open paths. Preserve release protections and await protected review before publication. GEO-01 remains next. No new manual acceptance recorded.
+
 ## Nightly.6 candidate · Effects, neutral creation and selection
 
 Nightly.5 signed prerelease and automatic Pages deployment verified, including live switching and Nightly.4 discovery in a disposable profile. No installed update. [Release details](docs/distribution.md). Nightly.6 adds an anchored four-type Effects picker, neutral closed artwork on creation and a single screen-scale selection overlay outside effects. [Technical evidence](docs/overnight-review.md). Preserve all manual reviews as pending. Stop for protected approval and verify publication before proceeding. Next is DES-STROKE-01, followed by GEO-01.

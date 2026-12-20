@@ -1,5 +1,14 @@
 # CAC overnight manual acceptance
 
+## Nightly.7 · DES-STROKE-01 technical verification
+
+- Passed TypeScript, production, both Pages channels, exports, updates, 27 shapes, vectors, neutral artwork and disposable WebView2 (Windows x64 NSIS build, outer mask, offline symbols, Preview, export and relaunch). Existing chunk size, module directives and a concurrent Vite socket warning did not fail builds.
+- [Alignment fixture](../scripts/check-stroke-alignment.mjs) with the dev server on 4317. Run with ui, surfaces or no argument for all Starters with CAC_QA_ROBOTO_FLEX_TTF set to a licensed reference. Chromium and WebKit passed keyboard, 240/260/280/300/320/375 px, mixed edits, history, reload, overrides, duplication and no routine compilation. Design, Prototype, Preview, isolated harness and injected Library entry passed. Native path, trim, gradient and advanced effects surface checks passed. Older fixtures now wait for startup and generated code and add states from Design.
+- Six ZIP builds and twelve runtimes passed. Rendered rounded rectangle left edges at x=30/25/20 for Inner/Center/Outer with the same 10 px thickness. Intermediate samples were 6–7 px and final 1 px (2 partially covered pixels for centered). Captures include translucent fill, a transparent gradient star, nested rotation and shadow, open glyph counters through Roboto Flex 550–900 and a compound Bézier hole. Checked cache reuse and standalone strict TSX including individual text and shape samples.
+- Production entry 1,038.30 → 1,042.95 kB, gzip 327.03 → 328.66 kB. One 30-frame CSS Starter translation sample with extra mask and glyph passes disabled/enabled measured mean frame intervals of 5.57/5.56 ms Chromium and 15.47/15.60 ms WebKit. Timing is scheduler-sensitive and does not measure GPU cost or a full-scene performance ceiling.
+
+Manual acceptance pending. Try thin and wide strokes on a rounded box, star and hole. Compare text counters and wrapping with your own fonts. Check mixed selection, variants, undo and reload. Verify trims, rotated groups and shadows in Preview and exported code. Confirm open paths show no alignment selector. Keep previous acceptance open.
+
 ## Nightly.6 · Technical review
 
 Nightly.5 [live publication evidence](distribution.md) passed. No installed update, restart or manual acceptance assumed.

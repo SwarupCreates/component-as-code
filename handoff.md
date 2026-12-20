@@ -1,5 +1,11 @@
 # CAC Handoff
 
+## DES-STROKE-01 · 0.2.0-nightly.7 · feature/firstcommit-v1.0
+
+[Nightly.6](docs/distribution.md) verified at 7a8f75b including trusted signatures, public Pages, opt-in OTA discovery and Stable isolation. No installation. Nightly.7 adds Inner, Center and Outer for closed native shapes, compound paths and editable glyphs. Open paths remain centered. Legacy appearance retained. See [rendering and limits](docs/vector-architecture.md) and [engine parity](docs/engines.md). Alignment is discrete. Text uses solid ink and retains frame clipping.
+
+[Evidence and manual checklist](docs/overnight-review.md). Production, Pages, updates, exports, shapes, vectors, native paths, trim, paint, effects surfaces, six inspector widths, all six Starter builds in Chromium and WebKit and disposable WebView2 passed. Manual reviews remain open. Require matching branch, clean green CI and exact release tag, then dispatch and stop at protected approval. After approval verify signed assets and coordinated Pages before recording publication. GEO-01 next. Progressive blur and advanced Text Motion deferred.
+
 ## DES-EFX-02A-R2 + DES-STYLE-01 + UI-CANVAS-01 · 0.2.0-nightly.6 · feature/firstcommit-v1.0
 
 [Nightly.5](docs/distribution.md) verified at ea4d6cc including all eight assets, trusted manifest and NSIS signatures, checksums, clean release metadata, automatic Pages, public switching, installer resolution and Nightly.4 discovery in a disposable profile. Stable remains Latest. No update installed. User acceptance remains pending.

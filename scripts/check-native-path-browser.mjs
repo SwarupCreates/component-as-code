@@ -35,6 +35,8 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     const cursor = mode => page.waitForFunction(mode => document.querySelector('.artboard').dataset.canvasCursor === mode, mode);
     const shapeCount = n => page.waitForFunction(n => document.querySelectorAll('.artboard [data-layer-kind=path]').length === n, n);
     await page.goto(origin + '/#playground');
+    await page.locator('.artboard').waitFor();
+    await page.locator('.cac-startup').waitFor({state:'hidden'});
     await board.waitFor();
     const box = await board.boundingBox();
     const p = (x, y) => ({ x: box.x + box.width / 2 + x, y: box.y + box.height / 2 + y });
@@ -270,6 +272,7 @@ export async function checkNativePaths(browser, origin, { layerTiming = false } 
     if (layerTiming) await opacityLeadsRotation(page);
     await styled(page);
     await button('Export code').click();
+    await page.locator('.export-code-box code').filter({hasText:'preserveAspectRatio'}).waitFor();
     const code = await page.locator('.export-code-box code').textContent();
     assert.match(code, /preserveAspectRatio="none"/);
     assert.doesNotMatch(code, /vector-editor-overlay|pointEdit|canvas-viewport/);

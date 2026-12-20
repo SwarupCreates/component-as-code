@@ -1,3 +1,5 @@
+import { glyphPen } from './GlyphStroke';
+import glyphSource from './GlyphStroke.tsx?raw';
 import effectSource from './LayerEffects.tsx?raw';
 import { backdropClip, backdropExtent, hasBackdropSlot, hasEffects, sourceOverflow } from './effectModel';
 import { compileTextFrames, motionStylesheets } from './textCompiler';
@@ -28,7 +30,7 @@ import {
   isBoxShape,
   needsVectorStrokeJoin,
   resolveEffectiveCornerRadius,
-  resolveShapeLayerProps,
+  resolveRenderedLayerProps,
   resolveShapeType,
 } from './shapes';
 import { compileVectorPath, hasStatePathGeometry, pathTopology } from './vectorPath';
@@ -68,7 +70,7 @@ function buildNativePaintRenderer(ts: boolean, decorated: boolean, artwork = fal
   const relevant = geometry ? native : native.replace(/\/\/ BEGIN NATIVE GEOMETRY PAINT[\s\S]*?\/\/ END NATIVE GEOMETRY PAINT/, '');
   const source = artwork ? relevant : relevant.replace(/\/\/ BEGIN ARTWORK PAINT[\s\S]*?\/\/ END ARTWORK PAINT/, '');
   if (ts) {
-    const types = "type NativePaintTrack = { key: string; channel: 'fill' | 'stroke'; opacity: number; color?: string; gradient?: { kind: 'linear' | 'radial'; coords: Record<string, number>; stops: { offset: number; color: string; opacity: number }[] } };\n";
+    const types = "type NativePaintTrack = { maskBounds?: { x: number; y: number; width: number; height: number }; alignment?: 'inner' | 'center' | 'outer'; key: string; channel: 'fill' | 'stroke'; opacity: number; color?: string; gradient?: { kind: 'linear' | 'radial'; coords: Record<string, number>; stops: { offset: number; color: string; opacity: number }[] } };\n";
     const artworkType = artwork ? "type ArtworkPaintFrame = { key: string; opacity: number; fill: NativePaintTrack; stroke: NativePaintTrack; strokeWidth: number; strokeLinecap: 'butt' | 'round' | 'square'; strokeLinejoin: 'miter' | 'round' | 'bevel' };\n" : '';
     return types + artworkType + source.replace(/\/\*(?:ts|end)\*\//g, '') + '\n';
   }
@@ -210,7 +212,11 @@ function buildLayerCode(
         : `  const ${activeVar} = ${expr};`);
     const textTiming = timing ? `  const ${timing} = textTransition(${layerKey});\n` : undefined;
     const measurement = { textProbe, textMotion, textTiming };
-    const inner = textLayer.kind === 'text' ? buildNativeTextJsx(textLayer, stateKeyExpr, activeVar, ts, motion, timing) : childrenJsx;
+    let inner = textLayer.kind === 'text' ? buildNativeTextJsx(textLayer, stateKeyExpr, activeVar, ts, motion, timing) : childrenJsx;
+    if (layer.kind === 'text' && project.states.some(state => state.layers[layer.id]?.strokeWidth)) {
+      const pens = project.states.map((state, index) => [state.id, glyphPen(resolveLayerProps(project.states, index, layer.id))]);
+      inner = `<GlyphStroke {...Object.fromEntries(${JSON.stringify(pens)})[${stateKeyExpr}]} timing={txState.config.animation === 'smart-animate' ? layerCssTiming(${layerKey}) : undefined}>${inner}</GlyphStroke>`;
+    }
     const indentedChildren = '\n' + reflectionOpen +
       (inner ? indentBlock(inner, reflected ? 4 : 2) + '\n' : '') + reflectionClose;
 
@@ -293,7 +299,7 @@ function buildLayerCode(
     const nativePaint = nativePaintFrames(project.states, layer);
     if (layer.kind === 'shape' && isBoxShape(shapeType) && !nativePaint && !needsVectorStrokeJoin(project.states, layer) && !reflected && !effects) {
       const entries = project.states.map((st, sIdx) => {
-        const p = resolveShapeLayerProps(project.states, sIdx, layer);
+        const p = resolveRenderedLayerProps(project.states, sIdx, layer);
         const fillPaint = resolveLayerFillPaint(p);
         const strokePaint = resolveLayerStrokePaint(p);
         const fillRgba = fillPaint.kind === 'none' ? 'rgba(0, 0, 0, 0)' : vectorPaintToCss(fillPaint);
@@ -428,7 +434,7 @@ function buildLayerCode(
     const morphable = layer.kind === 'path' && hasStatePathGeometry(project.states, layer.id);
     const topologyKeys = new Map<string, number>();
     const opensChange = morphable && project.states.some((_, index) => {
-      const props = resolveShapeLayerProps(project.states, index, layer);
+      const props = resolveRenderedLayerProps(project.states, index, layer);
       return Boolean(buildLayerVectorGeometry(layer, props).openD);
     });
     const contours = trimmed ? compileStrokeContours(layer.geometry) : [];
@@ -462,14 +468,15 @@ function buildLayerCode(
         return `            ${decoration(index, serialized, contour)}\n`;
       }).join('');
     };
+    const cssPen = engine === 'css' && nativePaint && !trimmed && project.states.some(state => state.layers[layer.id]?.strokeAlignment);
     const paintUnder = () => nativePaint
-      ? `            </defs>\n            <NativePaintLayers id={${paintId}} tracks={${activeVar}.paint ?? []} fill={${activeVar}.hasFill === true} strokes={${activeVar}.paintStrokes ?? []}\n` +
+      ? `            </defs>\n            <NativePaintLayers id={${paintId}}${cssPen ? ` cssWidth={${activeVar}.strokeWidth}` : ''} tracks={${activeVar}.paint ?? []} fill={${activeVar}.hasFill === true} strokes={${activeVar}.paintStrokes ?? []}\n` +
         `              timing={layerCssTiming(${layerKey})}${engine === 'framer-motion'
           ? ` motion={motion} motionTiming={layerMotion(${layerKey})}`
           : engine === 'animejs' ? ` tween={(node, coords) => animate(node, { ...coords, ...paintAnimeTiming(${layerKey}) })}` : ''} />\n`
       : '';
     const entries = project.states.map((st, sIdx) => {
-      const p = resolveShapeLayerProps(project.states, sIdx, layer);
+      const p = resolveRenderedLayerProps(project.states, sIdx, layer);
       const geom = buildLayerVectorGeometry(layer, p, morphable && engine !== 'css');
       const geometry = layer.kind === 'path' ? p.pathGeometry ?? layer.geometry : null;
       const signature = geometry && morphable ? pathTopology(geometry) : null;
@@ -665,11 +672,11 @@ function buildLayerCode(
         `              d={${activeVar}.d}\n` +
         `              fill={${paintValue(activeVar + '.fill')}}\n` +
         `              stroke={${paintValue(activeVar + '.stroke')}}\n` +
-        `              strokeWidth={${activeVar}.strokeWidth}\n` +
+        `              strokeWidth={${cssPen ? "'inherit'" : activeVar + '.strokeWidth'}}\n` +
         `              fillRule={${fillRuleExpr}}\n` +
         `              strokeLinecap={${activeVar}.strokeLinecap}\n` +
         `              strokeLinejoin={${activeVar}.strokeLinejoin}\n` +
-        `              style={{${patternStyle} transition: ${patternStyle ? `trimCssTransition(${layerKey})` : `cssPathTransition(${layerKey})`} }}\n` +
+        `              style={{${patternStyle} transition: ${cssPen ? `cssPropertiesTransition(['stroke-dasharray', 'stroke-dashoffset'], cssChannel(${layerKey}, 'motion'))` : patternStyle ? `trimCssTransition(${layerKey})` : `cssPathTransition(${layerKey})`} }}\n` +
         `            />\n` +
         openPath('path', activeVar, ` style={{${patternStyle} transition: ${patternStyle ? `trimCssTransition(${layerKey})` : `cssPathTransition(${layerKey})`} }}`) +
         trimPaths(activeVar) +
@@ -690,7 +697,7 @@ function buildLayerCode(
   const hasMixedModes = Boolean(graphic?.nodes?.length && hasAnyOverride && hasAnyPreserve);
 
   const entries = project.states.map((st, sIdx) => {
-    const p = resolveShapeLayerProps(project.states, sIdx, layer);
+    const p = resolveRenderedLayerProps(project.states, sIdx, layer);
     const app = appearances[sIdx] ?? baseApp;
     const strokeVal = app.svgStrokeWidth > 0 && app.strokePaint.kind !== 'none' ? app.strokeCss : 'none';
     return (
@@ -1166,6 +1173,7 @@ export function generateComponentCode(
   const rootJsxBlocks = siblingBlocks(rootLayers);
   const layerParts = visibleLayers.map(l => partsById.get(l.id)!);
   const motionFrames = layerParts.flatMap(p=>p.textMotion ? [p.textMotion] : []);
+  const withGlyph = visibleLayers.some(layer => layer.kind === 'text' && project.states.some(state => state.layers[layer.id]?.strokeWidth));
   const withEffects = visibleLayers.some(layer => hasEffects(project.states,layer.id));
   const hasTextMotion = motionFrames.length>0;
   const textWarnings = [...new Set(motionFrames.flatMap(m=>m.warnings))];
@@ -1187,7 +1195,7 @@ export function generateComponentCode(
       ? 'useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore'
       : 'useEffect, useId, useRef, useState, useSyncExternalStore';
   const reactTypeImports = ts
-    ? `, type CSSProperties as cssProperties${hasNativePaint ? ', type ElementType' : ''}${withEffects || decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
+    ? `, type CSSProperties as cssProperties${hasNativePaint ? ', type ElementType' : ''}${withGlyph || withEffects || decorated || hasArtworkPaint ? ', type ReactNode' : ''}`
     : '';
   const fragmentImport = hasArtworkPaint || rootJsxBlocks.some(block => block.includes('<Fragment ')) ? 'Fragment, ' : '';
   const textVariants = motionFrames.flatMap(m=>m.states.map(s=>s.resolved));
@@ -1415,7 +1423,7 @@ export function generateComponentCode(
     `${stateMachineBody}\n\n` +
     `${rootVars}\n` +
     (layerVarSection ? `\n${layerVarSection}\n` : '') +
-    (withEffects || needsCssStrokeTrim || hasNativePaint || hasTextMotion
+    (withEffects || withGlyph || needsCssStrokeTrim || hasNativePaint || hasTextMotion
       ? `  const layerCssTiming = (id${ts ? ': string' : ''}) => {\n` +
         `    const config = txState.config;\n` +
         `    const layer = (txState.directionSign === -1 ? config.layerTiming?.reverse : config.layerTiming?.forward)?.[id]?.motion;\n` +
@@ -1472,7 +1480,9 @@ export function generateComponentCode(
     "  media?.addEventListener('change', notify);\n" +
     "  return () => media?.removeEventListener('change', notify);\n" +
     '}\n\n' +
-    buildMotionHelpers(engine, ts, withEffects || needsCssStrokeTrim || hasNativePaint || hasTextMotion) +
+    buildMotionHelpers(engine, ts, withEffects || withGlyph || needsCssStrokeTrim || hasNativePaint || hasTextMotion) +
+    (withGlyph ? glyphSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0]
+      .replace('export function', 'function').replace(/\/\*ts\*\/([\s\S]*?)\/\*end\*\//g, ts ? '$1' : '') : '') +
     (withEffects ? effectSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0]
       .replace('export function', 'function').replace(/\/\*ts\*\/([\s\S]*?)\/\*end\*\//g, ts ? '$1' : '') : '') +
     (hasNativePaint ? buildNativePaintRenderer(ts, decorated, hasArtworkPaint, hasGeometryPaint) : '') +

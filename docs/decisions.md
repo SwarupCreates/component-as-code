@@ -1,5 +1,9 @@
 # CAC decision log
 
+## DES-STROKE-01 · Relative paint
+
+Store alignment as a discrete layer property. Keep geometry and layout independent of visible pen extent, with an explicit legacy rendering path for old documents. Reuse the native paint renderer in generated React. Use live glyph compositing to retain editable runs and variable font shaping. Keep imported artwork and open paths outside one-sided alignment.
+
 ## Nightly.6 · Inspector and canvas
 
 Use a shared MaterialSelect portal for insertion and type switching. An explicit expand callback lets a selection open the accordion without expansion on the trigger click. Center grid tracks as well as their contents. Replace the redundant board-edge selection shadow with one contrast outline and keep handles outside filtered artwork. New closed artwork gets neutral paint only on insertion.

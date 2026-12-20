@@ -136,6 +136,7 @@ export type LayerProps = {
   strokeOpacity: number;
   strokePaint?: VectorPaint;
   strokeWidth: number;
+  strokeAlignment?: 'inner' | 'center' | 'outer';
   strokeLinecap?: StrokeLinecap;
   strokeLinejoin?: StrokeLinejoin;
   strokePattern?: StrokePattern;

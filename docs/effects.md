@@ -1,5 +1,9 @@
 # Native effects inspector
 
+## Stroke composition
+
+Compose the aligned paint before the layer and ancestor effects. Outer ink extends beyond authored dimensions. Budget for miter joins when measuring filter overflow. Background blur continues using the existing backdrop silhouette. The stroke mask never contains selection chrome or shadow pixels.
+
 DES-EFX-01 drop shadows received user-reported manual acceptance 10/10. See [document and rendering semantics](vector-architecture.md#layer-and-group-effects) and [generated applications](engines.md#layer-effects-export).
 
 UX-INSPECTOR-01 uses one parent scrollport. The Effects heading and per-slot disclosure buttons remain independent from Add, visibility and Remove. Stable slot IDs key animated rows. Place future effect-specific controls inside the same disclosure and key any replacement body by type. Changing type must preserve slot identity, history and focus. Never give the inline stack a second scrollbar. Keep true floating panels anchored and independently bounded.

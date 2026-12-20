@@ -52,7 +52,7 @@ export const SHAPE_CATEGORIES: ReadonlyArray<{
 export function closedArtworkPaint(): Partial<LayerProps> {
   const fill = '#EEEEEE', stroke = '#000000';
   return {
-    fill, stroke, opacity: 1, fillOpacity: 1, strokeOpacity: 1,
+    fill, stroke, strokeAlignment: 'center', opacity: 1, fillOpacity: 1, strokeOpacity: 1,
     fillPaint: { kind: 'solid', color: fill, opacity: 1 },
     strokePaint: { kind: 'solid', color: stroke, opacity: 1 },
   };
@@ -447,6 +447,7 @@ export function shapeSupportsStrokeJoin(type: ShapeType, props: LayerProps): boo
 export function needsVectorStrokeJoin(states: ComponentState[], layer: Pick<LayerBase, 'id' | 'shapeType' | 'kind'>): boolean {
   if (layer.kind !== 'shape' || !isBoxShape(resolveShapeType(layer))) return false;
   return states.some(state => {
+    if (state.layers[layer.id]?.strokeAlignment) return true;
     const join = state.layers[layer.id]?.strokeLinejoin;
     // Legacy boxes without a named shape used CSS borders even when their stored defaults included round.
     return join === 'bevel' || join === 'round' && (Boolean(layer.shapeType) || !state.isBase);
@@ -474,6 +475,23 @@ export function resolveShapeLayerProps(
     ...(needsVectorStrokeJoin(states, layer) ? { strokeLinejoin: 'miter' as const } : {}),
     ...baseResolved,
   };
+}
+
+export function supportsStrokeAlignment(layer: LayerBase, props: LayerProps) {
+  if (layer.kind === 'path') {
+    const paths = (props.pathGeometry ?? layer.geometry).subpaths;
+    return paths.length > 0 && paths.every(path => path.closed);
+  }
+  return layer.kind === 'text' || (layer.kind === 'shape' && !getShapeDefinition(resolveShapeType(layer)).isOpenPath);
+}
+
+// Only the drawing pass sees the expanded pen. The mask keeps one half.
+export function resolveRenderedLayerProps(states: ComponentState[], index: number, layer: LayerBase) {
+  const props = resolveShapeLayerProps(states, index, layer);
+  if (!props.strokeAlignment || layer.kind === 'text' || !supportsStrokeAlignment(layer, props)) return props;
+  if (props.strokeAlignment === 'center') return props;
+  return { ...props, strokeWidth: props.strokeWidth * 2,
+    strokeGapLength: props.strokeGapLength ?? (props.strokePattern === 'dotted' ? Math.max(2, props.strokeWidth * 2) : undefined) };
 }
 
 export function resolveEffectiveCornerRadius(shapeType: ShapeType | undefined, props: LayerProps): number {
@@ -571,7 +589,7 @@ export function buildShapeSvgPath(
   const h = Math.max(8, props.height);
   const viewBox = `0 0 ${fmt(w)} ${fmt(h)}`;
   const effectiveStroke = def.isOpenPath ? Math.max(1, props.strokeWidth) : Math.max(0, props.strokeWidth);
-  const pad = Math.min(effectiveStroke / 2, Math.min(w, h) * 0.3);
+  const pad = props.strokeAlignment && !def.isOpenPath ? 0 : Math.min(effectiveStroke / 2, Math.min(w, h) * 0.3);
   const ix = fmt(pad);
   const iy = fmt(pad);
   const iw = fmt(Math.max(2, w - pad * 2));

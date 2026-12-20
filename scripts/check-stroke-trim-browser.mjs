@@ -13,6 +13,8 @@ export async function checkStrokeTrim(browser, origin) {
     const board = page.locator('.artboard');
     const trim = 'path[pathLength="1"]';
     await page.goto(origin + '/#playground');
+    await page.locator('.artboard').waitFor();
+    await page.locator('.cac-startup').waitFor({state:'hidden'});
     const bounds = await board.boundingBox();
     assert.ok(bounds);
     const centerX = bounds.x + bounds.width / 2;

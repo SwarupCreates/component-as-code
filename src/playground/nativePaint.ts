@@ -1,3 +1,4 @@
+import { supportsStrokeAlignment } from './shapes';
 import { clamp, normalizeHex, resolveLayerFillPaint, resolveLayerProps, resolveLayerStrokePaint,
   type ComponentState, type NativeGradient, type VectorPaint, type LayerBase } from './types';
 import { hasStrokePattern } from './strokeTrim';
@@ -49,7 +50,7 @@ export function nativeStrokeIds(id: string, normalizedCount: number | null, open
   if (normalizedCount !== null) return Array.from({ length: normalizedCount }, (_, index) => id + '-stroke-' + index + (decorated ? '-ink' : ''));
   return openD ? [id + '-path', id + '-open'] : [id + '-path'];
 }
-export type NativePaintTrack = {
+export type NativePaintTrack = { maskBounds?: { x: number; y: number; width: number; height: number }; alignment?: 'inner' | 'center' | 'outer';
   key: string;
   channel: PaintChannel;
   opacity: number;
@@ -83,11 +84,15 @@ export function nativePaintFrames(states: ComponentState[], layer: LayerBase): N
     return [props?.fillPaint, props?.strokePaint].some(p =>
       p?.kind === 'gradient' && p.definition || layer.kind === 'path' && p?.kind === 'none');
   });
-  if (!usesAdvancedPaint && !patterned) return null;
+  const aligned = states.some(state => {
+    const mode = state.layers[layer.id]?.strokeAlignment;
+    return mode === 'inner' || mode === 'outer';
+  });
+  if (!aligned && !usesAdvancedPaint && !patterned) return null;
   const layers = states.map((_, index) => resolveLayerProps(states, index, layer.id));
   const fills = layers.map(resolveLayerFillPaint);
   const strokes = layers.map(resolveLayerStrokePaint);
-  if (!patterned && ![fills, strokes].some(paints =>
+  if (!aligned && !patterned && ![fills, strokes].some(paints =>
     paints.some(paint => paint.kind === 'gradient' && paint.definition) ||
     paints.some(paint => paint.kind === 'none') && paints.some(paint => paint.kind === 'solid'),
   )) {
@@ -117,9 +122,25 @@ export function nativePaintFrames(states: ComponentState[], layer: LayerBase): N
       tracks.set(key, entry);
     });
   }
-  return states.map((_, index) => Array.from(tracks.values(), entry =>
-    entry.states.get(index) ?? { ...entry.sample, opacity: 0 },
-  ));
+  // Keep a stable region through trims and state changes. A percentage of
+  // the painted bbox can collapse on thin contours or clip wide miters.
+  const bounds = aligned ? layers.map(props => {
+    const geometry = layer.kind === 'path' ? props.pathGeometry ?? layer.geometry : undefined;
+    const width = geometry?.width ?? Math.max(8, props.width);
+    const height = geometry?.height ?? Math.max(8, props.height);
+    const pad = Math.ceil(props.strokeWidth * (props.strokeLinejoin === 'miter' ? 4 : 2)) + 2;
+    return { left: (geometry ? width / 2 : 0) + pad, top: (geometry ? height / 2 : 0) + pad,
+      right: (geometry ? width / 2 : width) + pad, bottom: (geometry ? height / 2 : height) + pad };
+  }) : [];
+  const left = Math.max(0, ...bounds.map(b => b.left));
+  const top = Math.max(0, ...bounds.map(b => b.top));
+  const maskBounds = aligned ? { x: -left, y: -top,
+    width: left + Math.max(...bounds.map(b => b.right)), height: top + Math.max(...bounds.map(b => b.bottom)) } : undefined;
+  return states.map((_, index) => Array.from(tracks.values(), entry => ({
+    maskBounds,
+    ...(entry.states.get(index) ?? { ...entry.sample, opacity: 0 }),
+    alignment: aligned && supportsStrokeAlignment(layer, layers[index]) ? layers[index].strokeAlignment : undefined,
+  })));
 }
 
 function normalizedStops(gradient: NativeGradient) {

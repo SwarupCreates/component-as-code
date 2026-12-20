@@ -1,5 +1,15 @@
 # Project animation engines
 
+## DES-STROKE-01 · Aligned paint
+
+| Target | Vector and glyph rendering | Runtime check |
+| --- | --- | --- |
+| Framer Motion TSX / JSX | Motion path pen with shared masks and glyph overlay | Chromium and WebKit |
+| Anime.js TSX / JSX | Anime path pen with shared masks and glyph overlay | Chromium and WebKit |
+| CSS TSX / JSX | Visible SVG use inherits timing directly for aligned untrimmed strokes, avoiding WebKit transitions in defs | Chromium and WebKit |
+
+Glyph outlines follow the layer CSS timing adapter. Alignment is discrete. Width, opacity and color retain their existing transition channels. Changing sides can change the intermediate pen footprint. See [known limits](vector-architecture.md). Generated code embeds the needed renderer with no editor imports. Compiler cache generation 5.
+
 ## Layer effects export
 
 DES-EFX-02A uses one exported filter renderer for Framer Motion, Anime.js and CSS in TSX and JSX. Cache generation 4 retains on-demand compilation. All six targets share compatible ID/type timing, neutral radius or opacity for insertion and removal, and discrete destination stacks for changed types or reordered shared IDs. Interruption resumes from the last sampled frame. CSS and effect channels use sampled spring timing. No velocity-equivalence guarantee. Generated sibling wrappers mirror the editor. Background sampling has [mask and group limits](effects.md).

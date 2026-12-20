@@ -42,6 +42,7 @@ import {
   SHAPE_DEFINITIONS,
   getShapeDefinition,
   isBoxShape,
+  supportsStrokeAlignment,
   resolveShapeLayerProps,
   resolveShapeType,
   shapeSupportsStrokeJoin,
@@ -1087,6 +1088,11 @@ export function PropertiesPanel({
       const allEqual = vals.every(v => Math.abs(v - first) < 1e-3);
       return { value: first, mixed: !allEqual };
     };
+    const alignments = activePropsList.map(props => props.strokeAlignment ?? 'center');
+    const canAlign = activeIds.every((id, index) => {
+      const item = layers.find(candidate => candidate.id === id);
+      return item && supportsStrokeAlignment(item, activePropsList[index]);
+    });
     const sharedScope = JSON.stringify([currentState.id, ...activeIds]);
     const sharedX = sharedNum(p => p.x);
     const sharedY = sharedNum(p => p.y);
@@ -1243,6 +1249,10 @@ export function PropertiesPanel({
             </div>
           )}
 
+          {canAlign && <InspectorSection title="Stroke">
+            <StrokeSelector kind="alignment" value={alignments.every(a => a === alignments[0]) ? alignments[0] : ''}
+              onChange={value => value && onBatchPatchLayers(activeIds, { strokeAlignment: value })} />
+          </InspectorSection>}
           {effects}
           {paintableIds.length < selectedIds.length && (
             <p className="coord-hint">
@@ -1282,7 +1292,7 @@ export function PropertiesPanel({
   const importedPaint = isImportedSvg && layer.graphic?.nodes?.length && svgAppearance?.mode === 'override';
   const importedOverlay = importedPaint && artworkGradientOverlay(layer, states, stateIndex);
   const showUniformPaintControls =
-    !isGroup && layer.kind !== 'text' &&
+    !isGroup &&
     (layer.kind === 'shape' || !svgAppearance || !isImportedSvg || svgAppearance.mode === 'override');
   const layerScope = JSON.stringify([currentState.id, layer.id]);
   const layerOpacityPct = clamp(props.opacity ?? 1, 0, 1) * 100;
@@ -1291,10 +1301,12 @@ export function PropertiesPanel({
     : (layer.kind === 'shape' || layer.kind === 'path') && props.fillPaint?.kind === 'none';
   const isStrokeNone = showUniformPaintControls && svgAppearance
     ? svgAppearance.strokePaint.kind === 'none'
-    : (layer.kind === 'shape' || layer.kind === 'path') && props.strokePaint?.kind === 'none';
+    : (layer.kind === 'shape' || layer.kind === 'path' || layer.kind === 'text') && props.strokePaint?.kind === 'none';
 
   const strokeControls = showUniformPaintControls && (
     <div className="prop-group">
+      {supportsStrokeAlignment(layer, props) && <StrokeSelector kind="alignment" value={props.strokeAlignment ?? 'center'}
+        onChange={value => value && onUpdateLayer(layer.id, 'strokeAlignment', value)} />}
       <PrecisionSlider
         label="Stroke thickness"
         value={props.strokeWidth}
@@ -1891,7 +1903,7 @@ export function PropertiesPanel({
                   ...(strokePaint.kind === 'solid' ? { stroke: strokePaint.color, strokeOpacity: strokePaint.opacity } : {}),
                   ...(strokePaint.kind !== 'none' && (!importedPaint || isStrokeNone) && !props.strokeWidth ? { strokeWidth: 2 } : {}),
                 })} />}
-            {layer.kind === 'icon' && !importedPaint && <ColorOpacityField
+            {(layer.kind === 'text' || layer.kind === 'icon') && !importedPaint && <ColorOpacityField
               title="Stroke" controls={strokeControls}
               color={props.stroke}
               opacity={props.strokeOpacity}

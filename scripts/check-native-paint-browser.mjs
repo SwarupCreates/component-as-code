@@ -19,6 +19,8 @@ export async function checkNativePaint(browser, origin) {
     const pathRow = page.locator('.layer-item[data-layer-kind="path"] .layer-row').first();
     const groups = page.locator('.layer-item[data-layer-kind="group"] .layer-row');
     await page.goto(origin + '/#playground');
+    await page.locator('.artboard').waitFor();
+    await page.locator('.cac-startup').waitFor({state:'hidden'});
     await board.waitFor();
     const box = await board.boundingBox();
     assert.ok(box);
@@ -88,8 +90,8 @@ export async function checkNativePaint(browser, origin) {
     await field('State name').fill('Painted');
     await field('State name').press('Enter');
     await state('Painted').locator('linearGradient').first().waitFor({ state: 'attached' });
-    await button('Add state').click();
     await page.getByRole('tab', { name: 'Design', exact: true }).click();
+    await button('Add state').click();
     await pathRow.click();
     await openPaint('Fill');
     await button('Fill radial gradient').click();

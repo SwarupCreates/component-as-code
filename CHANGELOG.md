@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.2.0-nightly.7 — Stroke alignment
+
+- Place strokes inside, centered on or outside closed shapes, closed Pen contours and editable text glyphs.
+- Set alignment across a selection or override it in a variant. Open paths remain centered.
+- Preview and export aligned artwork to React with Framer Motion, Anime.js or CSS. Text outlines use solid colors. Alignment changes are discrete.
+- Manual acceptance is pending.
+
 ## 0.2.0-nightly.6 — Effects picker and canvas polish
 
 - Choose the effect to add from a floating menu. Each new effect opens in its own accordion.

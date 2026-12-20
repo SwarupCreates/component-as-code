@@ -1,5 +1,9 @@
 # Design guidelines
 
+## Stroke alignment
+
+Use the shared compact, icon-only Inner / Center / Outer segmented control above line_weight. The dashed reference square stays fixed as its pen moves. Span the row so the control fits at 240 px. Keep keyboard navigation, pressed state, tooltips and reduced motion. Mixed values show no selected segment. Hide for open contours and unsupported artwork.
+
 ## Selection, creation and Effects
 
 Keep creation defaults separate from legacy rendering and migration. Use solid #EEEEEE fill, black stroke, full opacity and no effects for new closed native shapes and Pen paths. Preserve tool-specific stroke widths. Draw one board-contrast selection frame in screen pixels outside the artwork filter tree. Never use a secondary selection shadow. Use a floating, icon-centered Effects picker. Opening the picker alone must leave collapsed sections and the layout unchanged.

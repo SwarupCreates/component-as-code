@@ -1,5 +1,9 @@
 # Working on Component as Code
 
+## Artwork strokes
+
+Keep alignment on layer props. Reuse the canonical closed path and fill rule in the shared paint pass. Keep open paths centered, legacy geometry intact and glyphs editable. Preserve authored bounds independently of ink and filter overflow. Check rendered pixels with scripts/check-stroke-alignment.mjs after alignment changes.
+
 ## Mandatory Nightly distribution
 
 REL-04 requires coordinated distribution after every major verified milestone. Build Pages and Windows from one validated SHA. Publish through protected approval, verify the public Windows downloads and both OTA signatures, then deploy that run's Pages artifact and check live version, channel, revision and build ID. Include Nightly on the primary website. Desktop Nightly stays opt-in. Never deploy from a push alone, superseded release or failed publication. Retry failed jobs on the original run.

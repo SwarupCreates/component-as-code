@@ -7,6 +7,8 @@ import type { ArtworkPaintFrame } from './artworkPaint';
 type NativePaintLayerProps = {
   id: string;
   tracks: NativePaintTrack[];
+  // WebKit does not animate inherited geometry from a transitioning path in defs.
+  cssWidth?: number;
   fill: boolean;
   strokes: string[];
   timing?: string;
@@ -78,14 +80,23 @@ function NativeGradientTrack({ id, gradient, timing, motion, motionTiming, tween
 }
 
 // BEGIN NATIVE GEOMETRY PAINT
-function NativePaintLayers({ id, tracks, fill, strokes, timing, motion, motionTiming, tween }/*ts*/: NativePaintLayerProps/*end*/) {
-  return <>{tracks.map(track => (
-    <NativePaintTrackLayer key={track.key} id={id} track={track} fill={fill} strokes={strokes}
-      timing={timing} motion={motion} motionTiming={motionTiming} tween={tween} />
-  ))}</>;
+function NativePaintLayers({ id, tracks, fill, cssWidth, strokes, timing, motion, motionTiming, tween }/*ts*/: NativePaintLayerProps/*end*/) {
+  const mode = tracks[0]?.alignment;
+  const outside = mode === 'outer';
+  return <>
+    {(outside || mode === 'inner') && <defs>
+      <mask id={id + '-alignment'} maskUnits="userSpaceOnUse" {...tracks[0].maskBounds}>
+        {outside && <rect {...tracks[0].maskBounds} fill="white" />}
+        <use href={'#' + id + '-path'} fill={outside ? 'black' : 'white'} stroke="none" />
+      </mask>
+    </defs>}
+    {tracks.map(track => (
+      <NativePaintTrackLayer key={track.key} id={id} track={track} cssWidth={cssWidth} fill={fill} strokes={strokes}
+        timing={timing} motion={motion} motionTiming={motionTiming} tween={tween} />
+    ))}</>;
 }
 
-function NativePaintTrackLayer({ id, track, fill, strokes, timing, motion, motionTiming, tween }/*ts*/: Omit<NativePaintLayerProps, 'tracks'> & { track: NativePaintTrack }/*end*/) {
+function NativePaintTrackLayer({ id, track, fill, cssWidth, strokes, timing, motion, motionTiming, tween }/*ts*/: Omit<NativePaintLayerProps, 'tracks'> & { track: NativePaintTrack }/*end*/) {
   // Keep the last painted gradient during a fade out, including on rapid re-entry.
   const visiblePaint = useRef(track);
   if (track.opacity !== 0 || track.gradient && visiblePaint.current.opacity === 0) visiblePaint.current = track;
@@ -98,10 +109,12 @@ function NativePaintTrackLayer({ id, track, fill, strokes, timing, motion, motio
     <>
       {gradient && <defs><NativeGradientTrack id={key} gradient={gradient} timing={timing}
         motion={motion} motionTiming={motionTiming} tween={tween} /></defs>}
-      <g style={{ opacity: track.opacity, transition: timing ? 'opacity ' + timing : undefined }}>
+      <g mask={stroke && (track.alignment === 'inner' || track.alignment === 'outer') ? 'url(#' + id + '-alignment)' : undefined}
+        style={{ opacity: track.opacity, transition: timing ? 'opacity ' + timing : undefined }}>
         {stroke
           ? strokes.map(href => <use key={href} href={'#' + href} fill="none" stroke={paint}
-              style={{ transition: timing ? 'stroke ' + timing : undefined }} />)
+              strokeWidth={cssWidth}
+              style={{ transition: timing ? 'stroke ' + timing + ', stroke-width ' + timing : undefined }} />)
           : <use href={'#' + id + '-path'} fill={paint} stroke="none"
               style={{ transition: timing ? 'fill ' + timing : undefined }} />}
       </g>

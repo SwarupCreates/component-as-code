@@ -1,3 +1,4 @@
+import { GlyphStroke, glyphPen } from './GlyphStroke';
 import { paintSiblings, reflectArtwork } from './reflectArtwork';
 import { NativeText } from './NativeText';
 import { loadAuthoredFace } from './authoredFontFace';
@@ -30,7 +31,7 @@ import {
   isBoxShape,
   needsVectorStrokeJoin,
   resolveEffectiveCornerRadius,
-  resolveShapeLayerProps,
+  resolveRenderedLayerProps,
   resolveShapeType,
   samePathTopology,
 } from './shapes';
@@ -127,10 +128,12 @@ function AnimatedStateText({ layer, states, stateIndex, paint, timing }: {
   }, [states, layer.id]);
   const authored = hasStateText(layer, states);
   const transition = authored ? cssPropertiesTransition(textTransitionProperties, timing) : undefined;
-  return <NativeText key={JSON.stringify([resolved.font?.family, resolved.font?.style, resolved.font?.localAsset?.id])}
+  const content = <NativeText key={JSON.stringify([resolved.font?.family, resolved.font?.style, resolved.font?.localAsset?.id])}
     text={resolved.text} font={resolved.font} typography={resolved.typography}
     runs={stateTextTracks(layer, resolved, states, paint)} paint={paint} animation={layer.animation}
     triggerKey={stateIndex} transition={transition} />;
+  if (!states.some(state => state.layers[layer.id]?.strokeWidth)) return content;
+  return <GlyphStroke {...glyphPen(resolveRenderedLayerProps(states, stateIndex, layer))} timing={timing}>{content}</GlyphStroke>;
 }
 
 
@@ -404,7 +407,7 @@ function FramerAnimatedComposition({
       ? { default: layerTx, opacity: toMotionTransition(resolved.opacity.config, resolved.opacity.delayMs, reduceMotion) }
       : layerTx;
     const effectTiming = cssTimingSuffix(resolved?.motion.config ?? config, resolved?.motion.delayMs ?? delayMs, reduceMotion || !isSmart);
-    const props = resolveShapeLayerProps(states, stateIndex, layer);
+    const props = resolveRenderedLayerProps(states, stateIndex, layer);
     const layerOpacity = clamp(props.opacity ?? 1, 0, 1);
 
     if (layer.kind === 'group') {
@@ -706,7 +709,7 @@ function AnimeAnimatedComposition({
         rootRef.current.style.transform = transformStyle(root);
       }
       for (const layer of visibleLayers) {
-        const p = resolveShapeLayerProps(states, stateIndex, layer);
+        const p = resolveRenderedLayerProps(states, stateIndex, layer);
         const shapeType = resolveShapeType(layer);
         const fillPaint = resolveLayerFillPaint(p);
         const strokePaint = resolveLayerStrokePaint(p);
@@ -820,7 +823,7 @@ function AnimeAnimatedComposition({
       const resolved = timings.get(layer.id);
       const layerTimingOpts = resolved ? animeTiming(resolved.motion.config, resolved.motion.delayMs, immediate) : timingOpts;
       const opacity = resolved ? animeTiming(resolved.opacity.config, resolved.opacity.delayMs, immediate) : null;
-      const p = resolveShapeLayerProps(states, stateIndex, layer);
+      const p = resolveRenderedLayerProps(states, stateIndex, layer);
       const shapeType = resolveShapeType(layer);
       const fillPaint = resolveLayerFillPaint(p);
       const strokePaint = resolveLayerStrokePaint(p);
@@ -946,7 +949,7 @@ function AnimeAnimatedComposition({
   const renderAnimeLayer = (layer: LayerBase): React.ReactNode => {
     const resolved = timings.get(layer.id)?.motion;
     const effectTiming = cssTimingSuffix(resolved?.config ?? transitionConfig, resolved?.delayMs ?? transitionDelay, reduceMotion || transitionConfig.animation !== 'smart-animate');
-    const props = resolveShapeLayerProps(states, stateIndex, layer);
+    const props = resolveRenderedLayerProps(states, stateIndex, layer);
     if (layer.kind === 'group') {
       const children = getGroupChildren(layers, layer.id).filter(c => c.visible);
       return (
@@ -1113,7 +1116,7 @@ function CssAnimatedComposition({
     const shapeTransition = cssPropertiesTransition(['background-color', 'border-color', 'border-width', 'border-radius'], timing);
     const vectorPathTransition = cssPropertiesTransition(['fill', 'stroke', ...patternTransitionProperties], timing);
     const effectTiming = config.animation === 'smart-animate' ? timing : null;
-    const props = resolveShapeLayerProps(states, stateIndex, layer);
+    const props = resolveRenderedLayerProps(states, stateIndex, layer);
     if (layer.kind === 'group') {
       const children = getGroupChildren(layers, layer.id).filter(c => c.visible);
       return (
@@ -1198,7 +1201,9 @@ function CssAnimatedComposition({
                   fillRule={geom.fillRule}
                   strokeLinecap={props.strokeLinecap ?? 'round'}
                   strokeLinejoin={props.strokeLinejoin ?? 'round'}
-                  style={{ ...pattern, transition: vectorPathTransition }}
+                  style={{ ...pattern, strokeWidth: id && !trimmed && props.strokeAlignment ? 'inherit' : undefined,
+                    transition: id && props.strokeAlignment && !trimmed && timing
+                      ? cssPropertiesTransition(['stroke-dasharray', 'stroke-dashoffset'], timing) : vectorPathTransition }}
                 />
                 {!trimmed && geom.openD && <path id={id ? id + '-open' : undefined} d={geom.openD} fill="none" stroke={id ? undefined : strokePaint.kind === 'none' ? 'none' : strokeCss}
                   strokeWidth={props.strokeWidth} strokeLinecap={props.strokeLinecap ?? 'round'} strokeLinejoin={props.strokeLinejoin ?? 'round'}
@@ -1221,6 +1226,7 @@ function CssAnimatedComposition({
                   <defs>{paths}</defs>
                   <NativePaintLayers id={id} tracks={tracks} fill={!geom.isOpen}
                     strokes={nativeStrokeIds(id, trimmed && geometry ? compileStrokeContours(geometry).length : null, geom.openD, patterned)}
+                    cssWidth={!trimmed && props.strokeAlignment ? props.strokeWidth : undefined}
                     timing={timing ?? undefined} />
                 </> : paths}
               </svg>

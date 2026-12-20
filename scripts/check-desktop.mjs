@@ -181,6 +181,12 @@ async function launch(restart = false, binary = exe) {
     await page.mouse.move(x+150,y+100,{steps:8});
     await page.mouse.up();
     await board.locator('[data-layer-kind=shape]').first().waitFor();
+    if (!previous && !restart) {
+      await click('Outer stroke');
+      await board.locator('mask[id$="-alignment"]').first().waitFor({state:'attached'});
+      await shot('outer-stroke');
+      await click('Center stroke');
+    }
     if(previous){
       await page.keyboard.press('p');
       await page.mouse.click(x-118,y+68);
