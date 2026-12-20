@@ -438,6 +438,10 @@ function PaintHex({ label, color, onChange }: { label: string; color: string; on
 }
 
 const effectIcons = { 'drop-shadow':'layers', 'inner-shadow':'contrast', 'layer-blur':'draft', 'background-blur':'grid_view' } as const;
+const effectOptions = (Object.keys(effectNames) as LayerEffect['type'][]).map(value=>({
+  value, label:effectNames[value], icon:<Icon name={effectIcons[value]} size={16}/>,
+  description:value==='background-blur'?backdropHelp:undefined,
+}));
 const effectId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
 
 function EffectsSection({ ids, states, stateIndex, apply }: {
@@ -450,19 +454,19 @@ function EffectsSection({ ids, states, stateIndex, apply }: {
   const order=useEffectOrder();
   const stacks = ids.map(id => resolveLayerProps(states, stateIndex, id).effects ?? []);
   const count = Math.max(...stacks.map(stack => stack.length));
-  function add() {
+  function add(type: LayerEffect['type']) {
     const newEffects = ids.map((): LayerEffect => ({
       id: effectId(),
-      type: 'drop-shadow', visible: true, x: 0, y: 4, blur: 8, spread: 0,
+      type, visible: true, x: 0, y: 4, blur: 8, spread: 0,
       color: '#000000', opacity: .2,
     }));
     apply(ids, (props, index) => ({ effects: [...(props.effects ?? []), newEffects[index]] }));
     setOpen(current=>[...current,newEffects[0].id]);
   }
   return <section className="prop-group layer-effects" aria-label="Effects">
-    <InspectorSection title="Effects" actions={<button type="button" className="layer-mini-btn" title="Add effect" aria-label="Add drop shadow" onClick={add}>
-        <Icon name="add" size={18} />
-      </button>}>
+    <InspectorSection title="Effects" actions={expand=><MaterialSelect<string> label="Add effect" value="" placeholder="Add effect"
+      className="effect-add" triggerIcon={<Icon name="add" size={18}/>} options={effectOptions}
+      onChange={type=>{add(type as LayerEffect['type']);expand();}}/>}>
     <AnimatePresence initial={false}>{Array.from({ length: count }, (_, i) => {
       // Align at the appended end so a multi-add stays editable even on unequal stacks.
       const slot = (stack: LayerEffect[]) => stack.length - count + i;
@@ -500,9 +504,7 @@ function EffectsSection({ ids, states, stateIndex, apply }: {
             }}><Icon name="drag" size={16}/></button>
           <MaterialSelect<string> label="Effect type" className="effect-type" value={mixed('type')?'':effect.type}
             placeholder={label} triggerIcon={<Icon name={effectIcons[effect.type]} size={17}/>}
-            options={Object.entries(effectNames).map(([value,label])=>({value,label,
-              icon:<Icon name={effectIcons[value as LayerEffect['type']]} size={16}/>,
-              description:value==='background-blur'?backdropHelp:undefined}))}
+            options={effectOptions}
             onChange={type=>patch({ type:type as LayerEffect['type'] })}/>
           <button type="button" className="effect-name" title={effect.type==='background-blur'?backdropHelp:label}
             aria-label={label+' settings'} aria-expanded={expanded} aria-controls={effect.id + "-settings"}

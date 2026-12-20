@@ -169,6 +169,33 @@ async function inspect(browser){
         [...panel.querySelectorAll('*')].filter(e=>/scroll|auto/.test(getComputedStyle(e).overflowY)&&e.scrollHeight>e.clientHeight).length];
     });
     assert.deepEqual(size,[width,0,0,1]);
+    const add=section.locator('.effect-add');
+    const icon=section.locator('.effect-type').first();
+    const alignment=async button=>button.evaluate(el=>{
+      const r=el.getBoundingClientRect(),i=el.querySelector('.symbol').getBoundingClientRect();
+      return [Math.abs(i.left+i.width/2-r.left-r.width/2),Math.abs(i.top+i.height/2-r.top-r.height/2)];
+    });
+    await add.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    const geometry=()=>section.evaluate(el=>[el.offsetHeight,el.querySelector('.effect-row').getBoundingClientRect().top,el.closest('.inspector-body').scrollHeight]);
+    const before=await geometry();
+    for(const ctrl of [icon,add]){
+      assert.ok((await alignment(ctrl)).every(d=>d<=.5));
+      await ctrl.hover();assert.ok((await alignment(ctrl)).every(d=>d<=.5));
+      await ctrl.click();await page.waitForTimeout(350);
+      assert.ok((await alignment(ctrl)).every(d=>d<=.5));
+      const list=page.getByRole('listbox',{name:ctrl===add?'Add effect options':'Effect type options'});
+      assert.equal(await list.getByRole('option').count(),4);
+      assert.ok(await list.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return !el.closest('.inspector')&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+      }));
+      assert.deepEqual(await geometry(),before);
+      if(out&&ctrl===add&&width===320)await page.screenshot({path:out+'/'+name+'-add.png'});
+      if(ctrl===add&&width===260)await page.mouse.click(12,12);
+      else await ctrl.press('Escape');
+      await list.waitFor({state:'hidden'});
+    }
     if(out&&width===240)await section.screenshot({path:out+'/'+name+'-compact.png'});
   }
   await chooseField(select,'inner-shadow');
@@ -184,9 +211,17 @@ async function inspect(browser){
   const small=await height();
   const samples=await page.evaluate(()=>{window.observer.disconnect();return window.heights});
   assert.ok(samples.some(mid=>big>mid && mid>small),JSON.stringify([big,samples,small]));
-  await btn('Add drop shadow').click();
+  const add=section.locator('.effect-add');
+  const toggle=btn('Effects');
+  await toggle.click();await page.waitForTimeout(700);
+  const collapsed=await height();
+  await add.click();await page.waitForTimeout(450);
+  assert.equal(await height(),collapsed);
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await add.press('ArrowDown');await add.press('Enter');
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
   await page.waitForTimeout(650);
-  await chooseField(select.nth(1),'inner-shadow');
+  assert.equal(await select.nth(1).getAttribute('data-select-value'),'inner-shadow');
   assert.equal(await section.locator('.effect-name[aria-expanded=true]').count(),2);
   assert.equal(await section.locator('h5').count(),1);
   for(const w of [240,260,280,300,320,375]){

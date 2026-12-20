@@ -1,5 +1,11 @@
 # CAC distribution
 
+## Nightly.5 · Publication verified
+
+[Run 50520411167](https://github.com/SwarupCreates/component-as-code/actions/runs/50520411167) passed all five jobs. [Published prerelease](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.5) matched tag, handoff and clean release SHA ea4d6cc997ced370a73f7077d23242f8f6bf3ada. Verified all eight public SHA-256 digests, both binary checksums and the Rust signed_delivery test on the downloaded manifest and NSIS files. Stable 0.1.0 remains Latest.
+
+Public root and Nightly build 5ca0a476-9e59-40da-9021-f608b9a571f7 matched Windows Nightly.5. Stable build 9edab079-3c29-42d8-aee3-58457cc23cf1 retained editor 7c75a31. Chromium and WebKit switched both ways against live Pages with real release links, persisted preferences, separate project edits and simulated save failure. The matching Nightly.4 executable in a disposable WebView2 profile listed Stable 0.1.0 without downgrade and offered Nightly.5 only on opt-in. No installer launched. User OTA acceptance and earlier manual reviews remain open.
+
 ## REL-04-R1 · Addressable web channels
 
 [Run 50514879894](https://github.com/SwarupCreates/component-as-code/actions/runs/50514879894) passed all five jobs. Nightly.4 reached Pages at aead00ea4a7b698cd090296b8900d69d79c33b77, build c3f70a98-647d-401d-8939-1872ac24a05c. The public HTML referenced index-D-tw5piK.js from the same archive. Fresh Chromium and WebKit showed Nightly.4 as the web build and 0.1.0 as Latest release. No web selector existed. The response advertised 600 seconds of cache lifetime. The original session's cache state is unknown. Manual REL-04 acceptance did not pass.

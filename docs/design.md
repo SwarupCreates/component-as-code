@@ -1,5 +1,11 @@
 # Design guidelines
 
+## Selection, creation and Effects
+
+Keep creation defaults separate from legacy rendering and migration. Use solid #EEEEEE fill, black stroke, full opacity and no effects for new closed native shapes and Pen paths. Preserve tool-specific stroke widths. Draw one board-contrast selection frame in screen pixels outside the artwork filter tree. Never use a secondary selection shadow. Use a floating, icon-centered Effects picker. Opening the picker alone must leave collapsed sections and the layout unchanged.
+
+Keep handles interactive and leave the frame pointer-transparent. Multi-selection uses one combined frame. Preserve entered-group, point, snapping and keyboard guides. Use the same anchored Material listbox and effect registry for adding and switching effects. Only an actual addition opens the section and the new accordion.
+
 ## Property symbols · UI-ICON-01
 
 Use the local Material Symbols Outlined subset and the shared registry. Stroke thickness uses `line_weight`. Spatial X positions and offsets use `arrow_range`, Y uses `height`. Apply the same mapping to shadow offsets, gradients and state overrides. Keep alignment, width, height dimensions, scale and distribution controls distinct. Center each symbol on the numeric field and verify the offline subset after registry changes.

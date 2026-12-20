@@ -27,7 +27,8 @@ const effect=panel.locator('.effect-head .effect-name').first();
 const sample=async locator=>locator.evaluate(async trigger=>{
   const body=trigger.closest('.inspector-body');
   const heights=[body.scrollHeight];
-  trigger.click();
+  if(trigger.classList.contains('effect-add'))trigger.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  else trigger.click();
   const until=performance.now()+650;
   while(performance.now()<until){
     await new Promise(resolve=>requestAnimationFrame(resolve));
@@ -47,7 +48,9 @@ const check=async width=>{
   return [view,content];
 };
 await read(240);
-const inserted=await sample(button('Add drop shadow'));
+const add=panel.locator('.effect-add');
+await add.click();
+const inserted=await sample(add);
 assert.ok(inserted.length>3,JSON.stringify(inserted));
 for(const width of [240,260,280,300,320,375]){
   const [view,expanded]=await check(width);
@@ -84,7 +87,7 @@ const removed=await sample(button('Remove shadow'));
 assert.ok(removed.length>3&&removed.at(-1)<removed[0],JSON.stringify(removed));
 await page.emulateMedia({reducedMotion:'reduce'});
 await page.waitForFunction(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
-await button('Add drop shadow').click();
+await add.click();await add.press('Enter');
 await effect.click();
 assert.equal(await panel.locator('.effect-row input').count(),0);
 await effect.click();

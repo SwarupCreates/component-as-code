@@ -47,7 +47,7 @@ try {
       await field('Font size').press('Enter');
       await page.waitForFunction(old => document.querySelector('.artboard [data-layer-kind="text"]')?.offsetWidth > old, multiline[0]);
       assert.equal(await text.evaluate(el => el.style.transform), x);
-      const handle = await text.locator('.handle-se').boundingBox();
+      const handle = await page.locator('.artboard .is-selected .handle-se').boundingBox();
       const hx = handle.x + handle.width / 2;
       const hy = handle.y + handle.height / 2;
       await page.mouse.move(hx, hy);

@@ -1,5 +1,9 @@
 # CAC decision log
 
+## Nightly.6 · Inspector and canvas
+
+Use a shared MaterialSelect portal for insertion and type switching. An explicit expand callback lets a selection open the accordion without expansion on the trigger click. Center grid tracks as well as their contents. Replace the redundant board-edge selection shadow with one contrast outline and keep handles outside filtered artwork. New closed artwork gets neutral paint only on insertion.
+
 ## REL-04-R1 · Web workspaces
 
 Nightly.4 published and deployed successfully, yet its desktop-only selector left web users unable to change builds. Keep a single Pages artifact with two addressable editors. Preserve existing project and font keys for the newer editor. Use separate Stable storage instead of loading and normalizing newer documents in older code. Never copy workspace data implicitly. Keep visual preferences shared and desktop channel choice independent.

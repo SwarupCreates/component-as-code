@@ -1,5 +1,13 @@
 # CAC Handoff
 
+## DES-EFX-02A-R2 + DES-STYLE-01 + UI-CANVAS-01 · 0.2.0-nightly.6 · feature/firstcommit-v1.0
+
+[Nightly.5](docs/distribution.md) verified at ea4d6cc including all eight assets, trusted manifest and NSIS signatures, checksums, clean release metadata, automatic Pages, public switching, installer resolution and Nightly.4 discovery in a disposable profile. Stable remains Latest. No update installed. User acceptance remains pending.
+
+Nightly.6 adds a centered, floating Effects picker that expands the selected new slot only on choice. New closed shapes and Pen paths use #EEEEEE and black without recoloring existing work. Removed the redundant board-edge box shadow. Single and combined selection overlays stay outside filters and maintain screen-space thickness.
+
+[Checks and manual checklist](docs/overnight-review.md). Passed production, Pages, exports, updates, NSIS, offline WebView2, Chromium/WebKit Effects and inspector flow at six widths, neutral creation and reload, text sizing, zoom and theme selection fixtures. No full historical suite. Require green remote checks, matching tag and clean packages. Stop at protected approval, then verify signed publication and both live web channels. Next DES-STROKE-01. GEO-01, progressive blur and advanced Text Motion remain deferred.
+
 ## REL-04-R1 + UI-ICON-01 · 0.2.0-nightly.5 · feature/firstcommit-v1.0
 
 Nightly.4 deployed correctly. Manual REL-04 acceptance failed. Fresh Chromium/WebKit showed web Nightly.4, Latest release 0.1.0 and no selector. [Investigation and storage rules](docs/distribution.md). The Pages artifact now includes a preference-aware root and separate Stable and Nightly editors. Existing projects/fonts stay on Nightly, Stable uses separate storage. Settings saves before switching. Web Library selects the matching release installer. The new offline icons distinguish stroke thickness and X/Y offsets.

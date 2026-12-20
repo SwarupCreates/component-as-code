@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.2.0-nightly.6 — Effects picker and canvas polish
+
+- Choose the effect to add from a floating menu. Each new effect opens in its own accordion.
+- New closed native shapes and closed Pen paths start with a light gray fill and black stroke. Existing artwork keeps its colors.
+- Selections use a single outline with consistent handle sizes across zoom levels. Artwork effects exclude selection controls.
+- Manual acceptance is pending.
+
 ## 0.2.0-nightly.5 — Web channels and inspector symbols
 
 - Choose Stable or Nightly in web Settings. Switching saves the current workspace. The older Stable editor uses separate projects and local fonts to protect Nightly data.

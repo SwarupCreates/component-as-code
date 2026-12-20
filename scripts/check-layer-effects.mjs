@@ -1,4 +1,5 @@
 import { selectVariant } from './variant-fixture.mjs';
+import { chooseField } from './material-select-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright-core';
@@ -86,7 +87,7 @@ async function motion(page,selector,label){
 const browsers=[];
 try{
   for(const type of [chromium,webkit])browsers.push(await type.launch(type===chromium?{channel:'chrome'}:{}));
-  if(process.argv[2]!=='ui')for(const engine of ['css','animejs','framer-motion'])for(const format of ['tsx','jsx']){
+  if(!['ui','selection'].includes(process.argv[2]))for(const engine of ['css','animejs','framer-motion'])for(const format of ['tsx','jsx']){
     const result=compileProject(project,format,engine);
     if(format==='tsx')assert.deepEqual(strictTsx(result.code),[]);
     if(engine==='css')assert.doesNotMatch(result.code,/from ['"](motion|animejs)/);
@@ -127,10 +128,52 @@ async function inspector(browser){
   const button=label=>page.getByRole('button',{name:label,exact:true});
   const count=()=>page.locator('.artboard filter').count();
   const check=async n=>page.waitForFunction(n=>document.querySelectorAll('.artboard filter').length===n,n);
+  if(process.argv[2]==='selection'){
+    await row('outer').click();
+    if(await button('Expand outer').count())await button('Expand outer').click();
+    if(await button('Expand inner').count())await button('Expand inner').click();
+    for(const theme of ['light','dark','custom']){
+      if(theme==='custom'){
+        await button('Personalize theme').click();
+        await button('Create custom theme').click();
+        await page.getByLabel('Theme name',{exact:true}).fill('Selections');
+        await page.getByLabel('Primary seed hex value',{exact:true}).fill('#473fad');
+        await button('Apply').click();
+        await page.waitForFunction(()=>document.documentElement.dataset.palette.startsWith('custom:'));
+        await page.keyboard.press('Escape');
+      }else await page.emulateMedia({colorScheme:theme});
+      await page.locator('.artboard').click({position:{x:42,y:60}});
+      const background=page.getByLabel('Board background hex value',{exact:true});
+      await background.fill(theme==='dark'?'#181a1d':theme==='custom'?'#c1b4e6':'#fdfdfd');
+      await background.press('Enter');
+      for(const zoom of ['100','125','80']){
+        await page.locator('.zoom-hud-pct').click();
+        if(zoom!=='100')await button(zoom==='125'?'Zoom in':'Zoom out').click();
+        await button('Zoom level '+zoom+'%').waitFor();
+        for(const id of ['fresh','triangle','outer','word','red']){
+          await row(id).click();
+          const frame=page.locator('.artboard [data-selection-for="'+id+'"].is-selected');
+          await frame.waitFor();
+          const bounds=await frame.boundingBox(),art=await surface(id).boundingBox();
+          for(const key of ['x','y','width','height'])assert.ok(Math.abs(bounds[key]-art[key])<1,JSON.stringify({id,bounds,art}));
+          assert.ok(await frame.evaluate(el=>getComputedStyle(el).boxShadow==='none' &&
+            getComputedStyle(el).outlineStyle==='solid' && !el.closest('[data-effect-surface],[data-backdrop-source]')));
+          assert.equal(await frame.locator('.handle').count(),4);
+          if(id!=='red')assert.ok(Math.abs((await frame.locator('.handle-se').boundingBox()).width-8)<.5);
+          if(out&&id==='red'&&zoom==='125')await screenshot(page,name+'-selection-'+theme);
+        }
+        await row('fresh').click();await row('other').click({modifiers:['Control']});
+        assert.equal(await page.locator('.artboard .multi-selection-box').count(),1);
+        assert.equal(await page.locator('.artboard .canvas-layer.is-selected').count(),0);
+      }
+      console.log(name,theme,'selection bounds, chrome isolation, constant handles and multi-selection passed');
+    }
+    await page.close();return;
+  }
   await row('fresh').click();
   await selectVariant(page,'active');
   await row('other').click();
-  await button('Add drop shadow').click();
+  await chooseField(section.locator('.effect-add'),'drop-shadow');
   assert.equal(await surface('other').locator('filter').count(),1);
   await selectVariant(page,'rest');
   assert.equal(await surface('other').locator('filter').count(),0);
@@ -138,7 +181,7 @@ async function inspector(browser){
   await check(8);
   assert.deepEqual(await surface('fresh').locator('.shape-surface').evaluate(el=>[getComputedStyle(el).boxShadow,getComputedStyle(el).filter]),['none','none']);
   await row('other').click({modifiers:['Control']});
-  await button('Add drop shadow').click();
+  await chooseField(section.locator('.effect-add'),'drop-shadow');
   await check(10);
   await button('Undo (Ctrl+Z)').click();await check(8);
   await button('Redo (Ctrl+Shift+Z)').click();await check(10);
@@ -180,8 +223,8 @@ async function inspector(browser){
   await button('Show shadow').click();await check(10);
   await button('Remove shadow').click();await check(8);
   await row('fresh').click();
-  await button('Add drop shadow').click();await check(9);
-  await button('Add drop shadow').click();
+  await chooseField(section.locator('.effect-add'),'drop-shadow');await check(9);
+  await chooseField(section.locator('.effect-add'),'drop-shadow');
   assert.equal(await surface('fresh').locator('feOffset').count(),2);
   await page.keyboard.press('Control+d');await check(10);
   await page.waitForTimeout(1200);

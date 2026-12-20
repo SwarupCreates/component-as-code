@@ -1,5 +1,15 @@
 # CAC overnight manual acceptance
 
+## Nightly.6 · Technical review
+
+Nightly.5 [live publication evidence](distribution.md) passed. No installed update, restart or manual acceptance assumed.
+
+- [Effects](../scripts/check-advanced-effects.mjs) in Chromium and WebKit at 240/260/280/300/320/375 px. Add and type icon centers within half a pixel, four options, viewport placement, unchanged row position and parent height, collapsed section, keyboard selection, Escape, outside click, reorder and history passed. X, Y, stroke thickness and shadow icons remained centered. Inspector flow and layer-effects UI fixtures passed including reduced motion, persistence and Preview. A concurrent Vite reload interrupted an intermediate menu run. The final isolated run passed.
+- [Neutral artwork](../scripts/check-neutral-artwork.mjs) passed rectangle creation, resize, open and closed Pen paths, computed paint and reload. [Selection](../scripts/check-layer-effects.mjs) mode selection passed shapes, nested rotated layers, groups, text, paths and multi-selection across light, dark and custom boards at 80%, 100% and 125%. Text sizing and both Preview surfaces passed. Local before/after captures reviewed.
+- Passed production TypeScript, both Pages editors, exports, updates, NSIS and disposable WebView2 including offline 86-symbol checks, isolation, saved data and relaunch. Existing Vite chunk and module directive warnings remain. Focused verification only.
+
+Manual review pending. Try adding each effect, dismissing the picker, expanding, dragging and undoing. Draw and reopen closed and open artwork, check existing files retain paint, inspect selection contrast on multiple boards and resize at different zooms. Confirm the signed release and live channels after protected approval.
+
 ## REL-04-R1 + UI-ICON-01 · Nightly.5 candidate
 
 Nightly.4 five remote jobs succeeded. Both fresh live browsers showed Nightly.4, Latest release 0.1.0 and no web selector. See [distribution](distribution.md). REL-04 manual acceptance did not pass.

@@ -2,7 +2,7 @@
 
 ## REL-04 · Coordinated distribution
 
-Nightly.4 shipped the Windows-to-Pages gate. REL-04 manual acceptance did not pass. Nightly.5 stages web channel isolation, the WEB-DL-01 card and UI-ICON-01. Next in order are DES-EFX-02A-R2, DES-STYLE-01, DES-STROKE-01 and GEO-01, followed by integrated verification. Keep manual reviews open.
+Nightly.4 shipped the Windows-to-Pages gate. REL-04 manual acceptance did not pass. Nightly.5 shipped web channel isolation, the WEB-DL-01 card and UI-ICON-01. Nightly.6 covers DES-EFX-02A-R2, DES-STYLE-01 and UI-CANVAS-01. Next in order are DES-STROKE-01 and GEO-01, followed by integrated verification. Keep manual reviews open.
 
 ## REL-03
 

@@ -1,5 +1,9 @@
 # Component as Code project context
 
+## Nightly.6 candidate · Effects, neutral creation and selection
+
+Nightly.5 signed prerelease and automatic Pages deployment verified, including live switching and Nightly.4 discovery in a disposable profile. No installed update. [Release details](docs/distribution.md). Nightly.6 adds an anchored four-type Effects picker, neutral closed artwork on creation and a single screen-scale selection overlay outside effects. [Technical evidence](docs/overnight-review.md). Preserve all manual reviews as pending. Stop for protected approval and verify publication before proceeding. Next is DES-STROKE-01, followed by GEO-01.
+
 ## REL-04-R1 + UI-ICON-01 · Nightly.5
 
 Nightly.4 published and reached Pages. User acceptance failed. Fresh browsers reported Nightly.4 and Latest release 0.1.0 with no web selector. [Dual-channel Pages](docs/distribution.md) pairs a Stable 0.1.0 editor with an isolated storage adapter and Nightly.5. Existing web projects stay on Nightly. Settings saves before switching. Library promotion is web-only. Inspector symbols follow [design](docs/design.md). Local tests passed. Public switching and Nightly.5 download checks await approval and deployment. Keep effects polish, neutral defaults, stroke alignment and geometry queued.

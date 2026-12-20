@@ -58,7 +58,7 @@ import { MyFiles } from './playground/MyFiles';
 import { PropertiesPanel, type InspectorTab } from './playground/PropertiesPanel';
 import { pruneSelection, selectAllEditableLayers } from './playground/selection';
 import { ShapeModal } from './playground/ShapeModal';
-import { getShapeDefinition, resolveShapeType } from './playground/shapes';
+import { closedArtworkPaint, getShapeDefinition, resolveShapeType } from './playground/shapes';
 import {
   createComponentId,
   deleteSavedComponentEntry,
@@ -851,6 +851,7 @@ export default function Playground({
       };
       const defaults: LayerProps = {
         ...def.defaultProps,
+        ...(!def.isOpenPath && closedArtworkPaint()),
         x: customRect?.x ?? defaultX,
         y: customRect?.y ?? defaultY,
         ...(customRect?.width !== undefined ? { width: customRect.width } : {}),
@@ -937,7 +938,8 @@ export default function Playground({
       const style: Partial<LayerProps> = {
         x, y, width, height, opacity: 1, stroke: '#22231e', strokeWidth: 3, strokeOpacity: 1,
         strokeLinecap: 'round', strokeLinejoin: 'round', fill: '#f5e5ce',
-        fillPaint: path.closed ? { kind: 'solid', color: '#f5e5ce', opacity: 1 } : { kind: 'none' },
+        fillPaint: { kind: 'none' },
+        ...(path.closed && closedArtworkPaint()),
       };
       return {
         project: {

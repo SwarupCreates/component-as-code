@@ -157,7 +157,7 @@ export function MaterialSelect<T extends string>({
   const overlayRoot = trigger.current?.closest('dialog') ?? (typeof document === 'undefined' ? null : document.body);
   return <>
     <button ref={trigger} type="button" className={'material-select ' + className} role="combobox"
-      title={triggerIcon ? label+' · '+(options[selected]?.label ?? placeholder) : undefined} aria-description={options[selected]?.description} aria-label={label} aria-expanded={expanded} aria-haspopup="listbox" aria-controls={id}
+      title={triggerIcon ? (options[selected] ? label+' · '+options[selected].label : label) : undefined} aria-description={options[selected]?.description} aria-label={label} aria-expanded={expanded} aria-haspopup="listbox" aria-controls={id}
       aria-activedescendant={expanded && active >= 0 ? `${id}-${active}` : undefined}
       data-select-value={value} disabled={disabled || !enabled.length}
       onClick={() => expanded ? setOpen(false) : show()} onKeyDown={onKeyDown} onBlur={() => setOpen(false)}>

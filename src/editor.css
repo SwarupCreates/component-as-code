@@ -1045,7 +1045,6 @@
 .canvas-layer.is-selected {
   outline: 1.5px solid var(--board-ink);
   outline-offset: 2px;
-  box-shadow: 0 0 0 1px var(--board-edge);
 }
 
 .handles {
@@ -3680,12 +3679,12 @@ summary:has(> .disclosure-icon)::-webkit-details-marker { display: none; }
   padding:0 4px 5px;
 }
 .effect-head { display:flex; align-items:center; }
-.effect-head .layer-mini-btn, .effect-head .effect-type {
-  display:grid; place-items:center; flex:none; width:28px; min-width:0; height:32px; min-height:0;
+.layer-effects .effect-add, .effect-head .layer-mini-btn, .effect-head .effect-type {
+  display:grid; place-items:center; justify-content:center; flex:none; width:28px; min-width:0; height:32px; min-height:0;
   padding:0; border:0; border-radius:10px; background:transparent; color:var(--muted);
 }
 .effect-head .effect-type { color:var(--primary); }
-.effect-head .effect-type:hover, .effect-head .effect-type[aria-expanded=true] { background:var(--md-sys-color-primary-container); }
+.layer-effects .effect-add:is(:hover,[aria-expanded=true]), .effect-head .effect-type:hover, .effect-head .effect-type[aria-expanded=true] { background:var(--md-sys-color-primary-container); }
 .effect-head .effect-name {
   flex:1; min-width:0; min-height:32px; padding:2px; color:var(--ink); text-align:start;
   font:inherit; font-size:.78rem; line-height:1.25; background:none; border:none;

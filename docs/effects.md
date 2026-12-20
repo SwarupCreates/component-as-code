@@ -6,7 +6,7 @@ UX-INSPECTOR-01 uses one parent scrollport. The Effects heading and per-slot dis
 
 ## DES-EFX-02A · Ordered stack
 
-Add appends a drop shadow. Toggle the name to expand any number of rows independently. Change type through the icon, retaining identity and inactive settings. Visibility leaves disclosure state intact. Shadow position, spread, blur, color, HEX, copy, eyedropper and opacity belong in that same row.
+Add opens a portal listbox of the four registered types. Dismissal leaves history and disclosure state unchanged. Choosing a type appends a fresh slot on each selected owner and expands the section and new accordion. Toggle the name to expand any number of rows independently. Change type through the icon, retaining identity and inactive settings. Visibility leaves disclosure state intact. Shadow position, spread, blur, color, HEX, copy, eyedropper and opacity belong in that same row.
 
 Drag the grip with a primary pointer or use Up/Down on it. Pointer capture, edge scrolling and spring displacement preview the destination without mutating the list. Escape, lost capture or cancellation abandons the gesture. Drop commits once. Multi-edit aligns from the appended end. Partial slots affect owners only. Reorder only the common suffix.
 

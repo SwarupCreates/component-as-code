@@ -38,7 +38,7 @@ export function DisclosureIcon({ open }: { open: boolean }) {
   </m.span>;
 }
 
-type Props = { title: ReactNode; children: ReactNode; actions?: ReactNode; onCollapse?: () => void };
+type Props = { title: ReactNode; children: ReactNode; actions?: ReactNode | ((expand: () => void) => ReactNode); onCollapse?: () => void };
 
 export function InspectorSection({ title, children, actions, onCollapse }: Props) {
   const [open, setOpen] = useState(true);
@@ -49,7 +49,9 @@ export function InspectorSection({ title, children, actions, onCollapse }: Props
         onClick={() => { if (open) onCollapse?.(); setOpen(!open); }}>
         <DisclosureIcon open={open}/>{title}
       </button></h5>
-      {actions && <div className="prop-group-head-actions" onClick={() => setOpen(true)}>{actions}</div>}
+      {actions && <div className="prop-group-head-actions" onClick={typeof actions === 'function' ? undefined : () => setOpen(true)}>
+        {typeof actions === 'function' ? actions(() => setOpen(true)) : actions}
+      </div>}
     </div>
     <InspectorReveal id={id} open={open}>{children}</InspectorReveal>
   </>;

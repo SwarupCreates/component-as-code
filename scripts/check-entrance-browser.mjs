@@ -110,7 +110,7 @@ for(const engine of [chromium,webkit]){
     await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+60,y+40,{steps:8});await page.mouse.up();
     const after=await layer.boundingBox();
     assert.ok(Math.abs(after.x-before.x-60)<1 && Math.abs(after.y-before.y-40)<1,JSON.stringify({before,after}));
-    const corner=await layer.locator('.handle-se').boundingBox();
+    const corner=await page.locator('.artboard .is-selected .handle-se').boundingBox();
     assert.ok(corner);
     await page.mouse.move(corner.x+4,corner.y+4);await page.mouse.down();
     await page.mouse.move(corner.x+34,corner.y+34,{steps:5});await page.mouse.up();

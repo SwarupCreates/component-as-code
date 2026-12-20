@@ -191,7 +191,7 @@ for(const engine of [chromium,webkit]){
    return { x, y };
  }));
  const [opposite, delta] = await localPoints(nestedLayer);
- const handle = await nestedLayer.locator('.handle-se').boundingBox();
+ const handle = await page.locator('.artboard .is-selected .handle-se').boundingBox();
  assert.ok(handle);
  const hx = handle.x + handle.width / 2;
  const hy = handle.y + handle.height / 2;

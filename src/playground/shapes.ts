@@ -48,6 +48,16 @@ export const SHAPE_CATEGORIES: ReadonlyArray<{
   { id: 'geometric', label: 'Geometric' },
 ];
 
+// Creation only. Legacy resolution and template defaults must not recolor saved layers.
+export function closedArtworkPaint(): Partial<LayerProps> {
+  const fill = '#EEEEEE', stroke = '#000000';
+  return {
+    fill, stroke, opacity: 1, fillOpacity: 1, strokeOpacity: 1,
+    fillPaint: { kind: 'solid', color: fill, opacity: 1 },
+    strokePaint: { kind: 'solid', color: stroke, opacity: 1 },
+  };
+}
+
 const DEFAULT_FILL = '#f4e3d4';
 const DEFAULT_STROKE = '#963d22';
 

@@ -1,5 +1,11 @@
 # CAC Native Vector, Grouping & Animation Architecture
 
+## DES-STYLE-01 and UI-CANVAS-01
+
+Only insertion calls closedArtworkPaint. Legacy definitions remain intact for templates, missing-property resolution and recovery. Closed shapes retain their definition width, closed Pen paths use 3 px, open paths retain existing ink. Never infer new colors on load.
+
+Render the selected frame after the sibling stack, outside group filters. Use root-relative layer transforms, scale its dimensions into screen pixels and counter-scale the frame to keep stroke and handles constant. Use the same basis for combined and component-root bounds. Selection, pointer handling and authored geometry stay distinct.
+
 Historical references below to **Preview in New Tab** describe the former public workflow. UI-QA-R4 uses Playground Preview for manual playback and the isolated harness for automated generated-code checks.
 
 ## Layer and group effects

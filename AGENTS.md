@@ -45,6 +45,8 @@ Use [shared Material 3 Expressive indicators](src/components/MaterialProgress.ts
 
 ## UI acceptance
 
+- Keep creation defaults separate from legacy rendering and migration. Use solid #EEEEEE fill, black stroke, full opacity and no effects for new closed native shapes and Pen paths. Preserve tool-specific stroke widths. Draw one board-contrast selection frame in screen pixels outside the artwork filter tree. Never use a secondary selection shadow. Use a floating, icon-centered Effects picker. Opening the picker alone must leave collapsed sections and the layout unchanged.
+
 - Use the local Material Symbols Outlined subset and the shared registry. Stroke thickness uses `line_weight`. Spatial X positions and offsets use `arrow_range`, Y uses `height`. Apply the same mapping to shadow offsets, gradients and state overrides. Keep alignment, width, height dimensions, scale and distribution controls distinct. Center each symbol on the numeric field and verify the offline subset after registry changes.
 
 - Prioritize compact, intuitive, icon-driven controls over explanatory copy. Keep paragraphs and instruction blocks out of routine inspector surfaces. Use semantic icons, accessible names, concise tooltips and contextual validation. Make compatibility limits discoverable through contextual details or compact warnings with expandable details. Put technical explanations in documentation. Preserve meaningful errors, security warnings, destructive confirmations and essential accessibility information.

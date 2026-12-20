@@ -1,4 +1,3 @@
-import { needsBackdrop } from './effectModel';
 import { paintSiblings, reflectArtwork } from './reflectArtwork';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
@@ -221,6 +220,7 @@ export function ComponentComposition({
   states,
   stateIndex,
   interactive = false,
+  canvasZoom = 1,
   selectedIds = [],
   rootSelected = false,
   enteredGroupId = null,
@@ -242,6 +242,7 @@ export function ComponentComposition({
   states: ComponentState[];
   stateIndex: number;
   interactive?: boolean;
+  canvasZoom?: number;
   selectedLayerId?: string | null;
   selectedIds?: string[];
   rootSelected?: boolean;
@@ -304,7 +305,12 @@ export function ComponentComposition({
       : <div className="shape-draw-box" aria-hidden="true" style={style} />;
   }
 
-  const isolate = needsBackdrop(states);
+  // Draw chrome at screen scale in the root plane, outside all layer filters.
+  const screenScale = Math.max(0.0001, canvasZoom * Math.abs(root.scale));
+  function selectionFrame(width:number, height:number, x:number, y:number, rotation=0) {
+    return { width, height, marginLeft:-width/2, marginTop:-height/2,
+      transform:transformStyle({x,y,rotation,scale:1/screenScale}) };
+  }
   const handles = (id: string) => (
     <span className="handles" aria-hidden="true">
       {(['nw','ne','se','sw'] as HandleCorner[]).map(corner => (
@@ -320,9 +326,6 @@ export function ComponentComposition({
     const stateText = layer.kind === 'text' ? resolveStateText(layer, states, stateIndex) : undefined;
     const props = textEditLayerId === layer.id && editingSize?.layerId === layer.id
       ? { ...resolvedProps, width: editingSize.width, height: editingSize.height } : resolvedProps;
-    const isSelected = !isolate && interactive && selectedIds.includes(layer.id);
-    const showHandles = !isolate && showHandlesForId === layer.id;
-    const isEntered = !isolate && interactive && enteredGroupId === layer.id;
     const layerOpacity = clamp(props.opacity ?? 1, 0, 1);
 
     if (layer.kind === 'group') {
@@ -332,11 +335,7 @@ export function ComponentComposition({
           key={layer.id}
           data-layer-id={layer.id}
           data-layer-kind="group"
-          className={
-            'canvas-layer is-group' +
-            (isSelected ? ' is-selected' : '') +
-            (isEntered ? ' is-entered-group' : '')
-          }
+          className="canvas-layer is-group"
           style={{
             width: `${props.width}px`,
             height: `${props.height}px`,
@@ -358,7 +357,6 @@ export function ComponentComposition({
           {renderTextDraft(layer.id)}
 
           </>)}
-          {showHandles && handles(layer.id)}
         </div>
       );
     }
@@ -379,8 +377,7 @@ export function ComponentComposition({
         data-preserved-svg={layer.graphic?.preservedReason ? true : undefined}
         className={
           'canvas-layer' +
-          (layer.kind === 'icon' ? ' is-icon' : ' is-shape') +
-          (isSelected ? ' is-selected' : '')
+          (layer.kind === 'icon' ? ' is-icon' : ' is-shape')
         }
         style={{
           width: `${props.width}px`,
@@ -516,7 +513,6 @@ export function ComponentComposition({
         ) : null}
 
         </>)}
-        {showHandles && handles(layer.id)}
       </div>
     );
   };
@@ -533,43 +529,33 @@ export function ComponentComposition({
         <div
           className="root-selection-box"
           aria-hidden="true"
-          style={{
-            width: `${rootBoxWidth + 14}px`,
-            height: `${rootBoxHeight + 14}px`,
-            marginLeft: `${-(rootBoxWidth + 14) / 2}px`,
-            marginTop: `${-(rootBoxHeight + 14) / 2}px`,
-            transform: `translate(${rootCenterX}px, ${-rootCenterY}px)`,
-          }}
+          style={selectionFrame(rootBoxWidth*screenScale+14, rootBoxHeight*screenScale+14, rootCenterX, rootCenterY)}
           onPointerDown={onPointerDownRoot}
         />
       )}
 
-      {isolate ? <>
-        {paintSiblings(states,layers,rootLayers,renderNode)}
-        {/* Selection chrome must never enter the backdrop sampling surface. */}
-        {interactive && layers.filter(l=>l.visible && (selectedIds.includes(l.id) || enteredGroupId===l.id)).map(layer=>{
-          const {width,height}=resolveShapeLayerProps(states,stateIndex,layer);
-          const transform=transformStyle(getLayerRootRelativeSrt(layers,states,stateIndex,layer.id));
-          return <div key={layer.id} className={'canvas-layer'+(selectedIds.includes(layer.id)?' is-selected':'')+
-            (enteredGroupId===layer.id?' is-group is-entered-group':'')}
-            style={{width,height,marginLeft:-width/2,marginTop:-height/2,transform,pointerEvents:'none'}}>
-            {showHandlesForId===layer.id && handles(layer.id)}
-          </div>;
-        })}
-      </> : rootLayers.map(renderNode)}
+      {paintSiblings(states,layers,rootLayers,renderNode)}
+      {interactive && layers.map(layer=>{
+        const selected = showHandlesForId === layer.id;
+        const entered = enteredGroupId === layer.id && !selected;
+        if (!layer.visible || (!selected && !entered)) return null;
+        const props = resolveShapeLayerProps(states,stateIndex,layer);
+        const size = textEditLayerId===layer.id && editingSize?.layerId===layer.id ? editingSize : props;
+        const world = getLayerRootRelativeSrt(layers,states,stateIndex,layer.id);
+        const scale = Math.abs(world.scale) * screenScale;
+        return <div key={'selection-'+layer.id} aria-hidden="true" data-selection-for={layer.id}
+          className={'canvas-layer '+(selected?'is-selected':'is-group is-entered-group')}
+          style={{...selectionFrame(size.width*scale,size.height*scale,world.x,world.y,world.rotation),pointerEvents:'none'}}>
+          {selected && handles(layer.id)}
+        </div>;
+      })}
       {renderTextDraft()}
 
       {interactive && multiBox && (
         <div
           className="multi-selection-box"
           aria-hidden="true"
-          style={{
-            width: `${multiBox.width + 6}px`,
-            height: `${multiBox.height + 6}px`,
-            marginLeft: `${-(multiBox.width + 6) / 2}px`,
-            marginTop: `${-(multiBox.height + 6) / 2}px`,
-            transform: `translate(${multiBox.centerX}px, ${-multiBox.centerY}px)`,
-          }}
+          style={selectionFrame(multiBox.width*screenScale+6,multiBox.height*screenScale+6,multiBox.centerX,multiBox.centerY)}
         />
       )}
 
@@ -577,13 +563,7 @@ export function ComponentComposition({
         <div
           className="root-selection-tag-anchor"
           aria-hidden="true"
-          style={{
-            width: `${rootBoxWidth + 14}px`,
-            height: `${rootBoxHeight + 14}px`,
-            marginLeft: `${-(rootBoxWidth + 14) / 2}px`,
-            marginTop: `${-(rootBoxHeight + 14) / 2}px`,
-            transform: `translate(${rootCenterX}px, ${-rootCenterY}px)`,
-          }}
+          style={selectionFrame(rootBoxWidth*screenScale+14, rootBoxHeight*screenScale+14, rootCenterX, rootCenterY)}
         >
           <span
             className="root-selection-tag"
@@ -1739,6 +1719,7 @@ export function CanvasStage({
                 states={displayStates}
                 stateIndex={stateIndex}
                 interactive
+                canvasZoom={viewport.zoom}
                 selectedIds={editingPoints || penContinuation ? [] : selectedIds}
                 rootSelected={selection.type === 'root'}
                 enteredGroupId={enteredGroupId}
