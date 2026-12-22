@@ -4,6 +4,8 @@
   "version": "0.2.0-nightly.8",
   "type": "module",
   "scripts": {
+    "prepare:android": "tauri android init --ci --skip-targets-install && tauri icon src-tauri/icons/icon.png --output mobile-output/icons && node scripts/prepare-android.mjs",
+    "apk": "tauri android build --ci --apk --target aarch64",
     "build:android-ui": "tsc --noEmit && vite build --mode android --outDir dist-mobile",
     "build:ipad-ui": "tsc --noEmit && vite build --mode ipados --outDir dist-mobile",
     "dev:desktop": "node scripts/desktop.mjs dev",

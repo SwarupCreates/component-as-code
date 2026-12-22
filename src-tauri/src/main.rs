@@ -1,9 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(not(windows))]
+fn main() {}
+
+#[cfg(windows)]
 mod updates;
+#[cfg(windows)]
 use updates::*;
+#[cfg(windows)]
 use tauri::{webview::NewWindowResponse, Url, WebviewWindowBuilder};
 
+#[cfg(windows)]
 fn editor(url: &Url) -> bool {
     let origin = if cfg!(debug_assertions) {
         "http://127.0.0.1:4317"
@@ -14,6 +21,7 @@ fn editor(url: &Url) -> bool {
         && matches!(url.path(), "/" | "/index.html")
 }
 
+#[cfg(windows)]
 fn external(url: &Url) -> bool {
     matches!(url.scheme(), "https" | "http")
         && url.username().is_empty()
@@ -22,6 +30,7 @@ fn external(url: &Url) -> bool {
         && !editor(url)
 }
 
+#[cfg(windows)]
 fn main() {
     // Only local, narrowly scoped operations. No raw updater or opener JS grants.
     tauri::Builder::default()

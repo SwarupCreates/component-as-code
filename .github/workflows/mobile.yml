@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   ipad:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -29,4 +29,38 @@ jobs:
         with:
           name: ipad-unsigned
           path: mobile-output/ipad/
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22.17.1
+          cache: npm
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0" "ndk;27.2.12479018"
+          rustup target add aarch64-linux-android
+          npm ci
+          test -z "$(git status --porcelain)"
+          npm run prepare:android
+          npm run apk
+          git diff --exit-code HEAD
+          mkdir mobile-output/android
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*unsigned.apk mobile-output/android/
+          cd mobile-output/android
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging ./*.apk > package.txt
+          grep -Fx "native-code: 'arm64-v8a'" package.txt
+          sha256sum ./*.apk > SHA256SUMS
+          printf '{"revision":"%s","dirty":false,"signed":false}\n' "$GITHUB_SHA" > revision.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-arm64-unsigned
+          path: mobile-output/android/
           if-no-files-found: error

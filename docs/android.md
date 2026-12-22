@@ -1,0 +1,20 @@
+# Android tablet build
+
+Use Node 22, npm ci, stable Rust, JDK 21, Android command-line tools in ANDROID_HOME/cmdline-tools/latest and a clean checkout. Put JAVA_HOME/bin, cmdline-tools/latest/bin and platform-tools on PATH. PowerShell 7 commands after accepting the [SDK terms](https://developer.android.com/studio/terms) for these packages
+
+```powershell
+sdkmanager.bat "platform-tools" "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0" "ndk;27.2.12479018"
+$env:NDK_HOME="$env:ANDROID_HOME/ndk/27.2.12479018"
+rustup target add aarch64-linux-android
+npm ci
+npm run prepare:android
+npm run apk
+$apk=(Get-ChildItem src-tauri/gen/android/app/build/outputs/apk/universal/release -Filter '*unsigned.apk').FullName
+./scripts/sign-android.ps1 -Apk $apk
+```
+
+Only the original signing custodian should produce updates. On a completely new distribution identity only, pass -InitializeKey once. Never initialize for an existing installation. The script uses a user-only directory at ~/.cac-android with PKCS12 and Windows DPAPI password. Back up the key and recoverable password separately in encrypted storage before distribution. DPAPI alone cannot restore on another account. Never share these with web, Windows OTA or build CI. Compare the public certificate fingerprint to the previously trusted one, check the adjacent SHA-256 file and use apksigner verify --verbose --print-certs. Release output lives under mobile-output/android/CAC-<version>-arm64.apk.
+
+Install on an authorized ARM64 tablet with a current Android System WebView using adb devices then adb -s SERIAL install -r PATH_TO_APK. Alternatively open the APK in Files, grant that source temporary installation permission and revoke afterward. Use the same identifier, key and increasing versionCode for updates. Never uninstall to fix a signature mismatch. Local data is app-private and uninstall can destroy projects. Export before updating. No Windows OTA. Version slots are major × 100000000 + minor × 100000 + patch × 1000 + Nightly number (stable 999). Refuse overflow. The prepared Gradle project owns this mapping. Re-run preparation in a fresh checkout after template changes. SDK 36 uses AGP 8.11.1, AndroidX and checksum-pinned Gradle 8.14.3. If Gradle times out, check network access to services.gradle.org, Maven Central and Google Maven.
+
+For emulator testing install emulator and system-images;android-35;default;x86_64 with sdkmanager, create a pixel_tablet AVD with avdmanager, start emulator -avd NAME and add rustup target add x86_64-linux-android. Replace npm run apk with npx tauri android build --ci --apk --target x86_64. Use separate output folders for each ABI and verify native-code with aapt dump badging.

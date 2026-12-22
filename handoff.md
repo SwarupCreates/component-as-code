@@ -2,6 +2,8 @@
 
 ## Mobile priority · codex/mobile-build
 
+Signed Android ARM64 release APK (200008) built locally, v2/v3 and zipalign verified. Android 15 emulator booted, x86_64 runtime check pending. Web/desktop builds, cargo check, check:updates, actionlint and tablet touch select, draw and reload in Chrome/WebKit passed. See docs/android.md and docs/ipados.md. macos-26 job 51120409801 remained queued. Retry on macos-15 with unsigned Android companion job. Verify both from the new SHA before considering coordinated distribution. No physical acceptance.
+
 Temporary branch from 520b423. APP-03A unsigned iPad packaging trial on macos-26 with the same bundled editor, isolated WebKit origin, manual updates, safe area, touch pan/zoom and share bridge. Android UI TypeScript/Vite and ARM64 Rust compiled locally. Mobile workflow passed actionlint. Verify Xcode compilation and unsigned IPA on the runner. Android packaging in progress locally. No physical device attached, no installation or signing acceptance. Keep GEO and ordinary features paused. Preserve the Nightly.7 release gate below.
 
 

@@ -1,0 +1,5 @@
+{
+  "build": {"beforeBuildCommand":"npm run build:android-ui","frontendDist":"../dist-mobile"},
+  "app": {"security":{"capabilities":[{"identifier":"mobile","windows":["main"],"permissions":["core:app:allow-version"]}]}},
+  "bundle": {"android":{"minSdkVersion":26}}
+}

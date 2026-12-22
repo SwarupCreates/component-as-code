@@ -1,0 +1,11 @@
+# iPadOS personal build
+
+Use the unsigned GitHub Mobile packaging artifact only for inspection or legitimate personal signing. The ZIP from Actions contains the IPA, SHA256SUMS and revision.json. Run shasum -a 256 -c SHA256SUMS, unzip -l the IPA and expect Payload/CAC.app, arm64 CAC, Info.plist and Web/index.html. No embedded.mobileprovision or Apple signature is provided. An unsigned IPA cannot be installed directly.
+
+## Build and run on a Mac
+
+1. Check out the recorded revision. Install Xcode with the iOS SDK and device support, open it once and complete setup. Install Node 22 and XcodeGen (brew install node@22 xcodegen and add Node to PATH).
+2. Run npm ci then bash scripts/ipad.sh from the root. The script prints a temporary CAC.xcodeproj path and writes mobile-output/ipad/CAC-<version>-ipad-unsigned.ipa. Open the printed project in Xcode before temporary files expire. Regenerate for each update. Do not edit the generated Web folder.
+3. Add your Apple Account in Xcode Settings → Accounts locally. Connect and unlock the iPad, trust the Mac, enable Developer Mode under Privacy & Security if prompted and confirm the restart. Select CAC target → Signing & Capabilities → Automatically manage signing → your Personal Team. If the default bundle ID is unavailable choose a unique personal reverse-domain ID. Keep that exact ID and team for every reinstall. Set the marketing version to the numeric release and build number to the Nightly counter.
+4. Select the connected iPad as destination and press Run. Trust the developer profile in Settings → General → VPN & Device Management if requested. Launch offline and test saving, importing and sharing. Repeat Run before the [free Personal Team profile expires after seven days](https://developer.apple.com/help/account/basics/about-your-developer-account/). Back up exports first and avoid deleting the app. A team or bundle ID change can create a new empty container.
+5. If Xcode cannot provision, resolve device trust, account limits or SDK compatibility locally. Never upload credentials or provisioned bundles to public CI. Windows alone in the audited setup lacks a paired iPad, WSL USB forwarding and an Apple SDK. The Mac procedure signs a rebuild from the same source.
