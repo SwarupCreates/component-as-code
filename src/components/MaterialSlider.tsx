@@ -1,12 +1,13 @@
 import { useContext, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type PointerEvent } from 'react';
 import { NumberInput, PrecisionScrubContext } from './PrecisionInput';
 
-export function MaterialSlider({ label, value, min, max, step, disabled, unit, mixed, onChange }: {
+export function MaterialSlider({ label, value, min, max, step, disabled, unit, mixed, snapTo, onChange }: {
   label: string;
   value: number;
   min: number;
   max: number;
   step: number;
+  snapTo?: number;
   disabled?: boolean;
   unit?: string;
   mixed?: boolean;
@@ -47,7 +48,7 @@ export function MaterialSlider({ label, value, min, max, step, disabled, unit, m
     const { left, width } = track.current.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - left) / Math.max(1, width)));
     const stepped = min + Math.round(fraction * (max - min) / step) * step;
-    const next = fraction === 1 ? max : clamp(stepped);
+    const next = snapTo !== undefined && Math.abs(stepped-snapTo)<=2 ? snapTo : fraction === 1 ? max : clamp(stepped);
     if (current.last === next) return;
     current.last = next;
     setPreview(next);
@@ -110,13 +111,14 @@ export function MaterialSlider({ label, value, min, max, step, disabled, unit, m
   </div>;
 }
 
-export function PrecisionSlider({ sliderMax, ...field }: ComponentProps<typeof NumberInput> & {
+export function PrecisionSlider({ sliderMax, snapTo, ...field }: ComponentProps<typeof NumberInput> & {
   min: number;
   sliderMax?: number;
+  snapTo?: number;
 }) {
   const max = sliderMax ?? field.max ?? field.min;
   return <NumberInput {...field} inlineSlider={
-    <MaterialSlider label={field.label + ' slider'} value={field.value} unit={field.unit} mixed={field.mixed}
+    <MaterialSlider snapTo={snapTo} label={field.label + ' slider'} value={field.value} unit={field.unit} mixed={field.mixed}
       min={field.min} max={max} step={field.step ?? 1} disabled={field.disabled || field.readOnly} onChange={field.onChange} />
   } />;
 }

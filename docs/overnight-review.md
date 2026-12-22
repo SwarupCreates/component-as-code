@@ -1,5 +1,18 @@
 # CAC overnight manual acceptance
 
+## Nightly.8 - GEO-01 local verification
+
+[Focused fixture](../scripts/check-corners.mjs) with the server on port 4317. Run ui, surfaces, compare, perf, spring or all. Chromium and WebKit passed:
+
+- 240/260/280/300/320/375 px, anchored popovers, unchanged slider and parent dimensions, hover locator, Escape, multi-selection, pointer drag cancellation, single-step Undo, Redo and persisted individual edits.
+- Design, Prototype, live Preview, opaque-origin harness and a disposable Library fixture. Captures compare sharp and rounded stars, triangles, polygons, custom contours, asymmetric corners, smoothing and three stroke placements.
+- All six generated ZIP builds with TSX strict checks. Twelve browser runs verified intermediate paths, interruption, reversal, reduced motion and backdrop path correspondence. Additional TSX bouncy spring runs covered all three engines in both browsers. Separate fixtures covered stroke alignment including text, advanced effects and backdrop regressions. Not an exhaustive timing, nested transform or gradient combination matrix.
+- Finite paths at 0/25/50/60/75/100% with excessive radii, count changes, tiny edges and preserved cubic and smooth anchors. No exhaustive proof for arbitrary near-degenerate artwork.
+- Production, dual Pages build, updates, 27 shapes, vectors, exports, Windows packaging and disposable WebView2 passed including asymmetric editing, smoothing, outer stroke, Preview, export and relaunch. Existing bundle warnings and concurrent Vite socket warnings remained nonfatal.
+- Entry JS 1042.95 to 1052.60 kB, gzip 328.66 to 331.94 kB. CSS gzip 23.05 to 23.30 kB. Warm 2500-iteration star path generation averaged 0.0095 ms sharp and 0.0824 ms rounded in Node. This measures geometry generation only.
+
+Manual acceptance pending. Try mixed rectangle corners, an inner star node, a closed Pen shape beside a curve and radius zero. Check hover and keyboard focus while zoomed, compare 0/60/100% smoothing, test all stroke sides and blur, reverse a variant transition and compare exported output. Prior manual reviews stay open.
+
 ## Nightly.7 · DES-STROKE-01 technical verification
 
 - Passed TypeScript, production, both Pages channels, exports, updates, 27 shapes, vectors, neutral artwork and disposable WebView2 (Windows x64 NSIS build, outer mask, offline symbols, Preview, export and relaunch). Existing chunk size, module directives and a concurrent Vite socket warning did not fail builds.

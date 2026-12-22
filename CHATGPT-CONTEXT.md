@@ -1,5 +1,9 @@
 # Component as Code project context
 
+## GEO-01 - Nightly.8 local candidate
+
+Corner radius, individual vertex edits, smoothing and compatible motion implemented. [Evidence and pending reviews](docs/overnight-review.md). [Nightly.7](https://github.com/SwarupCreates/component-as-code/actions/runs/50640750289) still awaits protected publication at 76a08a9. Keep that remote branch tip and tag intact until signing and coordinated verification complete. Then refresh handoff, push Nightly.8, require green CI, tag the validated SHA, dispatch and stop at protected review. No installed update or new manual acceptance. Progressive blur and advanced Text Motion remain deferred.
+
 ## Nightly.7 candidate · DES-STROKE-01
 
 [Verified Nightly.6](docs/distribution.md) including opt-in discovery without installation. Nightly.7 adds closed-vector and editable text alignment with shared rendering and a compact Stroke selector. [Checks and pending review](docs/overnight-review.md). Six ZIPs, twelve browser runs and disposable Windows smoke passed. Solid glyph outlines only, discrete alignment, centered open paths. Preserve release protections and await protected review before publication. GEO-01 remains next. No new manual acceptance recorded.

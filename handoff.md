@@ -1,5 +1,11 @@
 # CAC Handoff
 
+## GEO-01 - feature/firstcommit-v1.0 - local 0.2.0-nightly.8
+
+[Protected Nightly.7 run](https://github.com/SwarupCreates/component-as-code/actions/runs/50640750289) waiting for windows-nightly review. Remote branch and tag at 76a08a9. Windows clean package and Pages candidate were checked previously. No public Nightly.7 signatures, Pages rollout or OTA discovery yet. Do not push or tag Nightly.8 until Nightly.7 finishes. Signing verifies remote branch equality and tag ordering. Verify the published assets, signatures, Pages and channel discovery without installing. Then refresh this handoff last, push the local candidate, require green CI, tag that exact revision, dispatch windows.yml, inspect clean Windows and Pages artifacts and stop for protected review.
+
+[Geometry](docs/vector-architecture.md) includes radius, independent corners, smoothing, transient vertex locator and shared cubic frames for supported native artwork. Curve-adjacent and smooth Pen nodes remain untouched. [Checks and pending manual reviews](docs/overnight-review.md). Passed production, Pages, Windows NSIS, WebView2, updates, shape/vector/export tests, stroke and effects regressions, six widths, all six Starter builds in Chromium and WebKit, additional spring checks and comparison captures. No manual acceptance assumed. Unrelated ride files untouched. No DES-EFX-02B or advanced Text Motion.
+
 ## DES-STROKE-01 · 0.2.0-nightly.7 · feature/firstcommit-v1.0
 
 [Nightly.6](docs/distribution.md) verified at 7a8f75b including trusted signatures, public Pages, opt-in OTA discovery and Stable isolation. No installation. Nightly.7 adds Inner, Center and Outer for closed native shapes, compound paths and editable glyphs. Open paths remain centered. Legacy appearance retained. See [rendering and limits](docs/vector-architecture.md) and [engine parity](docs/engines.md). Alignment is discrete. Text uses solid ink and retains frame clipping.

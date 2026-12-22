@@ -1,5 +1,9 @@
 # Native effects inspector
 
+## GEO-01 - Rounded silhouettes
+
+The native paint pass uses rounded paths for fills, stroke masks and trim contours before layer filters. Background blur on supported native shapes initializes from the same geometry and watches the animated foreground path to keep its mask synchronized. Existing backdrop scope and unsupported surfaces are unchanged. The inspector vertex marker is a sibling of the artwork tree.
+
 ## Stroke composition
 
 Compose the aligned paint before the layer and ancestor effects. Outer ink extends beyond authored dimensions. Budget for miter joins when measuring filter overflow. Background blur continues using the existing backdrop silhouette. The stroke mask never contains selection chrome or shadow pixels.

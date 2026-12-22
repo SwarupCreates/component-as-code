@@ -4,6 +4,7 @@ import { NativeText } from './NativeText';
 import { loadAuthoredFace } from './authoredFontFace';
 import { hasStateText, textTransitionProperties, resolveStateText, stateTextTracks } from './stateTypography';
 import { hasIntrinsicTextFrame, resolveTextFill } from './nativeTextModel';
+import { CornerSvg } from './CornerSvg';
 import React, { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { useLayoutMotion } from '../motion';
 import { AnimatePresence, m, type Transition } from 'motion/react';
@@ -626,7 +627,7 @@ function AnimeAnimatedComposition({
 }) {
   const { animate, cubicBezier, spring } = api;
   function animeTiming(config: TransitionConfig, delayMs: number, immediate: boolean) {
-    const ease = isSpringEasing(config.easing) ? spring(resolveSpringConfig(config)) : cubicBezier(...resolveBezierTuple(config));
+    const ease = !immediate && isSpringEasing(config.easing) ? spring(resolveSpringConfig(config)) : cubicBezier(...resolveBezierTuple(config));
     return {
       ease,
       duration: immediate ? 0 : typeof ease === 'function' ? Math.max(10, config.durationMs) : ease.duration,
@@ -884,10 +885,10 @@ function AnimeAnimatedComposition({
         if (nextStroke !== 'none' && curStroke !== 'none' && curStroke !== '') pathAnim.stroke = nextStroke;
         else pathEl.setAttribute('stroke', nextStroke);
         }
-        if (canMorph) pathAnim.d = geom.d;
+        if (canMorph && prevD !== geom.d) pathAnim.d = geom.d;
         pathEl.setAttribute('stroke-linecap', p.strokeLinecap ?? 'round');
         pathEl.setAttribute('stroke-linejoin', p.strokeLinejoin ?? 'round');
-        anims.push(animate(pathEl, { ...pathAnim, ...layerTimingOpts }));
+        anims.push(animate(pathEl, { ...pathAnim, ...layerTimingOpts, onComplete: () => pathEl.setAttribute('d', geom.d) }));
         if (trimmed && morphable) {
           const contours = compileStrokeContours(geometry, true);
           svgEl.querySelectorAll('.shape-trim-stroke, .shape-decorative-stroke').forEach((element, index) => {
@@ -1007,7 +1008,7 @@ function AnimeAnimatedComposition({
                   ref={el => {
                     vectorPathRefs.current[layer.id] = el;
                   }}
-                  d={morphable ? undefined : geom.d}
+                  d={morphable || props.cornerRadii ? undefined : geom.d}
                   className={pattern ? 'shape-pattern-stroke' : undefined}
                   style={pattern ? { ...pattern, transition: cssPropertiesTransition(['stroke-dasharray', 'stroke-dashoffset'], patternTiming) } : undefined}
                   fillRule={geom.fillRule}
@@ -1212,7 +1213,7 @@ function CssAnimatedComposition({
                   transition={cssPropertiesTransition(trimTransitionProperties, timing)} patterned={patterned} patternTiming={timing ?? undefined} />}
               </>;
             return (
-              <svg
+              <CornerSvg outline={geom.d} timing={props.cornerRadii ? timing : null}
                 className={
                   'shape-surface shape-vector-surface' +
                   (geom.isOpen || layer.kind === 'path' ? ' is-open-path' : '')
@@ -1229,7 +1230,7 @@ function CssAnimatedComposition({
                     cssWidth={!trimmed && props.strokeAlignment ? props.strokeWidth : undefined}
                     timing={timing ?? undefined} />
                 </> : paths}
-              </svg>
+              </CornerSvg>
             );
           })()
         ) : svgAppearance ? (

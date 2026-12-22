@@ -1,5 +1,9 @@
 # Design guidelines
 
+## GEO-01 - Corner controls
+
+Keep radius, editable value, flexible slider, individual corners and smoothing in one row. A uniform edit clears per-corner differences. Use spatial fields for boxes and named inner/outer fields for stars. Popovers overlay the inspector, constrain scrolling to long content and support Escape. The canvas locator is transient and never part of the art. Smoothing uses 0-100% and a pointer snap near 60%. The iOS marker is a CAC visual reference, not an Apple specification. Numeric entry bypasses snapping.
+
 ## Stroke alignment
 
 Use the shared compact, icon-only Inner / Center / Outer segmented control above line_weight. The dashed reference square stays fixed as its pen moves. Span the row so the control fits at 240 px. Keep keyboard navigation, pressed state, tooltips and reduced motion. Mixed values show no selected segment. Hide for open contours and unsupported artwork.

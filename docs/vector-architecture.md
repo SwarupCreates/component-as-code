@@ -1,5 +1,13 @@
 # CAC Native Vector, Grouping & Animation Architecture
 
+## GEO-01 - Non-destructive corners
+
+LayerProps retains cornerRadius in pixels and adds optional cornerRadii keyed by vertex and cornerSmoothing in [0,1]. Absent metadata preserves legacy box and path rendering, including unused historical radius values on polygons. The uniform editor writes a radius and an empty override map. A secondary individual edit merges sparse keys over the base map. No schema rewrite. Primitive keys include shape, point count and perimeter index, so a changed count cannot reuse an unrelated override. Returning to that count restores matching entries. Pen contours use their authored anchor IDs.
+
+[Shape resolution](../src/playground/shapes.ts) reads only the editor's own closed line-command perimeters, including rectangles, triangles, quadrilaterals, regular polygons, stars and crosses. [Fillets](../src/playground/corners.ts) expand eligible vertices into three temporary knots. For interior half-angle theta the circular tangent distance is radius times cot(theta). Two equal cubic arcs approximate the circle. Smoothing extends tangent coverage by up to 60% and moves the middle handles toward the tangent lines. At full smoothing the first two control points lie on the edge for zero entry curvature. The midpoint follows the circular reference unless space constrains the cut. The same construction works at reflex corners without reversing winding.
+
+Cuts use at most half each incident edge. Custom paths also limit cuts by half the distance to nonincident segments, using conservative control bounds for cubics. A nearby cubic can therefore suppress a fillet. Degenerate, collinear, smooth, open and curve-adjacent nodes stay untouched. Zero-radius knots preserve compatible commands without moving the original vertex. Custom radii use local vector units before nonuniform fitting. Original geometry remains the edit, selection and hit-test reference. These guards do not repair previously intersecting contours or guarantee intersection-free arbitrary animated morphs. Imported artwork, circles, ellipses and fixed curved primitives are excluded.
+
 ## DES-STROKE-01
 
 LayerProps.strokeAlignment is an optional inner, center or outer value. Normal layer patches provide sparse inheritance, history and duplication. Missing means Center with legacy box borders and shape insets preserved. Explicitly aligned closed primitives use their full geometry without pen padding. Native path anchors do not move. Open or mixed open/closed paths stay centered. SVG imports retain their own paint.

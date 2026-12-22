@@ -182,6 +182,15 @@ async function launch(restart = false, binary = exe) {
     await page.mouse.up();
     await board.locator('[data-layer-kind=shape]').first().waitFor();
     if (!previous && !restart) {
+      await click('Individual corners');
+      const radius=page.getByRole('spinbutton',{name:'Top left radius'});
+      await radius.fill('24');
+      await radius.press('Enter');
+      await page.keyboard.press('Escape');
+      await click('Corner smoothing');
+      await click('iOS');
+      await page.keyboard.press('Escape');
+      assert.ok((await board.locator('[data-layer-kind=shape] svg path').first().getAttribute('d')).includes('C'));
       await click('Outer stroke');
       await board.locator('mask[id$="-alignment"]').first().waitFor({state:'attached'});
       await shot('outer-stroke');

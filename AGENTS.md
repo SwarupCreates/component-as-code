@@ -2,7 +2,7 @@
 
 ## Artwork strokes
 
-Keep alignment on layer props. Reuse the canonical closed path and fill rule in the shared paint pass. Keep open paths centered, legacy geometry intact and glyphs editable. Preserve authored bounds independently of ink and filter overflow. Check rendered pixels with scripts/check-stroke-alignment.mjs after alignment changes.
+Derive rounded geometry from original vertices, preserve the editing nodes and keep inspector markers outside artwork. Use scripts/check-corners.mjs for geometry changes. Keep alignment on layer props. Reuse the canonical closed path and fill rule in the shared paint pass. Keep open paths centered, legacy geometry intact and glyphs editable. Preserve authored bounds independently of ink and filter overflow. Check rendered pixels with scripts/check-stroke-alignment.mjs after alignment changes.
 
 ## Mandatory Nightly distribution
 

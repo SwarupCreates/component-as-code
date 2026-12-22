@@ -6,7 +6,9 @@ import {
   type LayerProps,
   type ShapeType,
 } from './types';
-import { compileVectorPath } from './vectorPath';
+import { roundedGeometry, cornerNodes } from './corners';
+import type { VectorGeometry } from './types';
+import { compileSubpath, compileVectorPath } from './vectorPath';
 
 export type ShapeCategory = 'all' | 'basic' | 'polygons' | 'lines' | 'geometric';
 
@@ -447,7 +449,7 @@ export function shapeSupportsStrokeJoin(type: ShapeType, props: LayerProps): boo
 export function needsVectorStrokeJoin(states: ComponentState[], layer: Pick<LayerBase, 'id' | 'shapeType' | 'kind'>): boolean {
   if (layer.kind !== 'shape' || !isBoxShape(resolveShapeType(layer))) return false;
   return states.some(state => {
-    if (state.layers[layer.id]?.strokeAlignment) return true;
+    if (state.layers[layer.id]?.cornerRadii || state.layers[layer.id]?.cornerSmoothing !== undefined || state.layers[layer.id]?.strokeAlignment) return true;
     const join = state.layers[layer.id]?.strokeLinejoin;
     // Legacy boxes without a named shape used CSS borders even when their stored defaults included round.
     return join === 'bevel' || join === 'round' && (Boolean(layer.shapeType) || !state.isBase);
@@ -487,7 +489,15 @@ export function supportsStrokeAlignment(layer: LayerBase, props: LayerProps) {
 
 // Only the drawing pass sees the expanded pen. The mask keeps one half.
 export function resolveRenderedLayerProps(states: ComponentState[], index: number, layer: LayerBase) {
-  const props = resolveShapeLayerProps(states, index, layer);
+  let props = resolveShapeLayerProps(states, index, layer);
+  if (states.some(state => state.layers[layer.id]?.cornerRadii || state.layers[layer.id]?.cornerSmoothing !== undefined)) {
+    props = {...props, cornerRadii:props.cornerRadii ?? {},
+      cornerRadius:cornerRadiusValue(layer,props)};
+    if (layer.kind === 'path') {
+      const pathGeometry=props.pathGeometry ?? layer.geometry;
+      props.pathGeometry=roundedGeometry(pathGeometry,{...props,pathGeometry});
+    }
+  }
   if (!props.strokeAlignment || layer.kind === 'text' || !supportsStrokeAlignment(layer, props)) return props;
   if (props.strokeAlignment === 'center') return props;
   return { ...props, strokeWidth: props.strokeWidth * 2,
@@ -580,7 +590,53 @@ export type ShapeSvgGeometry = {
   fillRule: 'nonzero' | 'evenodd';
 };
 
-export function buildShapeSvgPath(
+export function cornerRadiusValue(layer: LayerBase, props: LayerProps) {
+  return props.cornerRadii || layer.kind === 'shape' && getShapeDefinition(resolveShapeType(layer)).editable.cornerRadius
+    ? props.cornerRadius : 0;
+}
+
+// Reuse the canonical M/L/H/V perimeter. Curved primitives stay untouched.
+function polygonGeometry(type: ShapeType, props: LayerProps): VectorGeometry | undefined {
+  if (!getShapeDefinition(type).editable.cornerRadius &&
+      !['triangle','right-triangle','diamond','rhombus','parallelogram','trapezoid','pentagon','hexagon','octagon','star-5','star-6','cross'].includes(type)) return;
+  const d = primitivePath(type,{...props,cornerRadius:0}).d;
+  let x=0,y=0;
+  const points=Array.from(d.matchAll(/([MLHV]) ([^ ]+)(?: ([\d.-]+))?/g),([,command,a,b])=>{
+    if(command !== 'V') x=Number(a);
+    if(command !== 'H') y=Number(b ?? a);
+    return {x,y:-y};
+  });
+  if(points.length<3 || points.some(p=>!Number.isFinite(p.x+p.y)))return;
+  const key=type+'-'+points.length;
+  return {width:props.width,height:props.height,fillRule:'nonzero',subpaths:[{id:key,closed:true,
+    anchors:points.map((p,i)=>({...p,id:key+'-'+i,handleMode:'corner'}))}]};
+}
+
+export function cornerFields(layer:LayerBase,props:LayerProps) {
+  const type=resolveShapeType(layer);
+  const shape=layer.kind==='shape';
+  const geometry=shape ? polygonGeometry(type,props) : layer.kind==='path' ? props.pathGeometry ?? layer.geometry : undefined;
+  if(!geometry)return [];
+  const box=shape && getShapeDefinition(type).editable.cornerRadius;
+  return geometry.subpaths.flatMap(cornerNodes).map(({p},i)=>({
+    id:p.id,
+    label:box ? ['Top left','Top right','Bottom right','Bottom left'][i]
+      : shape && type.startsWith('star') ? (i%2?'Inner ':'Outer ')+(1+Math.floor(i/2)) : 'Vertex '+(i+1),
+    x:shape ? p.x-props.width/2 : p.x*props.width/(geometry.width||1),
+    y:shape ? p.y+props.height/2 : p.y*props.height/(geometry.height||1),
+  }));
+}
+
+export function buildShapeSvgPath(type: ShapeType, props: LayerProps): ShapeSvgGeometry {
+  if (props.cornerRadii) {
+    const geometry=polygonGeometry(type,props);
+    if(geometry) return {viewBox:'0 0 '+fmt(Math.max(8,props.width))+' '+fmt(Math.max(8,props.height)),
+      d:compileSubpath(roundedGeometry(geometry,props).subpaths[0],true),isOpen:false,fillRule:'nonzero'};
+  }
+  return primitivePath(type,props);
+}
+
+function primitivePath(
   shapeType: ShapeType,
   props: LayerProps,
 ): ShapeSvgGeometry {

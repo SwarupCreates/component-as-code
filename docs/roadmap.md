@@ -2,7 +2,7 @@
 
 ## REL-04 · Coordinated distribution
 
-Nightly.4 shipped the Windows-to-Pages gate. REL-04 manual acceptance did not pass. Nightly.5 shipped web channel isolation, the WEB-DL-01 card and UI-ICON-01. Nightly.6 covers DES-EFX-02A-R2, DES-STYLE-01 and UI-CANVAS-01. Nightly.7 targets DES-STROKE-01. GEO-01 is next, followed by integrated verification. Keep manual reviews open.
+Nightly.4 shipped the Windows-to-Pages gate. REL-04 manual acceptance did not pass. Nightly.5 shipped web channel isolation, the WEB-DL-01 card and UI-ICON-01. Nightly.6 covers DES-EFX-02A-R2, DES-STYLE-01 and UI-CANVAS-01. Nightly.7 targets DES-STROKE-01. Nightly.8 targets GEO-01 rounding and smoothing. Keep progressive blur, differing-topology work and advanced Text Motion separate. Keep manual reviews open.
 
 ## REL-03
 

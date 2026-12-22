@@ -8,7 +8,7 @@ type CompiledComponent = ReturnType<typeof generateComponentCode> & {
   dependencies: Readonly<Record<string, string>>;
   diagnostics: string[];
 };
-const COMPILER_VERSION = 5;
+const COMPILER_VERSION = 6;
 function cacheKey(project: ComponentProject, format: Format, engine: MotionEngine) {
   return [COMPILER_VERSION,engine,format,motionFontSignature(project)].join(':');
 }

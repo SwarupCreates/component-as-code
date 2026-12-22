@@ -150,6 +150,8 @@ export type LayerProps = {
   /** Native geometry for just this state. Other states resolve the layer's shared geometry. */
   pathGeometry?: VectorGeometry;
   cornerRadius: number;
+  cornerRadii?: Record<string, number>;
+  cornerSmoothing?: number;
   sides?: number;
   points?: number;
   innerRadius?: number;
@@ -437,6 +439,8 @@ export function resolveLayerProps(
     ...fallback,
     ...baseLayer,
     ...stateLayer,
+    ...(stateLayer.cornerRadii && stateLayer.cornerRadius === undefined
+      ? {cornerRadii:{...baseLayer.cornerRadii,...stateLayer.cornerRadii}} : {}),
     ...(mergedSlotOverrides ? { svgPaintOverrides: mergedSlotOverrides } : {}),
   };
   if (baseLayer.pathGeometry !== undefined || stateLayer.pathGeometry !== undefined) {

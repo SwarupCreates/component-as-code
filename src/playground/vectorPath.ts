@@ -76,7 +76,7 @@ export function pathTopology(geometry: VectorGeometry): string {
 }
 
 export function hasStatePathGeometry(states: ComponentState[], layerId: string) {
-  return states.some(state => Boolean(state.layers[layerId]?.pathGeometry));
+  return states.some(state => Boolean(state.layers[layerId]?.pathGeometry || state.layers[layerId]?.cornerRadii));
 }
 
 export function splitSegment(path: VectorSubpath, index: number, t: number, id: string): VectorSubpath {

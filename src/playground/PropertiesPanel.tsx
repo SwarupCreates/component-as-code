@@ -9,6 +9,7 @@ import type { NativeTextRangeInspector } from './nativeTextRuns';
 import { resolveStateText } from './stateTypography';
 import { DEFAULT_TEXT_FILL, resolveTextFill } from './nativeTextModel';
 import { NumberInput, type PrecisionOptions } from '../components/PrecisionInput';
+import { CornerControls } from './CornerControls';
 import { PrecisionSlider } from '../components/MaterialSlider';
 import { MaterialSelect } from '../components/MaterialSelect';
 import { TypographyPopover } from './TypographyPopover';
@@ -1249,6 +1250,8 @@ export function PropertiesPanel({
             </div>
           )}
 
+          <CornerControls key={sharedScope} items={activeIds.map((id,i)=>({layer:layerMap.get(id)!,props:activePropsList[i]}))}
+            patch={patch=>onBatchPatchLayers(activeIds,patch)}/>
           {canAlign && <InspectorSection title="Stroke">
             <StrokeSelector kind="alignment" value={alignments.every(a => a === alignments[0]) ? alignments[0] : ''}
               onChange={value => value && onBatchPatchLayers(activeIds, { strokeAlignment: value })} />
@@ -1286,7 +1289,7 @@ export function PropertiesPanel({
   const props = resolveShapeLayerProps(states, stateIndex, layer);
   const textFill = layer.kind === 'text' ? resolveTextFill(props) : undefined;
   const rootProps = resolveRootProps(states, stateIndex);
-  const cornerSliderMax = Math.max(0, Math.min(props.width, props.height) / 2);
+
   const svgAppearance = layer.kind === 'icon' ? resolveSvgAppearance(layer, states, stateIndex) : null;
   const isImportedSvg = Boolean(svgAppearance?.isImportedSvg);
   const importedPaint = isImportedSvg && layer.graphic?.nodes?.length && svgAppearance?.mode === 'override';
@@ -1579,20 +1582,8 @@ export function PropertiesPanel({
             onReset={currentState.isBase ? undefined : () => onResetLayer(layer.id, 'opacity')}
             onChange={v => onUpdateLayer(layer.id, 'opacity', clamp(v / 100, 0, 1))}
           />
-          {layer.kind === 'shape' && shapeDef.editable.cornerRadius && (
-            <PrecisionSlider
-              label="Corner radius"
-              value={props.cornerRadius}
-              unit="px" precision={{ icon: 'square', description: 'Corner radius', decimals: 2 }} liveTyping
-              min={0}
-              max={Math.max(40, Math.round(cornerSliderMax))}
-              sliderMax={cornerSliderMax}
-              step={1}
-              overridden={isLayerOverridden(currentState, layer.id, 'cornerRadius')}
-              onReset={() => onResetLayer(layer.id, 'cornerRadius')}
-              onChange={v => onUpdateLayer(layer.id, 'cornerRadius', v)}
-            />
-          )}
+          <CornerControls key={layerScope} overrides={currentState.isBase ? undefined : currentState.layers[layer.id] ?? {}} items={[{layer,props}]} patch={patch=>onPatchLayer(layer.id,patch)}
+            selected={pointEdit?.layerId===layer.id ? pointEdit.anchorIds : undefined}/>
           </InspectorSection>
         </div>
 

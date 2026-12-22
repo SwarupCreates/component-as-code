@@ -10,6 +10,7 @@ import { Icon } from '../components/Icon';
 import { boardCursor, resolveBoardContrast } from './boardContrast';
 import { usePenDraft, type PenContinuation, type PenDraftActions } from './usePenDraft';
 import { useVectorPointEditor, type PointEditSelection } from './useVectorPointEditor';
+import { useCornerHighlight } from './CornerControls';
 import { VectorOverlay } from './VectorOverlay';
 import { GradientOverlay } from './GradientOverlay';
 import { artworkGradientOverlay, artworkPaintFrames } from './artworkPaint';
@@ -1498,6 +1499,9 @@ export function CanvasStage({
     : penEnabled && pen.closing ? 'pen-close'
     : pointEditor.cursor ? pointEditor.cursor
     : activeTool;
+  const corner = useCornerHighlight();
+  const marker = corner && layerMap.has(corner.layerId)
+    ? applySrtToPoint(getLayerWorldSrt(layers, states, stateIndex, corner.layerId), corner) : null;
   const zoomPct = Math.round(viewport.zoom * 100);
   const contrast = useMemo(() => resolveBoardContrast(boardBackground), [boardBackground]);
   const cursor = useMemo(() => boardCursor(canvasCursor, contrast.ink, contrast.edge), [canvasCursor, contrast]);
@@ -1758,6 +1762,8 @@ export function CanvasStage({
                 unitsHeight={svgGradientOverlay?.unitsHeight ?? gradientBounds?.height ?? Math.max(8, gradientProps.height)}
                 onDraft={definition => setGradientDraft(definition ? { key: gradientKey, definition } : null)}
                 onCommit={definition => onCommitGradient(gradientLayer.id, { [paintProp]: { ...gradientPaint, definition } })} />}
+            {marker && <span className="corner-marker" aria-hidden="true"
+              style={{left:marker.x,top:-marker.y,transform:'translate(-50%,-50%) scale('+1/viewport.zoom+')'}}/>}
             {pen.worldDraft && <VectorOverlay paths={[pen.worldDraft]} zoom={viewport.zoom} tail={pen.tail} closing={pen.closing} draft />}
             {editingPoints && <VectorOverlay paths={pointEditor.paths} zoom={viewport.zoom}
               selectedIds={pointEdit?.anchorIds} insertion={pointEditor.insertion} />}

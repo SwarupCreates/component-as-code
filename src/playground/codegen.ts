@@ -1,4 +1,5 @@
 import { glyphPen } from './GlyphStroke';
+import cornerSource from './CornerSvg.tsx?raw';
 import glyphSource from './GlyphStroke.tsx?raw';
 import effectSource from './LayerEffects.tsx?raw';
 import { backdropClip, backdropExtent, hasBackdropSlot, hasEffects, sourceOverflow } from './effectModel';
@@ -147,7 +148,7 @@ function buildLayerCode(
   const effects = hasEffects(project.states, layer.id);
   const frames = effects && project.states.map((state,i) => [state.id, resolveLayerProps(project.states,i,layer.id).effects ?? []]);
   const clips = effects && hasBackdropSlot(project.states,layer.id) &&
-    project.states.map((state,i) => [state.id,backdropClip(layer,resolveLayerProps(project.states,i,layer.id))]);
+    project.states.map((state,i) => [state.id,backdropClip(layer,resolveRenderedLayerProps(project.states,i,layer))]);
   const clip = clips
     ? ` clip={Object.fromEntries(${JSON.stringify(clips)})[${stateKeyExpr}]}` : '';
   const effectOpen = frames
@@ -468,6 +469,7 @@ function buildLayerCode(
         return `            ${decoration(index, serialized, contour)}\n`;
       }).join('');
     };
+    const corners = project.states.some(state => state.layers[layer.id]?.cornerRadii || state.layers[layer.id]?.cornerSmoothing !== undefined);
     const cssPen = engine === 'css' && nativePaint && !trimmed && project.states.some(state => state.layers[layer.id]?.strokeAlignment);
     const paintUnder = () => nativePaint
       ? `            </defs>\n            <NativePaintLayers id={${paintId}}${cssPen ? ` cssWidth={${activeVar}.strokeWidth}` : ''} tracks={${activeVar}.paint ?? []} fill={${activeVar}.hasFill === true} strokes={${activeVar}.paintStrokes ?? []}\n` +
@@ -614,8 +616,8 @@ function buildLayerCode(
           `      const curS = ${pathRef}.current.getAttribute('stroke') || '';\n` +
           `      if (${activeVar}.fill !== 'none' && curF !== 'none' && curF !== '') pAnim.fill = ${activeVar}.fill; else ${pathRef}.current.setAttribute('fill', ${activeVar}.fill);\n` +
           `      if (${activeVar}.stroke !== 'none' && curS !== 'none' && curS !== '') pAnim.stroke = ${activeVar}.stroke; else ${pathRef}.current.setAttribute('stroke', ${activeVar}.stroke);\n`) +
-          `      if (canMorph) pAnim.d = ${activeVar}.d;\n` +
-          `      anims.push(animate(${pathRef}.current, { ...pAnim, ...layerAnimeTiming(${layerKey}) }));\n` +
+          `      if (canMorph && ${pathRef}.current.getAttribute('d') !== ${activeVar}.d) pAnim.d = ${activeVar}.d;\n` +
+          `      anims.push(animate(${pathRef}.current, { ...pAnim, ...layerAnimeTiming(${layerKey}), onComplete: () => ${pathRef}.current?.setAttribute('d', ${activeVar}.d) }));\n` +
           (!trimmed && (openD || opensChange) ? `      const open = ${pathRef}.current.nextElementSibling;\n` +
             `      if (open) {\n` +
             (morphable ? `        if (!canMorph) open.setAttribute('d', ${activeVar}.openD ?? '');\n` : '') +
@@ -666,7 +668,7 @@ function buildLayerCode(
         `          }}\n` +
         `        >\n` +
         reflectionOpen +
-        `          <svg viewBox={${activeVar}.viewBox}${aspect} aria-hidden="true" style={${svgStyleObj}}>\n` +
+        `          <${corners ? `CornerSvg outline={${activeVar}.d} timing={layerCssTiming(${layerKey})}` : 'svg'} viewBox={${activeVar}.viewBox}${aspect} aria-hidden="true" style={${svgStyleObj}}>\n` +
         (nativePaint ? '            <defs>\n' : '') +
         `            <path${geometryId('path')}\n` +
         `              d={${activeVar}.d}\n` +
@@ -681,7 +683,7 @@ function buildLayerCode(
         openPath('path', activeVar, ` style={{${patternStyle} transition: ${patternStyle ? `trimCssTransition(${layerKey})` : `cssPathTransition(${layerKey})`} }}`) +
         trimPaths(activeVar) +
         paintUnder() +
-        `          </svg>\n` + reflectionClose +
+        `          </${corners ? 'CornerSvg':'svg'}>\n` + reflectionClose +
         `        </div>`,
     };
   }
@@ -1173,6 +1175,8 @@ export function generateComponentCode(
   const rootJsxBlocks = siblingBlocks(rootLayers);
   const layerParts = visibleLayers.map(l => partsById.get(l.id)!);
   const motionFrames = layerParts.flatMap(p=>p.textMotion ? [p.textMotion] : []);
+  const withCorners = engine === 'css' && visibleLayers.some(layer => (layer.kind === 'path' || layer.kind === 'shape') &&
+    project.states.some(state => state.layers[layer.id]?.cornerRadii || state.layers[layer.id]?.cornerSmoothing !== undefined));
   const withGlyph = visibleLayers.some(layer => layer.kind === 'text' && project.states.some(state => state.layers[layer.id]?.strokeWidth));
   const withEffects = visibleLayers.some(layer => hasEffects(project.states,layer.id));
   const hasTextMotion = motionFrames.length>0;
@@ -1191,7 +1195,7 @@ export function generateComponentCode(
         : '';
 
   const hooks =
-    engine === 'animejs' || withEffects || hasNativePaint || textProbes.length
+    engine === 'animejs' || withCorners || withEffects || hasNativePaint || textProbes.length
       ? 'useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore'
       : 'useEffect, useId, useRef, useState, useSyncExternalStore';
   const reactTypeImports = ts
@@ -1337,7 +1341,7 @@ export function generateComponentCode(
       `    const immediate = reduceMotion || txState.config.animation === 'instant';\n` +
       `    const isSmart = txState.config.animation === 'smart-animate' || txState.config.animation === 'instant';\n` +
       `    const timingOpts = {\n` +
-      `      ease: toAnimeEase(txState.config),\n` +
+      `      ease: immediate ? 'linear' : toAnimeEase(txState.config),\n` +
       `      delay: immediate ? 0 : txState.delayMs,\n` +
       `      ...(immediate ? { duration: 0 } : txState.config.spring ? {} : { duration: Math.max(10, txState.config.durationMs) }),\n` +
       `    };\n` +
@@ -1423,7 +1427,7 @@ export function generateComponentCode(
     `${stateMachineBody}\n\n` +
     `${rootVars}\n` +
     (layerVarSection ? `\n${layerVarSection}\n` : '') +
-    (withEffects || withGlyph || needsCssStrokeTrim || hasNativePaint || hasTextMotion
+    (withCorners || withEffects || withGlyph || needsCssStrokeTrim || hasNativePaint || hasTextMotion
       ? `  const layerCssTiming = (id${ts ? ': string' : ''}) => {\n` +
         `    const config = txState.config;\n` +
         `    const layer = (txState.directionSign === -1 ? config.layerTiming?.reverse : config.layerTiming?.forward)?.[id]?.motion;\n` +
@@ -1449,7 +1453,7 @@ export function generateComponentCode(
         `    const spec = (txState.directionSign === -1 ? config.layerTiming?.reverse : config.layerTiming?.forward)?.[id]?.motion;\n` +
         `    const ease = toAnimeEase(spec ?? config);\n` +
         `    const immediate = reduceMotion || config.animation === 'instant';\n` +
-        `    return { ease, delay: immediate ? 0 : spec?.delayMs ?? txState.delayMs, duration: immediate ? 0 : typeof ease === 'function' ? Math.max(10, (spec ?? config).durationMs) : ease.duration };\n` +
+        `    return { ease: immediate ? 'linear' : ease, delay: immediate ? 0 : spec?.delayMs ?? txState.delayMs, duration: immediate ? 0 : typeof ease === 'function' ? Math.max(10, (spec ?? config).durationMs) : ease.duration };\n` +
         `  };\n`
       : '') +
     `${engineRuntimeSection}\n` +
@@ -1480,7 +1484,9 @@ export function generateComponentCode(
     "  media?.addEventListener('change', notify);\n" +
     "  return () => media?.removeEventListener('change', notify);\n" +
     '}\n\n' +
-    buildMotionHelpers(engine, ts, withEffects || withGlyph || needsCssStrokeTrim || hasNativePaint || hasTextMotion) +
+    buildMotionHelpers(engine, ts, withCorners || withEffects || withGlyph || needsCssStrokeTrim || hasNativePaint || hasTextMotion) +
+    (withCorners ? cornerSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0]
+      .replace('export function', 'function').replace(/\/\*ts\*\/([\s\S]*?)\/\*end\*\//g, ts ? '$1' : '') : '') +
     (withGlyph ? glyphSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0]
       .replace('export function', 'function').replace(/\/\*ts\*\/([\s\S]*?)\/\*end\*\//g, ts ? '$1' : '') : '') +
     (withEffects ? effectSource.split('// BEGIN EXPORT')[1].split('// END EXPORT')[0]

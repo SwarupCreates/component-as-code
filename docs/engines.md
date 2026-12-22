@@ -1,5 +1,9 @@
 # Project animation engines
 
+## GEO-01 - Compatible corner motion
+
+The compiler and Preview resolve the same cubic endpoints. Framer Motion and Anime.js animate compatible path commands. Anime.js restores the exact authored endpoint on completion and bypasses spring easing on immediate transitions. CSS exports embed CornerSvg when needed. A Web Animations clock samples the existing CSS timing and delay, including sampled spring curves. It interpolates matching path coordinates and trim contours from the last visible frame with bounded progress. This avoids relying on CSS d transitions in WebKit. No new library is required. Engine spring behavior differs. Intermediate curves are coordinate blends, not an exact re-solve of every radius at every frame. Incompatible paths keep discrete fallback. Cache generation 6.
+
 ## DES-STROKE-01 · Aligned paint
 
 | Target | Vector and glyph rendering | Runtime check |

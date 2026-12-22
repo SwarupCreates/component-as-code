@@ -96,6 +96,15 @@ export function LayerEffects({ effects, timing, overflow, clip, children }/*ts*/
     });
     let request=0;
     const observe=new MutationObserver(align);
+    // The backdrop must follow the pen's current frame through reversals.
+    const ink = parent?.querySelector(':scope > [data-effect-surface] svg path[d]');
+    const mask = marker.current.querySelector('path');
+    const sync = () => {
+      const d = ink?.getAttribute('d');
+      if (d && mask && d !== mask.getAttribute('d')) mask.setAttribute('d',d);
+    };
+    const outline = new MutationObserver(sync);
+    if (ink) { sync(); outline.observe(ink,{attributes:true,attributeFilter:['d']}); }
     observe.observe(layer,{attributes:true,attributeFilter:['style']});
     observe.observe(source,{attributes:true,attributeFilter:['style']});
     const track=()=>{
@@ -105,7 +114,7 @@ export function LayerEffects({ effects, timing, overflow, clip, children }/*ts*/
     };
     request=requestAnimationFrame(track);
     layer.addEventListener('transitionrun',track);
-    return ()=>{cancelAnimationFrame(connect);observe.disconnect();cancelAnimationFrame(request);layer.removeEventListener('transitionrun',track);source.style.filter='';};
+    return ()=>{cancelAnimationFrame(connect);outline.disconnect();observe.disconnect();cancelAnimationFrame(request);layer.removeEventListener('transitionrun',track);source.style.filter='';};
   },[active,id,!!matrixText,JSON.stringify(clip)]);
   let extent = 0;
   let input = 'SourceGraphic';

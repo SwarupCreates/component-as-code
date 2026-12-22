@@ -1,5 +1,12 @@
 # Component as Code
 
+## 0.2.0-nightly.8 - Corner rounding and smoothing
+
+- Round closed native polygons, stars and eligible straight-sided corners of closed Pen paths without changing their original nodes.
+- Set unequal radii in a floating editor and identify each vertex on the canvas. Adjust smoothing independently with a 60% visual reference.
+- Preview compatible corner changes across variants and export animated React components for Framer Motion, Anime.js or CSS.
+- Manual acceptance is pending.
+
 ## 0.2.0-nightly.7 — Stroke alignment
 
 - Place strokes inside, centered on or outside closed shapes, closed Pen contours and editable text glyphs.

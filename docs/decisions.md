@@ -1,5 +1,9 @@
 # CAC decision log
 
+## GEO-01 - Temporary fillets
+
+Keep corner metadata separate from native anchors. Use equal-command cubic frames for compatible corner motion and derive all masks from that perimeter. Bind primitive overrides to topology and Pen overrides to authored IDs. Never rewrite imported curves to expose corner controls. Do not advance the remote feature branch or add a newer tag while Nightly.7 waits for signing. Its distribution gate checks both conditions.
+
 ## DES-STROKE-01 · Relative paint
 
 Store alignment as a discrete layer property. Keep geometry and layout independent of visible pen extent, with an explicit legacy rendering path for old documents. Reuse the native paint renderer in generated React. Use live glyph compositing to retain editable runs and variable font shaping. Keep imported artwork and open paths outside one-sided alignment.
