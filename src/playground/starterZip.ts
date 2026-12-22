@@ -16,7 +16,10 @@ export type StarterZipOptions = {
   licensedFontBytes?: ReadonlyMap<string, ArrayBuffer>;
 };
 
-export function triggerBlobDownload(blob: Blob, filename: string): void {
+import { mobile, saveMobile } from '../mobile';
+
+export async function triggerBlobDownload(blob: Blob, filename: string) {
+  if (mobile) return saveMobile(blob,filename);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

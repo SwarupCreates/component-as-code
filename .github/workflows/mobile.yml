@@ -1,0 +1,32 @@
+name: Mobile packaging
+on:
+  push:
+    branches: [codex/mobile-build]
+permissions:
+  contents: read
+jobs:
+  ipad:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22.17.1
+          cache: npm
+      - run: |
+          npm ci
+          brew install xcodegen
+          xcodebuild -version
+          xcodegen --version
+          test -z "$(git status --porcelain)"
+          bash scripts/ipad.sh
+          git diff --exit-code HEAD
+          printf '{"revision":"%s","dirty":false,"signed":false}\n' "$GITHUB_SHA" > mobile-output/ipad/revision.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ipad-unsigned
+          path: mobile-output/ipad/
+          if-no-files-found: error

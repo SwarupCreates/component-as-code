@@ -1402,6 +1402,25 @@ export function CanvasStage({
     }
   }
 
+  const pinch = useRef<{x:number;y:number;distance:number}|null>(null);
+  function gesture(e:React.TouchEvent<HTMLDivElement>) {
+    if (preview || penEnabled || editingPoints || e.touches.length!==2) {
+      pinch.current=null;
+      return;
+    }
+    const [a,b]=[e.touches[0],e.touches[1]];
+    const x=(a.clientX+b.clientX)/2, y=(a.clientY+b.clientY)/2;
+    const distance=Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));
+    const old=pinch.current;
+    pinch.current={x,y,distance};
+    if (!old) { endDrag(); return; }
+    const rect=e.currentTarget.getBoundingClientRect();
+    onChangeViewport(prev=>{
+      const next=zoomViewportAtClientPoint(prev,prev.zoom*distance/old.distance,old.x,old.y,rect);
+      return {...next,panX:next.panX+x-old.x,panY:next.panY+y-old.y};
+    });
+  }
+
   function endDrag(e?: React.PointerEvent<HTMLDivElement>) {
     if (e?.type === 'pointercancel') layerClicks.current = null;
     if (e && penEnabled) pen.end(e);
@@ -1519,6 +1538,8 @@ export function CanvasStage({
       <div className="canvas-stage-shell">
         <div
           ref={artboardRef}
+          onTouchStartCapture={gesture} onTouchMoveCapture={gesture}
+          onTouchEndCapture={gesture} onTouchCancelCapture={gesture}
           className={'artboard' + (preview ? ' is-preview' : dragging ? ' is-dragging' : '')}
           data-canvas-cursor={canvasCursor}
           style={{
@@ -1531,6 +1552,10 @@ export function CanvasStage({
             backgroundSize: `${Math.max(8, 16 * viewport.zoom)}px ${Math.max(8, 16 * viewport.zoom)}px`,
           } as React.CSSProperties}
           onPointerDownCapture={event => {
+            if (event.pointerType==='touch' && !event.isPrimary && !preview) {
+              event.stopPropagation();
+              return;
+            }
             textExitPointer.current = false;
             const editor = event.currentTarget.querySelector<HTMLTextAreaElement>('.native-text-input');
             if (editor && event.target instanceof Node && !editor.contains(event.target)) {

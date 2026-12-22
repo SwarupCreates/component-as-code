@@ -1,3 +1,4 @@
+import { copyText } from '../mobile';
 import { progressTokens } from '../components/progressGeometry';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedSegmentedControl } from '../components/AnimatedSegmentedControl';
@@ -98,7 +99,7 @@ export function ExportModal({ open, project, onExport, onClose }: ExportModalPro
   async function handleCopy() {
     if (blocked) return;
     try {
-      await navigator.clipboard.writeText(activeCode);
+      await copyText(activeCode);
       setActionError('');
       setCopied(true);
       onExport?.(format);
@@ -109,12 +110,12 @@ export function ExportModal({ open, project, onExport, onClose }: ExportModalPro
     }
   }
 
-  function handleDownloadFile() {
+  async function handleDownloadFile() {
     if (blocked) return;
-    triggerBlobDownload(
+    try { await triggerBlobDownload(
       new Blob([activeCode], { type: 'text/plain;charset=utf-8' }),
       fileName,
-    );
+    ); } catch { setActionError("Unable to save file."); return; }
     onExport?.(format);
   }
 
@@ -141,7 +142,7 @@ export function ExportModal({ open, project, onExport, onClose }: ExportModalPro
       return { bytes, source, missing: includeLocalFonts && assets.length !== source.localFonts.length };
     }, ({bytes,source,missing}) => {
       if (missing) setActionError('Some font files were unavailable, restricted, or over the bundle limit. Supply those licensed files using the ZIP manifest.');
-      triggerBlobDownload(new Blob([bytes], { type: 'application/zip' }), `${source.componentName}-starter.zip`);
+      void triggerBlobDownload(new Blob([bytes], { type: 'application/zip' }), `${source.componentName}-starter.zip`).catch(()=>setActionError("Unable to save ZIP."));
       onExport?.(format);
     }, MAJOR_LOADING_MS, progressTokens.finish);
   }
@@ -190,7 +191,7 @@ export function ExportModal({ open, project, onExport, onClose }: ExportModalPro
           </button>
         </div>
         <ExportCodeViewer source={activeCode} format={format}
-          completing={generation.status === 'completing'} contained={switchingEngine} loading={pending ? `Generating ${getMotionEngineMeta(targetEngine).label} output…` : undefined}
+          completing={generation.status === 'completing'} contained={switchingEngine} loading={pending ? `Generating ${getMotionEngineMeta(targetEngine).label} outputâ€¦` : undefined}
           metadata={<div className="export-targets">
             <div title="Export engine only. Your project keeps its saved engine.">
               <MaterialSelect label="Export engine" className="export-engine-select" value={targetEngine}

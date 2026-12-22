@@ -9,7 +9,8 @@ import { WebChannel } from './WebDistribution';
 import changes from '../../CHANGELOG.md?raw';
 import './releaseSettings.css';
 
-const desktop: Native | undefined = __CAC_NATIVE__ && !__CAC_CI__ ? {
+import { mobile } from '../mobile';
+const desktop: Native | undefined = __CAC_NATIVE__ && !mobile && !__CAC_CI__ ? {
   version: async()=> (await import('../nativeUpdates')).desktop.version(),
   verify: async (v,n)=> (await import('../nativeUpdates')).desktop.verify(v,n),
   download: async cb=> (await import('../nativeUpdates')).desktop.download(cb),
@@ -94,7 +95,10 @@ export function ReleaseSettings({model,openNotes}:{model:Model;openNotes:boolean
   const {data,service,latest}=model;
   const {version,phase,error,releases}=data;
   const motion=useLayoutMotion();
-  useEffect(()=>{if(service.snapshot().phase==='idle')void service.check();},[service]);
+  useEffect(()=>{if(!mobile && service.snapshot().phase==='idle')void service.check();},[service]);
+  if (mobile) return <div className="personalize-body release-settings" role="tabpanel" aria-label="Settings">
+    {__CAC_PLATFORM__==='android'?'Android':'iPadOS'} · {__CAC_VERSION__} · Manual updates
+  </div>;
   const release=latest ?? local.find(r=>r.version===version);
   const past=[...releases,...local.filter(r=>!releases.some(p=>p.version===r.version))]
     .filter(r=>r.version!==release?.version && (data.nightly || channel(r.version)!=='nightly')).slice(0,10);

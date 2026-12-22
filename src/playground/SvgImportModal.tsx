@@ -1,3 +1,4 @@
+import { copyText } from '../mobile';
 import { MaterialCircularProgress } from '../components/MaterialProgress';
 import { useOperation } from '../components/useOperation';
 import { renderGraphicNodes } from './renderGraphicNodes';
@@ -70,7 +71,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
 
   async function copyReactSvg() {
     try {
-      await navigator.clipboard.writeText(svgrPreview);
+      await copyText(svgrPreview);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -164,7 +165,7 @@ export function SvgImportModal({ open, onImport, onClose }: SvgImportModalProps)
               <span className="svg-pane-label">
                 <TechStackLogo id="react" size={13} />
                 <TechStackLogo id="typescript" size={13} />
-                <span>React TSX (named export · zero SVGO strip)</span>
+                <span>React TSX (named export Â· zero SVGO strip)</span>
               </span>
               <button
                 type="button"

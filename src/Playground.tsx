@@ -368,10 +368,13 @@ export default function Playground({
       onConsumeHandoff?.();
     }
     const onUnload = () => { flushPendingSave(undefined, false); };
+    const onVisibility = () => { if (document.hidden) onUnload(); };
+    document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onUnload);
     window.addEventListener('beforeunload', onUnload);
     return () => {
       onUnload();
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onUnload);
       window.removeEventListener('beforeunload', onUnload);
     };

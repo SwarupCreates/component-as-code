@@ -1,0 +1,27 @@
+name: CAC
+targets:
+  CAC:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - CAC
+      - path: Web
+        type: folder
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.swarupcreates.componentascode
+      TARGETED_DEVICE_FAMILY: "2"
+      SWIFT_VERSION: "5.0"
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Component as Code
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight

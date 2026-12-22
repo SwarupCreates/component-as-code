@@ -11,6 +11,14 @@ dist/
 playwright-report/
 test-results/
 dist-desktop/
+dist-mobile/
+mobile-output/
+*.jks
+*.keystore
+*.mobileprovision
+*.ipa
+*.apk
+*.aab
 delivery/
 *.key
 *.dpapi

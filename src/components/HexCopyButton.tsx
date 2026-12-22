@@ -1,3 +1,4 @@
+import { copyText } from '../mobile';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
@@ -14,7 +15,7 @@ export function HexField({ label, value, children }: { label: string; value?: st
     window.clearTimeout(timer.current);
     setStatus(undefined);
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       setStatus('copied');
     } catch {
       setStatus('error');

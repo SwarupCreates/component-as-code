@@ -1,5 +1,10 @@
 # CAC Handoff
 
+## Mobile priority · codex/mobile-build
+
+Temporary branch from 520b423. APP-03A unsigned iPad packaging trial on macos-26 with the same bundled editor, isolated WebKit origin, manual updates, safe area, touch pan/zoom and share bridge. Android UI TypeScript/Vite and ARM64 Rust compiled locally. Mobile workflow passed actionlint. Verify Xcode compilation and unsigned IPA on the runner. Android packaging in progress locally. No physical device attached, no installation or signing acceptance. Keep GEO and ordinary features paused. Preserve the Nightly.7 release gate below.
+
+
 ## GEO-01 - feature/firstcommit-v1.0 - local 0.2.0-nightly.8
 
 [Protected Nightly.7 run](https://github.com/SwarupCreates/component-as-code/actions/runs/50640750289) waiting for windows-nightly review. Remote branch and tag at 76a08a9. Windows clean package and Pages candidate were checked previously. No public Nightly.7 signatures, Pages rollout or OTA discovery yet. Do not push or tag Nightly.8 until Nightly.7 finishes. Signing verifies remote branch equality and tag ordering. Verify the published assets, signatures, Pages and channel discovery without installing. Then refresh this handoff last, push the local candidate, require green CI, tag that exact revision, dispatch windows.yml, inspect clean Windows and Pages artifacts and stop for protected review.

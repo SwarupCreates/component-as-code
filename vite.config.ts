@@ -144,7 +144,8 @@ function personalizePreinit(): Plugin {
 export default defineConfig(({ mode }) => ({
   define: {
     __CAC_VERSION__: JSON.stringify(appVersion),
-    __CAC_NATIVE__: mode === 'desktop',
+    __CAC_NATIVE__: ['desktop','android','ipados'].includes(mode),
+    __CAC_PLATFORM__: JSON.stringify(mode === 'desktop' ? 'windows' : ['android','ipados'].includes(mode) ? mode : 'web'),
     __CAC_CI__: process.env.CAC_BUILD_KIND === 'ci',
   },
   // Native packaging writes HTML under both directories. Don't reload the live editor.
@@ -152,7 +153,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     selectiveTechStackIcons(), personalizePreinit(),
     // The opaque-origin test harness requires the HTTP sandbox response header.
-    mode !== 'desktop' && isolatedPreview(),
+    !['desktop','android','ipados'].includes(mode) && isolatedPreview(),
     {
       name: 'cac-deployment-version',
       apply: 'build',
