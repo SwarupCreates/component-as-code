@@ -26,9 +26,9 @@ for(const engine of [chromium,webkit]){
    const tag=route.request().url().split('/tags/')[1];
    if(!tag)return route.abort();
    const name='CAC-'+tag.slice(1)+'-windows-x64-setup.exe';
-   return route.fulfill({json:{tag_name:tag,draft:false,prerelease:tag.includes('nightly'),assets:[{
-     name,size:123,state:'uploaded',browser_download_url:bad?'https://example.org/setup.exe':
-     'https://github.com/SwarupCreates/component-as-code/releases/download/'+tag+'/'+name}]}});
+   return route.fulfill({json:{tag_name:tag,draft:false,prerelease:tag.includes('nightly'),assets:[name,...(tag.includes('nightly')?['arm64.apk','ipad-unsigned.ipa'].map(s=>'CAC-'+tag.slice(1)+'-'+s):[])]
+     .map(name=>({name,size:123,state:'uploaded',browser_download_url:bad?'https://example.org/setup.exe':
+     'https://github.com/SwarupCreates/component-as-code/releases/download/'+tag+'/'+name}))}});
  });
  const ready=async channel=>{
    await p.waitForURL(url=>url.pathname===base+channel+'/');
@@ -39,6 +39,12 @@ for(const engine of [chromium,webkit]){
  const card=p.locator('.desktop-promotion');
  await card.locator('a[href$="setup.exe"]').waitFor();
  assert.ok((await card.locator('a').getAttribute('href')).includes('/v'+version+'/'));
+ if(!process.env.CAC_LIVE_WEB){
+   for(const [label,suffix] of [['Android','arm64.apk'],['iPadOS','ipad-unsigned.ipa'],['Windows','setup.exe']]){
+     await card.getByRole('button',{name:label,exact:true}).click();
+     assert.ok((await card.locator('a').getAttribute('href')).endsWith(suffix));
+   }
+ }
  if(out)await card.screenshot({path:out+'/'+engine.name()+'-card.png'});
  await p.goto(root+'#playground');await ready('nightly');
  const rename=async name=>{

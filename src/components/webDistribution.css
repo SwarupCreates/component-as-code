@@ -6,6 +6,7 @@
 }
 .desktop-promotion>svg { width:3rem; height:3rem; }
 .desktop-promotion>div { flex:1 1 16rem; }
+.desktop-promotion>.download-targets { display:flex; flex:0 1 auto; min-width:0; flex-wrap:wrap; gap:.5rem; align-items:center; }
 .desktop-promotion strong { font-size:1.2rem; }
 .desktop-promotion p { margin:.25rem 0 0; font-size:.9rem; }
 .desktop-promotion a {

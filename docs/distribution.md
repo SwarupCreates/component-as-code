@@ -2,6 +2,24 @@
 
 ## REL-05 · tablet packaging
 
+### Coordinated Nightly checklist
+
+1. Sync package.json, lockfiles, Rust and changelog. Use one increasing unused Nightly. Push the reviewed feature/firstcommit-v1.0 SHA with the handoff. mobile.yml runs on this branch and produces android-arm64-unsigned, android-x86_64-unsigned and ipad-unsigned. windows.yml validates and packages Windows. No signing credentials belong in mobile CI.
+2. Require both runs green. On the signing PC in PowerShell 7 set ANDROID_HOME and JAVA_HOME per android.md, ensure JDK bin and gh are on PATH and run ./scripts/mobile-delivery.ps1 -Run MOBILE_RUN_ID. It verifies the successful official feature push, source SHA, checksums, ABI and clean metadata, signs locally with the pinned Android identity and rejects provisioned Apple bundles. Inspect mobile-output/<sha>/delivery. Test x86_64 in a disposable emulator. Keep the personal Apple workflow private.
+3. After verifying both runs, tag their exact SHA once and push the tag. Run gh workflow run windows.yml --ref feature/firstcommit-v1.0 -f release_tag=vVERSION. Verify the Windows and Pages candidates at this same SHA. Stop for windows-nightly reviewer approval. No automatic merge or publication from a branch push.
+4. After authorized publication and successful public signature, digest and Pages verification, run ./scripts/mobile-delivery.ps1 -Run MOBILE_RUN_ID -PublishedRun WINDOWS_RELEASE_RUN_ID to add the signed APKs, unsigned IPA, mobile-revision.json and MOBILE-SHA256SUMS.txt to that exact prerelease. Never overwrite existing assets. Verify public downloads and card choices. The separate attachment step keeps Android signing on the Windows custodian machine. Until attachment, the card falls back to Releases. Only upload verified files after approval.
+5. Retry transient failures on the original run with gh run rerun RUN_ID --failed. Revalidate source changes from a fresh SHA. Never retarget a published tag. Stop on conflicting assets, bad signatures or dirty output. If a signed APK was already uploaded retain its exact bytes for recovery.
+
+### Initial packaging evidence
+
+[Mobile run 51435141055](https://github.com/SwarupCreates/component-as-code/actions/runs/51435141055) passed both jobs at clean 8a4e60a9ca0965aa2f742532c0a5abaff2e5b4e9 on codex/mobile-build. Verified artifact digests and revision metadata, then signed the CI ARM64 APK locally. No public release. Deliver mobile-output/<full SHA>/android/CAC-0.2.0-nightly.8-arm64.apk and ipad/CAC-0.2.0-nightly.8-ipad-unsigned.ipa under the same revision. Apple personal signing, physical installation and device acceptance remain pending.
+
+- Signed ARM64 APK SHA-256 cc9582388dfa1203c15334bc3fcb121f6eea2d2e50bb3b796d01621e0aaa92c1
+- Android signing certificate SHA-256 1b26c835c6749904332747c05af0525618bdd90aff8142b6b03798b6d88be421
+- Unsigned IPA SHA-256 215853c042bf018117dd4b22b3bf1541a3aeb8e1625d503b44aed7659501482b
+
+The Android CI revision file describes the unsigned input. Use the adjacent .apk.sha256 for the signed file. The signing key stayed local. iPad verification covered archive integrity, arm64 executable, version 0.2.0 build 8, device family 2, bundled editor references, fonts and theme CSP hash. No profile or signature present.
+
 The independent mobile.yml workflow validates unsigned Android and iPad packages from the same push to codex/mobile-build. Verify revision.json against the intended SHA and recompute checksums. Follow [Android signing](android.md) locally and [personal Apple provisioning](ipados.md) privately. Require coordinated Windows and Pages verification on the same SHA plus protected approval before distributing any Nightly APK. Keep unsigned artifacts out of release channels.
 
 ## Nightly.6 · Publication verified
@@ -22,7 +40,7 @@ The root opens the primary verified version unless the user saved cac.webChannel
 
 Use npm run build:pages with full Git tags. The [builder](../scripts/build-web-channels.mjs) pairs the current candidate with verified Stable 0.1.0 at 7c75a31 plus a reviewed web-only adapter for switching, reload, downloads and isolated storage. Stable is a rebuild, not a byte-identical copy of the historical website. Each manifest carries editor revision and distributionRevision. Dependency drift, missing tags or unreviewed track changes block the build. Before the next Stable release, review the opposite Nightly pin and storage adapter for both tracks. Keep historical sources immutable.
 
-The protected workflow checks both revisions and polls the three live manifests. After deployment run the [channel browser fixture](../scripts/check-web-channels.mjs) with CAC_LIVE_WEB=1 against the public site in disposable contexts. That fixture simulates installer metadata. Also verify real installer links from the live site separately. The desktop card accepts only uploaded version-bound Windows x64 NSIS assets from the matching official release and falls back to Releases. No installer runs in web Settings.
+The protected workflow checks both revisions and polls the three live manifests. After deployment run the [channel browser fixture](../scripts/check-web-channels.mjs) with CAC_LIVE_WEB=1 against the public site in disposable contexts. That fixture simulates installer metadata. Also verify real installer links from the live site separately. The web card accepts only exact uploaded version-bound Windows x64 NSIS, Android ARM64 and unsigned iPad IPA assets from the matching official release and falls back to Releases. No installer runs in web Settings.
 
 ## REL-04 · Coordinated releases
 

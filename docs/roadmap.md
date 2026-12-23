@@ -2,7 +2,7 @@
 
 ## Priority override · APP-02A/B, APP-03A and REL-05
 
-Pause feature work including GEO follow-ups. Deliver an offline signed Android tablet build and a personally signable iPad build first. See [mobile architecture](mobile-architecture.md). Resume ordinary development only on explicit request.
+Pause feature work including GEO follow-ups. A signed Android APK and unsigned device IPA are packaged at 8a4e60a. Nightly.7 verified. Coordinate Nightly.8 and prioritize Apple provisioning and physical testing. Progressive blur, advanced Text Motion and GEO follow-ups remain deferred. See [mobile architecture](mobile-architecture.md). Resume ordinary development only on explicit request.
 
 ## REL-04 · Coordinated distribution
 

@@ -6,7 +6,18 @@ import './webDistribution.css';
 type Channel = 'stable' | 'nightly';
 const active:Channel = __CAC_VERSION__.includes('-nightly.') ? 'nightly' : 'stable';
 const releases='https://github.com/SwarupCreates/component-as-code/releases';
-const platforms = {windows:{suffix:'-windows-x64-setup.exe',label:'Windows'}};
+const platforms = {
+  windows:{suffix:'windows-x64-setup.exe',label:'Windows'},
+  android:{suffix:'arm64.apk',label:'Android'},
+  ipad:{suffix:'ipad-unsigned.ipa',label:'iPadOS'},
+};
+type Platform=keyof typeof platforms;
+const targets=Object.keys(platforms) as Platform[];
+function device():Platform {
+  if (/Android/i.test(navigator.userAgent)) return 'android';
+  if (/iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints>1)) return 'ipad';
+  return 'windows';
+}
 const base = import.meta.env.BASE_URL.replace(/(stable|nightly)\/$/,'');
 
 export function WebChannel({prepare}:{prepare:()=>string|undefined}){
@@ -53,7 +64,9 @@ export function WebChannel({prepare}:{prepare:()=>string|undefined}){
 }
 
 export function DesktopPromotion(){
-  const [installer,setInstaller]=useState('');
+  const [selected,select]=useState<Platform>(device);
+  const [downloads,setDownloads]=useState<Partial<Record<Platform,string>>>({});
+  const installer=downloads[selected];
   useEffect(()=>{
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),8000);
@@ -63,21 +76,31 @@ export function DesktopPromotion(){
         if(!response.ok)return;
         const data=await response.json();
         if(data.tag_name!==tag || data.draft!==false || data.prerelease!==(active==='nightly') || !Array.isArray(data.assets))return;
-        for(const asset of data.assets){
-          const name=asset.name;
-          if(typeof name!=='string'|| !/^[a-zA-Z0-9._-]+$/.test(name) || !name.endsWith('-'+__CAC_VERSION__+platforms.windows.suffix))continue;
+        const available:Partial<Record<Platform,string>>={};
+        for(const target of targets){
+          const name='CAC-'+__CAC_VERSION__+'-'+platforms[target].suffix;
           const expected=releases+'/download/'+tag+'/'+name;
-          if(asset.state==='uploaded' && asset.size>0 && asset.browser_download_url===expected)setInstaller(expected);
+          if(data.assets.some((asset:{name:string;state:string;size:number;browser_download_url:string})=>
+            asset?.name===name && asset.state==='uploaded' && asset.size>0 && asset.browser_download_url===expected))
+            available[target]=expected;
         }
+        if(!controller.signal.aborted)setDownloads(available);
       }).catch(()=>{}).finally(()=>clearTimeout(timer));
     return ()=>{clearTimeout(timer);controller.abort();};
   },[]);
-  return <aside className="desktop-promotion" aria-label="CAC for Windows">
+  return <aside className="desktop-promotion" aria-label="Download CAC">
     <Brand aria-hidden="true"/>
-    <div><strong>Create beyond the browser.</strong><p>Design, animate and export your components, even offline.</p></div>
-    <a href={installer||releases} target="_blank" rel="noopener noreferrer">
-      <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="currentColor"><path d="M1 1h8v8H1zM11 1h8v8h-8zM1 11h8v8H1zM11 11h8v8h-8z"/></svg>
-      {installer?'Download for '+platforms.windows.label:'Windows releases'}{active==='nightly'?' · Nightly':''}
-    </a>
+    <div><strong>Create beyond the browser.</strong>
+      <p>{selected==='ipad'?'Unsigned IPA. Sign with your Apple Account before installing.':
+        selected==='android'?'Android 8 or later · ARM64 tablets':'Windows · x64 installer'}</p>
+    </div>
+    <div className="download-targets">
+      <AnimatedSegmentedControl<Platform> ariaLabel="Download platform" value={selected} onChange={select}
+        options={targets.map(value=>({value,label:platforms[value].label}))} arrowNavigation wrapSafe/>
+      <a href={installer||releases} target="_blank" rel="noopener noreferrer">
+        {installer?(selected==='ipad'?'Download unsigned IPA':'Download for '+platforms[selected].label):'View releases'}
+        {active==='nightly'?' · Nightly':''}
+      </a>
+    </div>
   </aside>;
 }

@@ -1,8 +1,12 @@
 # Component as Code project context
 
-## Mobile takes priority
+## feature/firstcommit-v1.0 · v0.2.0-nightly.8 · mobile distribution
 
-Work on codex/mobile-build from GEO 520b423. Nightly.7 approval still blocks advancing feature/firstcommit-v1.0. Android offline emulator launch, drawing and restoration passed after disabling release shrinking. Emulator insets, Preview and native file exports passed. Xcode 16.4 compiled the device app on the Intel Mac runner. Check the IPA after the lipo argument correction. Apple personal provisioning and hardware tests remain pending. No physical acceptance. Follow docs/mobile-architecture.md and handoff.md before resuming.
+Nightly.7 run 50640750289 passed validation, package, protected publication, public file/signature verification and Pages. Confirmed live default and Nightly 76a08a9, Stable 7c75a31 and Latest v0.1.0. This candidate adds the shared tablet shells, GEO work already completed, platform-aware web downloads and dual-ABI mobile CI. Local Pages build and Chromium/WebKit channel, selector, invalid URL fallback and isolated save checks passed, along with export checks, actionlint and release ordering. Require green Windows and mobile runs at the same SHA. Prepare signed local assets with scripts/mobile-delivery.ps1. Follow docs/distribution.md, tag once and stop at protected approval before publication or mobile attachment.
+
+WSL Ubuntu has xtool 1.26.0, usbmuxd and pairing utilities. Windows usbipd-win 5.3.0 installed. Only an iPhone detected. Keep iPad-only IPA unchanged. Personal XTL prefix approved. Follow docs/ipados.md when the unlocked iPad is available. Apple credentials, certificate/profile, installation, Developer Mode and all physical checks pending. No ordinary features until requested.
+
+Initial builds at 8a4e60a remain available. Android 15 x86_64 emulator passed offline startup, editing, keyboard, portrait and landscape, inspector scroll, SVG/WOFF2 import (limited metadata), Preview, file output and persistence. Pan and pinch were simulated in browsers. Hardware acceptance remains pending. See docs/mobile-architecture.md.
 
 ## GEO-01 - Nightly.8 local candidate
 
