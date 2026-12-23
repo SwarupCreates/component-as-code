@@ -28,7 +28,7 @@ xcodebuild -project CAC.xcodeproj -scheme CAC -configuration Release -destinatio
 mkdir Payload
 app=Payload/CAC.app
 ditto Derived/Build/Products/Release-iphoneos/CAC.app "$app"
-lipo -verify_arch arm64 "$app/CAC"
+lipo "$app/CAC" -verify_arch arm64
 test -s "$app/Web/index.html"
 test ! -e "$app/embedded.mobileprovision"
 if codesign --verify "$app" 2>/dev/null; then exit 1; fi
