@@ -22,6 +22,21 @@ try {
    await page.keyboard.press('Escape');
    await page.touchscreen.tap(x-40,y-20);
    await board.locator('.is-selected .handle-se').first().waitFor();
+   const before=await shape.boundingBox();
+   await board.evaluate((el,{x,y})=>{
+    function touch(type,positions){
+     const event=new Event(type,{bubbles:true});
+     Object.defineProperty(event,'touches',{value:positions.map(dx=>({clientX:x+dx,clientY:y}))});
+     el.dispatchEvent(event);
+    }
+    touch('touchstart',[-50,50]);
+    touch('touchmove',[-70,130]);
+    touch('touchend',[]);
+   },{x,y});
+   await page.waitForTimeout(300);
+   const after=await shape.boundingBox();
+   assert.ok(Math.abs(after.width-before.width*2)<2,'pinch scale');
+   assert.ok(Math.abs(after.x-(x+2*(before.x-x)+30))<2,'midpoint translation');
    for(const [width,height] of [[1180,820],[820,1180]]){
     await page.setViewportSize({width,height});
     await page.waitForTimeout(300);

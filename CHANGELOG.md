@@ -1,6 +1,6 @@
 # Component as Code
 
-## 0.2.0-nightly.8 - Corner rounding and smoothing
+## 0.2.0-nightly.8 — Corner rounding and smoothing
 
 - Round closed native polygons, stars and eligible straight-sided corners of closed Pen paths without changing their original nodes.
 - Set unequal radii in a floating editor and identify each vertex on the canvas. Adjust smoothing independently with a 60% visual reference.

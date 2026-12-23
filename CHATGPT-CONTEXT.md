@@ -2,7 +2,7 @@
 
 ## Mobile takes priority
 
-Work on codex/mobile-build from GEO 520b423. Nightly.7 approval still blocks advancing feature/firstcommit-v1.0. Android offline emulator launch, drawing and restoration passed after disabling release shrinking. Verify insets, file export and unsigned Xcode packaging. No physical acceptance. Follow docs/mobile-architecture.md and handoff.md before resuming.
+Work on codex/mobile-build from GEO 520b423. Nightly.7 approval still blocks advancing feature/firstcommit-v1.0. Android offline emulator launch, drawing and restoration passed after disabling release shrinking. Emulator insets, Preview and native file exports passed. Verify unsigned Xcode packaging on the Intel Mac runner. No physical acceptance. Follow docs/mobile-architecture.md and handoff.md before resuming.
 
 ## GEO-01 - Nightly.8 local candidate
 

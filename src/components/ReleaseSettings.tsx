@@ -30,7 +30,7 @@ export function useReleases(starting:boolean,prepare:()=>string|undefined) {
 }
 
 export type Model = ReturnType<typeof useReleases>;
-const local = changes.split(/^## /m).slice(1,9).map(section=>{
+const local = changes.split(/^## /m).slice(1).map(section=>{
   const [title,...text]=section.split('\n');
   const [version,date]=title.split(' — ');
   return {version,date,notes:text.join('\n').trim()};
