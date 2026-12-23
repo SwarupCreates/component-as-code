@@ -1,5 +1,9 @@
 # CAC distribution
 
+## REL-05 · tablet packaging
+
+The independent mobile.yml workflow validates unsigned Android and iPad packages from the same push to codex/mobile-build. Verify revision.json against the intended SHA and recompute checksums. Follow [Android signing](android.md) locally and [personal Apple provisioning](ipados.md) privately. Require coordinated Windows and Pages verification on the same SHA plus protected approval before distributing any Nightly APK. Keep unsigned artifacts out of release channels.
+
 ## Nightly.6 · Publication verified
 
 [Protected run](https://github.com/SwarupCreates/component-as-code/actions/runs/50599372677) completed including Pages. The [prerelease](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.6), annotated tag, remote handoff and clean Windows revision matched 7a8f75b3f003047c10c94b3655e2fca68293646d. Verified eight public asset digests, binary checksums and both downloaded signatures with signed_delivery. Public root and Nightly served build 01054885-67ef-4d66-8cbe-9d9fc9f788bf. Stable 0.1.0 remained Latest at 7c75a31, build 41daf485-6dc0-4586-97ea-16c3cdf915bb. Chromium and WebKit passed live switching, isolated project storage, preference persistence, installer resolution and simulated save failure. A disposable Nightly.5 profile showed Stable 0.1.0 and offered Nightly.6 on opt-in. No install or manual acceptance.

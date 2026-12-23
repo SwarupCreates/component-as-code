@@ -1,5 +1,9 @@
 # Working on Component as Code
 
+## Mobile packaging
+
+Keep one offline editor, isolate Windows commands and use [tablet checks](docs/mobile-architecture.md). Verify Android release startup on an emulator because shrinking can break reflective Jackson initialization. Keep signing local and separate. Never publish personal Apple profiles or promote unsigned mobile artifacts. Preserve pending Windows approvals.
+
 ## Artwork strokes
 
 Derive rounded geometry from original vertices, preserve the editing nodes and keep inspector markers outside artwork. Use scripts/check-corners.mjs for geometry changes. Keep alignment on layer props. Reuse the canonical closed path and fill rule in the shared paint pass. Keep open paths centered, legacy geometry intact and glyphs editable. Preserve authored bounds independently of ink and filter overflow. Check rendered pixels with scripts/check-stroke-alignment.mjs after alignment changes.

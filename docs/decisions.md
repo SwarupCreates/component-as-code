@@ -1,5 +1,9 @@
 # CAC decision log
 
+## Mobile distribution
+
+Use Tauri Android and a minimal WebKit iPad host with the shared production frontend. Windows lacks a paired iPad, Apple SDK and usable xtool setup. Use Xcode on a standard hosted Mac for unsigned packaging. Retain Android release classes for Jackson reflection. Keep mobile updates manual and isolated from Windows OTA.
+
 ## GEO-01 - Temporary fillets
 
 Keep corner metadata separate from native anchors. Use equal-command cubic frames for compatible corner motion and derive all masks from that perimeter. Bind primitive overrides to topology and Pen overrides to authored IDs. Never rewrite imported curves to expose corner controls. Do not advance the remote feature branch or add a newer tag while Nightly.7 waits for signing. Its distribution gate checks both conditions.

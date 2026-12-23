@@ -1,5 +1,9 @@
 # Approved delivery roadmap
 
+## Priority override · APP-02A/B, APP-03A and REL-05
+
+Pause feature work including GEO follow-ups. Deliver an offline signed Android tablet build and a personally signable iPad build first. See [mobile architecture](mobile-architecture.md). Resume ordinary development only on explicit request.
+
 ## REL-04 · Coordinated distribution
 
 Nightly.4 shipped the Windows-to-Pages gate. REL-04 manual acceptance did not pass. Nightly.5 shipped web channel isolation, the WEB-DL-01 card and UI-ICON-01. Nightly.6 covers DES-EFX-02A-R2, DES-STYLE-01 and UI-CANVAS-01. Nightly.7 targets DES-STROKE-01. Nightly.8 targets GEO-01 rounding and smoothing. Keep progressive blur, differing-topology work and advanced Text Motion separate. Keep manual reviews open.

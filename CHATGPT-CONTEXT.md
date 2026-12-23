@@ -1,5 +1,9 @@
 # Component as Code project context
 
+## Mobile takes priority
+
+Work on codex/mobile-build from GEO 520b423. Nightly.7 approval still blocks advancing feature/firstcommit-v1.0. Android offline emulator launch, drawing and restoration passed after disabling release shrinking. Verify insets, file export and unsigned Xcode packaging. No physical acceptance. Follow docs/mobile-architecture.md and handoff.md before resuming.
+
 ## GEO-01 - Nightly.8 local candidate
 
 Corner radius, individual vertex edits, smoothing and compatible motion implemented. [Evidence and pending reviews](docs/overnight-review.md). [Nightly.7](https://github.com/SwarupCreates/component-as-code/actions/runs/50640750289) still awaits protected publication at 76a08a9. Keep that remote branch tip and tag intact until signing and coordinated verification complete. Then refresh handoff, push Nightly.8, require green CI, tag the validated SHA, dispatch and stop at protected review. No installed update or new manual acceptance. Progressive blur and advanced Text Motion remain deferred.

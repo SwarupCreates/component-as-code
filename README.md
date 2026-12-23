@@ -4,7 +4,7 @@
 
 Design a component, connect its states and export the interaction as React code.
 
-[**Launch Web App**](https://swarupcreates.github.io/component-as-code/) · [**Download for Windows**](#download-for-windows) · [Release history](CHANGELOG.md)
+[**Launch Web App**](https://swarupcreates.github.io/component-as-code/) Â· [**Download for Windows**](#download-for-windows) Â· [Release history](CHANGELOG.md)
 
 [![Windows](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml)
 [![Coordinated release](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml/badge.svg?event=workflow_dispatch)](https://github.com/SwarupCreates/component-as-code/actions/workflows/windows.yml)
@@ -20,9 +20,9 @@ Design a component, connect its states and export the interaction as React code.
 
 ## Download for Windows
 
-Stable is the default and the only channel eligible for Latest. Each major verified feature milestone requires a protected [Nightly prerelease](https://github.com/SwarupCreates/component-as-code/releases) and may still await manual review. v0.1.0 has no channel selector. To try Nightly once published, back up your work and deliberately install the Nightly setup from Releases. In channel-aware Windows builds choose **Settings → Nightly** for further previews. Selecting Stable waits for a higher regular version without downgrading. Both builds share your Windows profile.
+Stable is the default and the only channel eligible for Latest. Each major verified feature milestone requires a protected [Nightly prerelease](https://github.com/SwarupCreates/component-as-code/releases) and may still await manual review. v0.1.0 has no channel selector. To try Nightly once published, back up your work and deliberately install the Nightly setup from Releases. In channel-aware Windows builds choose **Settings â†’ Nightly** for further previews. Selecting Stable waits for a higher regular version without downgrading. Both builds share your Windows profile.
 
-[Windows x64 installer](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0/CAC-0.1.0-windows-x64-setup.exe) · [Standalone EXE](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0/CAC-0.1.0-windows-x64.exe) · [Checksums and release notes](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0)
+[Windows x64 installer](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0/CAC-0.1.0-windows-x64-setup.exe) Â· [Standalone EXE](https://github.com/SwarupCreates/component-as-code/releases/download/v0.1.0/CAC-0.1.0-windows-x64.exe) Â· [Checksums and release notes](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.1.0)
 
 **v0.1.0** is our first regular public early-access release. Verify the checksum and run setup for your Windows account. WebView2 is required. See the [installation guide](docs/installation.md) for signed updates from alpha.5.
 
@@ -45,7 +45,7 @@ Open [Component as Code on localhost](http://127.0.0.1:4317/). Use `npm run buil
 
 ## Deploy to GitHub Pages
 
-The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. The primary site follows the latest verified desktop release, including Nightly. Open Settings to select Stable or Nightly. Your choice is remembered. Switching saves the current project first. Projects and local fonts are separate across web channels. Previously saved web projects remain in Nightly. The Library links to the Windows installer matching the active build, with GitHub Releases as fallback. Save and reload when ready. Desktop updates still default to Stable. See [coordinated distribution](docs/distribution.md).
+The GitHub Actions workflow builds the app into `dist/` with the `/component-as-code/` base path, then publishes that artifact. In the repository's **Settings â†’ Pages**, set **Build and deployment â†’ Source** to **GitHub Actions**. The primary site follows the latest verified desktop release, including Nightly. Open Settings to select Stable or Nightly. Your choice is remembered. Switching saves the current project first. Projects and local fonts are separate across web channels. Previously saved web projects remain in Nightly. The Library links to the Windows installer matching the active build, with GitHub Releases as fallback. Save and reload when ready. Desktop updates still default to Stable. See [coordinated distribution](docs/distribution.md).
 
 ## Check exports
 
@@ -71,3 +71,7 @@ Keep the page's embedded content policy and bundled script together. The browser
 | Contributor instructions and the push/release handoff procedure | [AGENTS.md](AGENTS.md) |
 
 The project uses the [MIT license](LICENSE). The bundled Material 3 reference retains its [upstream license](skills/material-3/LICENSE).
+
+## Experimental tablet builds
+
+See [Android installation](docs/android.md) and [personal iPad signing](docs/ipados.md). These builds bundle the editor for offline use. No mobile OTA or App Store release is available.

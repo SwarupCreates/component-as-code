@@ -30,12 +30,19 @@ class MainActivity : TauriActivity() {
 
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+        fun resize() {
+            val insets = ViewCompat.getRootWindowInsets(webView) ?: return
             val mask = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
             val edge = insets.getInsets(mask)
-            view.setPadding(edge.left, edge.top, edge.right, edge.bottom)
-            insets
+            val params = webView.layoutParams as? android.view.ViewGroup.MarginLayoutParams ?: return
+            if (params.topMargin != edge.top || params.bottomMargin != edge.bottom ||
+                params.leftMargin != edge.left || params.rightMargin != edge.right) {
+                params.setMargins(edge.left, edge.top, edge.right, edge.bottom)
+                webView.layoutParams = params
+            }
         }
+        webView.viewTreeObserver.addOnGlobalLayoutListener { resize() }
+        webView.post { resize() }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         WebViewCompat.addWebMessageListener(webView, "cacMobile", setOf("https://tauri.localhost")) { _, message, _, main, _ ->
             if (main) runCatching {
