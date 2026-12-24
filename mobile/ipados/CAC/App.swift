@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 final class AppDelegate: UIResponder, UIApplicationDelegate, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMessageHandler {
     var window: UIWindow?
     let root = UIViewController()
-    let assets = Bundle.main.resourceURL!.appendingPathComponent("Web")
+    private var bootstrap: Data?
+    let assets = Bundle.main.resourceURL!.appendingPathComponent("Web", isDirectory: true).resolvingSymlinksInPath()
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let config = WKWebViewConfiguration()
@@ -28,7 +29,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKURLSchemeHandler,
         window = UIWindow(frame: UIScreen.main.bounds)
         window?.rootViewController = root
         window?.makeKeyAndVisible()
-        editor.load(URLRequest(url: URL(string: "cac://localhost/index.html")!))
+        guard let entry = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Web"),
+              let html = try? Data(contentsOf: entry), !html.isEmpty else {
+            startupMessage("CAC could not read Web/index.html from this installation.")
+            return true
+        }
+        // Keep the same origin and navigation restrictions for storage and native messages.
+        bootstrap = html
+        editor.load(URLRequest(url: URL(string: "cac://localhost/index.html")!, cachePolicy: .reloadIgnoringLocalCacheData))
         return true
     }
 
@@ -82,7 +90,18 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKURLSchemeHandler,
         guard let url = task.request.url, url.host == "localhost" else {
             task.didFailWithError(URLError(.badURL)); return
         }
-        let file = assets.appendingPathComponent(url.path).standardizedFileURL
+        if local(url), let html = bootstrap {
+            task.didReceive(URLResponse(url: url, mimeType: "text/html", expectedContentLength: html.count, textEncodingName: "utf-8"))
+            task.didReceive(html)
+            task.didFinish()
+            return
+        }
+        // Compare canonical paths on both sides, including the device /var alias.
+        let relative = url.path.split(separator: "/")
+        guard !relative.isEmpty, !relative.contains(".."), !relative.contains(".") else {
+            task.didFailWithError(URLError(.badURL)); return
+        }
+        let file = relative.reduce(assets) { $0.appendingPathComponent(String($1)) }.resolvingSymlinksInPath()
         guard file.path.hasPrefix(assets.path + "/"), let data = try? Data(contentsOf: file) else {
             task.didFailWithError(URLError(.fileDoesNotExist)); return
         }

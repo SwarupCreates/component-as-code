@@ -1,3 +1,7 @@
+# Physical iPad startup trial 2
+
+On-device replacement of only index.html with the offline bundle still showed white, even with a static pre-script marker. Read the fixed entry directly from Bundle and normalize both asset paths. Keep the private URL and origin. Physical fix pending Mac build, simulator and in-place test. Hold Nightly.8.
+
 # CAC Handoff
 
 ## iPad startup repair · codex/mobile-build
