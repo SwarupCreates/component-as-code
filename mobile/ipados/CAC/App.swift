@@ -32,6 +32,43 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKURLSchemeHandler,
         return true
     }
 
+    private func startupMessage(_ text: String) {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.text = text
+        label.frame = root.view.bounds.insetBy(dx: 24, dy: 24)
+        label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.view.addSubview(label)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        startupMessage("CAC could not open the bundled editor (\((error as NSError).code)).")
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        startupMessage("CAC could not load the bundled editor (\((error as NSError).code)).")
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        startupMessage("The editor stopped. Close and reopen CAC.")
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            webView.evaluateJavaScript("document.querySelector('#root > *') !== null") { value, error in
+                if value as? Bool == true {
+                    NSLog("CAC editor mounted")
+                } else {
+                    NSLog("CAC editor failed to mount")
+                    webView.evaluateJavaScript("document.getElementById('boot')?.textContent") { message, _ in
+                        self.startupMessage(message as? String ?? "CAC could not read the startup page.")
+                    }
+                }
+            }
+        }
+    }
+
     func local(_ url: URL?) -> Bool {
         url?.scheme == "cac" && url?.host == "localhost" && url?.path == "/index.html"
     }
@@ -49,9 +86,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKURLSchemeHandler,
         guard file.path.hasPrefix(assets.path + "/"), let data = try? Data(contentsOf: file) else {
             task.didFailWithError(URLError(.fileDoesNotExist)); return
         }
-        let mime = ["js":"text/javascript","mjs":"text/javascript","css":"text/css","woff2":"font/woff2"][file.pathExtension]
+        let mime = ["html":"text/html","js":"text/javascript","mjs":"text/javascript","css":"text/css","woff2":"font/woff2"][file.pathExtension]
             ?? UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        task.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: nil))
+        task.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: mime.hasPrefix("text/") ? "utf-8" : nil))
         task.didReceive(data)
         task.didFinish()
     }

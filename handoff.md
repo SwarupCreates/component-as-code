@@ -1,5 +1,10 @@
 # CAC Handoff
 
+## iPad startup repair · codex/mobile-build
+
+Physical iPad opened a blank WKWebView with the original 8a4e60a unsigned package after personal signing. The process stayed alive. Isolate the private-scheme module loading risk by packaging a single classic script and embedded stylesheet with CSP hashes. Preserve the origin, personal app identifier and project storage. Added native startup failures and simulator mount check. Local iPad production build and check-tablet passed on Chromium and WebKit, plus actionlint and shell syntax. Verify the runner screenshot, then reinstall over the existing personal copy and confirm the physical screen. No release or protected branch changes. Keep Nightly.8 on hold until corrected.
+
+
 ## Mobile priority · codex/mobile-build
 
 Signed Android ARM64 and x86_64 APKs locally verified (v2/v3 and 16 KB zipalign, 200008). Use only builds after 1993802's shrinking and inset fixes. Android 15 x86_64 emulator passed offline launch, edit/resize, portrait, keyboard, scroll, restart, SVG Browse, local WOFF2 import (limited metadata), Preview and TSX/ZIP saving with identical component bytes. Web and desktop builds, cargo check, check:updates, actionlint, Chrome/WebKit tablet including synthetic pan/pinch and Settings including offline notes passed. No physical device, Pencil or iPad runtime acceptance. See docs/mobile-architecture.md, docs/android.md and docs/ipados.md. Preserve the Nightly.7 gate and pause ordinary features. Run 51434210271 compiled CAC.app with Xcode 16.4 and bundled Web. The subsequent lipo verification rejected the argument order. Fixed and passed bash -n. Recheck both CI jobs and download the same-SHA packages. No release or personal provisioning.

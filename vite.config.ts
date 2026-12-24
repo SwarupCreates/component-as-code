@@ -148,6 +148,12 @@ export default defineConfig(({ mode }) => ({
     __CAC_PLATFORM__: JSON.stringify(mode === 'desktop' ? 'windows' : ['android','ipados'].includes(mode) ? mode : 'web'),
     __CAC_CI__: process.env.CAC_BUILD_KIND === 'ci',
   },
+  // Avoid cross-origin module fetches on the iPad's private WKURLSchemeHandler origin.
+  build: mode === 'ipados' ? {
+    modulePreload: false,
+    cssCodeSplit: false,
+    rollupOptions: { output: { inlineDynamicImports: true, format: 'iife' } },
+  } : {},
   // Native packaging writes HTML under both directories. Don't reload the live editor.
   server: { watch: { ignored: ['**/src-tauri/**', '**/dist-desktop/**'] } },
   plugins: [
