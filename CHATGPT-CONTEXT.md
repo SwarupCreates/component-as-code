@@ -1,10 +1,8 @@
 # Component as Code project context
 
-## Nightly.9 coordinated sideload candidate
+## feature/firstcommit-v1.0 · v0.2.0-nightly.9 · Publication verified
 
-The first joint Windows, Android and iPad testing release targets v0.2.0-nightly.9 on feature/firstcommit-v1.0. Nightly.8 is superseded and must stay unpublished. Leave its tag intact. Use only artifacts from the new validated SHA. The iPad loader from f993259 and its simulator mount check are now included. Local iPad production build, Chromium/WebKit tablet checks, actionlint for both workflows, version validation and release ordering checks passed. The physical smoke result below applies to the trial. Full physical acceptance remains pending.
-
-Require green mobile and Windows runs, emulator startup and local Android signing verification. Tag the validated SHA, stage Windows and Pages through windows.yml and await protected review. Verify public Windows signatures and Pages before attaching the signed APKs, unsigned IPA, revision and checksums. Never publish a personal provisioning profile. Earlier staging details below are historical only.
+The first coordinated Windows, Android, and iPad sideload prerelease ([`v0.2.0-nightly.9`](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.9)) is published from `1c4b01bcd65bdeb403bbf404907210e4ee496f10` on `feature/firstcommit-v1.0` (`v0.1.0` stays `Latest`), with Nightly.8 cancelled (`51619600840`) and unpublished. [Mobile run `51627212717`](https://github.com/SwarupCreates/component-as-code/actions/runs/51627212717) and [protected Windows/Pages run `51631878450`](https://github.com/SwarupCreates/component-as-code/actions/runs/51631878450) passed all jobs. Live Pages (`buildId` `d2d0e3c6-cc31-4136-ab10-5c4d8a5cca26`), public Windows digests, Rust `signed_delivery`, pinned Android v2/v3 signatures, unsigned iPad IPA structure, `CAC_LIVE_WEB=1` web channels, unmocked Library download card links, HTTP `200` `HEAD` downloads, and Android 15 `x86_64` emulator offline upgrade/launch passed. Full physical ARM64 Android and physical iPad regression remain open; friends must self-sign `CAC-0.2.0-nightly.9-ipad-unsigned.ipa` with their own Apple account. See `docs/distribution.md` for SHA-256 checksums.
 
 
 ## feature/firstcommit-v1.0 · v0.2.0-nightly.8 · mobile distribution
