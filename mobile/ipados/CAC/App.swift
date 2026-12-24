@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 final class AppDelegate: UIResponder, UIApplicationDelegate, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMessageHandler {
     var window: UIWindow?
     let root = UIViewController()
-    let assets = Bundle.main.resourceURL!.appendingPathComponent("Web")
+    private var bootstrap: Data?
+    let assets = Bundle.main.resourceURL!.appendingPathComponent("Web", isDirectory: true).resolvingSymlinksInPath()
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let config = WKWebViewConfiguration()
@@ -28,8 +29,52 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKURLSchemeHandler,
         window = UIWindow(frame: UIScreen.main.bounds)
         window?.rootViewController = root
         window?.makeKeyAndVisible()
-        editor.load(URLRequest(url: URL(string: "cac://localhost/index.html")!))
+        guard let entry = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Web"),
+              let html = try? Data(contentsOf: entry), !html.isEmpty else {
+            startupMessage("CAC could not read Web/index.html from this installation.")
+            return true
+        }
+        // Keep the same origin and navigation restrictions for storage and native messages.
+        bootstrap = html
+        editor.load(URLRequest(url: URL(string: "cac://localhost/index.html")!, cachePolicy: .reloadIgnoringLocalCacheData))
         return true
+    }
+
+    private func startupMessage(_ text: String) {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.text = text
+        label.frame = root.view.bounds.insetBy(dx: 24, dy: 24)
+        label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.view.addSubview(label)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        startupMessage("CAC could not open the bundled editor (\((error as NSError).code)).")
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        startupMessage("CAC could not load the bundled editor (\((error as NSError).code)).")
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        startupMessage("The editor stopped. Close and reopen CAC.")
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            webView.evaluateJavaScript("document.querySelector('#root > *') !== null") { value, error in
+                if value as? Bool == true {
+                    NSLog("CAC editor mounted")
+                } else {
+                    NSLog("CAC editor failed to mount")
+                    webView.evaluateJavaScript("document.getElementById('boot')?.textContent") { message, _ in
+                        self.startupMessage(message as? String ?? "CAC could not read the startup page.")
+                    }
+                }
+            }
+        }
     }
 
     func local(_ url: URL?) -> Bool {
@@ -45,13 +90,24 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKURLSchemeHandler,
         guard let url = task.request.url, url.host == "localhost" else {
             task.didFailWithError(URLError(.badURL)); return
         }
-        let file = assets.appendingPathComponent(url.path).standardizedFileURL
+        if local(url), let html = bootstrap {
+            task.didReceive(URLResponse(url: url, mimeType: "text/html", expectedContentLength: html.count, textEncodingName: "utf-8"))
+            task.didReceive(html)
+            task.didFinish()
+            return
+        }
+        // Compare canonical paths on both sides, including the device /var alias.
+        let relative = url.path.split(separator: "/")
+        guard !relative.isEmpty, !relative.contains(".."), !relative.contains(".") else {
+            task.didFailWithError(URLError(.badURL)); return
+        }
+        let file = relative.reduce(assets) { $0.appendingPathComponent(String($1)) }.resolvingSymlinksInPath()
         guard file.path.hasPrefix(assets.path + "/"), let data = try? Data(contentsOf: file) else {
             task.didFailWithError(URLError(.fileDoesNotExist)); return
         }
-        let mime = ["js":"text/javascript","mjs":"text/javascript","css":"text/css","woff2":"font/woff2"][file.pathExtension]
+        let mime = ["html":"text/html","js":"text/javascript","mjs":"text/javascript","css":"text/css","woff2":"font/woff2"][file.pathExtension]
             ?? UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        task.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: nil))
+        task.didReceive(URLResponse(url: url, mimeType: mime, expectedContentLength: data.count, textEncodingName: mime.hasPrefix("text/") ? "utf-8" : nil))
         task.didReceive(data)
         task.didFinish()
     }

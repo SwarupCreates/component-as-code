@@ -1,6 +1,40 @@
 # iPadOS personal build
 
-## Sign the existing IPA on this Windows PC
+## Installing the public iPad testing build
+
+Use the unsigned iPad IPA from the [Nightly release](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.9) when available. Check its SHA-256 against MOBILE-SHA256SUMS.txt. Requires iPadOS 16 or newer. This build does not target iPhone. Sign it locally with your own Apple account and a personal provisioning tool such as xtool. Enable Developer Mode and trust only your own developer identity. Keep the same signing identity for renewals and export important projects first. Free provisioning generally requires renewal every seven days. Never send credentials or codes to the project.
+
+## Maintainer trial history
+
+
+Physical iPad launch PASS (user confirmed). The original 8a4e60a build and HTML-only trials stayed white, including a static marker. The native rebuild reads the entry directly from Bundle, normalizes both asset paths and keeps the private origin. This isolates the failure to the startup path without proving the precise failed guard. [Temporary build f993259](https://github.com/SwarupCreates/component-as-code/actions/runs/51624677441) passed unsigned IPA checksum, clean revision, bundle identity and CSP hash checks. xtool installed it in place. The simulator launch assertion passed and the screenshot showed the component library. User reported normal operation after the offline reopen and saved-shape smoke check. Full physical regression remains pending for rotation, gestures, Pencil, inspector, keyboard, file round trips, font persistence, Preview and export. Use mobile-output/CAC-iPad-f993259-renewal.zip for renewal. Hold Nightly.8 distribution. Never substitute this trial for the frozen tag or distribute the old iPad build.
+
+## Renew the installed copy on this Windows PC
+
+Use mobile-output/CAC-iPad-f993259-renewal.zip only. Unsigned IPA SHA-256 2c3b78f8d467d2ae6071e1890301271e9492351a34918a3631df9af57e8abff3. The original renewal archive restores the blank build.
+
+Historically the 8a4e60a IPA was personally signed by xtool 1.26 and installed on the physical iPad. The device reported Component as Code 0.2.0 under its personal XTL-prefixed identifier. No provisioned IPA was uploaded. This is separate from the staged 9eae2c9 candidate.
+
+Keep the local mobile-output/ipad-f993 directory together. In PowerShell 7 from the repository root with the same Windows and Ubuntu user, connect only the original unlocked iPad to **Windows**. Trust the PC. Leave usbipd detached. Keep Apple Mobile Device Service running. Run:
+
+```powershell
+./mobile-output/ipad-f993/Renew-CAC.ps1 -CheckOnly
+./mobile-output/ipad-f993/Renew-CAC.ps1
+```
+
+The first command passed on the connected device. The second repeats the same xtool command as the initial install and has not yet been tested as a renewal. The wrapper checks the f993259 IPA hash, paired iPad and saved login. If authentication expires, sign in privately in Ubuntu with the same Apple Account and Personal Team. Never revoke certificates or remove the existing app to renew. Back up work and repeat before seven days expire. Verify projects, settings and fonts afterward.
+
+The helper uses WSL Python 3 and Windows Python 3.13 at C:/Python313. Each invocation creates a temporary user-only Unix socket and pipes xtool traffic to Apple's local Windows service at 127.0.0.1 port 27015. It creates no TCP listener. If the helper folder is absent, restore it from the local renewal archive. For a verified newer build invoke python3 apple-local.py ~/.local/bin/xtool install --usb PATH_TO_NEW_IPA from Ubuntu in that folder after checking the new published checksum. Preserve the same account and input bundle identifier.
+
+## First launch
+
+If the iPad shows Untrusted Developer, connect to the internet and open Settings → General → VPN & Device Management → Developer App. Select the Apple Development entry for the same personal account. Verify Component as Code appears there before choosing Trust or Allow & Restart. Complete prompts on the device. Do not trust an unfamiliar profile. Separately enable Developer Mode under Settings → Privacy & Security and confirm Turn On after restart. If the toggle is hidden, the tested helper can reveal it with python3 apple-local.py idevicedevmodectl reveal from the renewal folder in Ubuntu. It cannot approve trust. Managed restrictions must be resolved with the administrator. Once verified, launch once online before testing airplane mode.
+
+## Initial setup and USB troubleshooting
+
+Direct usbipd-win passthrough paired, but the upload stalled twice with 65536 bytes exceeding a 65535-byte device limit. Use the Windows service method above for actual installation. The following records the initial setup for diagnosis.
+
+The current Nightly.8 candidate lives under mobile-output/9eae2c9c9c621e467527b3a0d2a30116cf07bc2a/delivery. Use MOBILE-SHA256SUMS.txt for that folder. The original installation command below still refers to the previously requested IPA. Do not install both to test first launch.
 
 The verified original is mobile-output/8a4e60a9ca0965aa2f742532c0a5abaff2e5b4e9/ipad/CAC-0.2.0-nightly.8-ipad-unsigned.ipa. Check Get-FileHash against SHA256SUMS in that folder. Keep the original unsigned. No Swift SDK is required for the prebuilt IPA path. Windows has usbipd-win 5.3.0. Ubuntu WSL2 has usbmuxd, libimobiledevice-utils, usbutils and the checksum-verified xtool 1.26.0 x86_64 AppImage extracted under ~/.local/opt/cac-xtool-1.26 with ~/.local/bin/xtool pointing at AppRun.
 
@@ -14,6 +48,12 @@ The verified original is mobile-output/8a4e60a9ca0965aa2f742532c0a5abaff2e5b4e9/
 See [xtool installation](https://xtool.sh/documentation/xtool/installation-linux/) and [Microsoft USB passthrough](https://learn.microsoft.com/windows/wsl/connect-usb).
 
 Use the unsigned GitHub Mobile packaging artifact only for inspection or legitimate personal signing. The ZIP from Actions contains the IPA, SHA256SUMS and revision.json. Run shasum -a 256 -c SHA256SUMS, unzip -l the IPA and expect Payload/CAC.app, arm64 CAC, Info.plist and Web/index.html. No embedded.mobileprovision or Apple signature is provided. An unsigned IPA cannot be installed directly.
+
+## Physical connection evidence and recovery
+
+Windows identified the physical iPad, Ubuntu recognized the USB device and idevicepair validate succeeded on reconnect. xtool detected one device. Developer Mode reported disabled. If attach reports device busy, finish any active sync, temporarily stop Apple Mobile Device Service in elevated PowerShell, attach the iPad, then immediately restart the service. Confirm the service is running. Never attach a phone in its place.
+
+Apple authentication previously failed with environment mismatch -29004. After the authorized reset a login reached two-factor verification and the connection reset before a session was saved. See [xtool issue 549](https://github.com/xtool-org/xtool/issues/549). The approved xtool auth logout --reset-2fa operation cleared only the local xtool authentication device record. It does not disable account protection. Do not repeat it routinely. Never bypass verification, change Apple trust settings or revoke a certificate to resolve a login error. Check the [upstream issue](https://github.com/xtool-org/xtool/issues/556). One ordinary retry after that reset successfully saved the session. Signing and installation succeeded through the Windows service.
 
 ## Build and run on a Mac
 

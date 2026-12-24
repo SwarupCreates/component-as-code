@@ -33,6 +33,14 @@ jobs:
           name: ipad-unsigned
           path: mobile-output/ipad/
           if-no-files-found: error
+      - name: Launch the bundled editor on an iPad simulator
+        run: bash scripts/ipad-smoke.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ipad-simulator
+          path: mobile-output/ipad-simulator.png
+          if-no-files-found: warn
   android:
     strategy:
       fail-fast: false

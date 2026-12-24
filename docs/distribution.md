@@ -1,6 +1,21 @@
 # CAC distribution
 
+## Nightly.9 coordinated sideload candidate
+
+The first joint Windows, Android and iPad testing release targets v0.2.0-nightly.9 on feature/firstcommit-v1.0. Nightly.8 is superseded and must stay unpublished. Leave its tag intact. Use only artifacts from the new validated SHA. The iPad loader from f993259 and its simulator mount check are now included. Local iPad production build, Chromium/WebKit tablet checks, actionlint for both workflows, version validation and release ordering checks passed. The physical smoke result below applies to the trial. Full physical acceptance remains pending.
+
+Require green mobile and Windows runs, emulator startup and local Android signing verification. Tag the validated SHA, stage Windows and Pages through windows.yml and await protected review. Verify public Windows signatures and Pages before attaching the signed APKs, unsigned IPA, revision and checksums. Never publish a personal provisioning profile. Earlier staging details below are historical only.
+
+
+Physical iPad launch PASS (user confirmed). The original 8a4e60a build and HTML-only trials stayed white, including a static marker. The native rebuild reads the entry directly from Bundle, normalizes both asset paths and keeps the private origin. This isolates the failure to the startup path without proving the precise failed guard. [Temporary build f993259](https://github.com/SwarupCreates/component-as-code/actions/runs/51624677441) passed unsigned IPA checksum, clean revision, bundle identity and CSP hash checks. xtool installed it in place. The simulator launch assertion passed and the screenshot showed the component library. User reported normal operation after the offline reopen and saved-shape smoke check. Full physical regression remains pending for rotation, gestures, Pencil, inspector, keyboard, file round trips, font persistence, Preview and export. Use mobile-output/CAC-iPad-f993259-renewal.zip for renewal. Hold Nightly.8 distribution. Never substitute this trial for the frozen tag or distribute the old iPad build.
+
 ## REL-05 · tablet packaging
+
+### Nightly.8 protected checkpoint
+
+Nightly.7 published and Pages verified at 76a08a9. Nightly.8 tag and feature/firstcommit-v1.0 both resolve to 9eae2c9c9c621e467527b3a0d2a30116cf07bc2a. The tree matches db99605. Windows CI 51443790042 and mobile CI 51443789996 passed. [Protected run 51619600840](https://github.com/SwarupCreates/component-as-code/actions/runs/51619600840) reached windows-nightly approval after validation and packaging. Checked Windows release metadata (dirty false), PE x64, both SHA-256 digests, release notes and Pages build 45833229-ab83-4051-a0ff-5cda630a1405. Default and Nightly match the tag, Stable remains 0.1.0. Staged card tests with simulated release metadata selected the expected asset for Windows, Android, iPad and touch-capable desktop-mode iPad.
+
+Both signed APKs and the unsigned device IPA are in mobile-output/9eae2c9c9c621e467527b3a0d2a30116cf07bc2a/delivery. Verified v2/v3 pinned Android signer, mobile checksums, unsigned IPA structure and source metadata. Android 15 x86_64 emulator confirmed exact installed APK digest, offline launch and restored artwork. Physical Android acceptance pending. Keep the branch fixed. After reviewer approval verify public Windows signatures, digests, OTA and live Pages first. Keep the staged iPad asset quarantined until a corrected coordinated candidate is validated. Do not re-tag or resume ordinary development.
 
 ### Coordinated Nightly checklist
 

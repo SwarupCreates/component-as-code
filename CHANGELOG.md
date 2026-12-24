@@ -1,6 +1,17 @@
 # Component as Code
 
-## 0.2.0-nightly.8 — Tablet builds and corner rounding
+## 0.2.0-nightly.9 — Tablet builds and corner rounding
+
+- Download the Android ARM64 APK for tablets or x86_64 APK for compatible emulators. Updates are manual. Keep the existing installation and signing identity.
+- The iPad IPA is unsigned and requires personal Apple provisioning before installation. See docs/ipados.md. The corrected loader opened on a physical iPad in a trial build. Full device testing is pending. This build targets iPad only.
+- Choose Windows, Android or iPadOS in the web download card. Mobile assets become available after protected release verification.
+
+- Round closed native polygons, stars and eligible straight-sided corners of closed Pen paths without changing their original nodes.
+- Set unequal radii in a floating editor and identify each vertex on the canvas. Adjust smoothing independently with a 60% visual reference.
+- Preview compatible corner changes across variants and export animated React components for Framer Motion, Anime.js or CSS.
+- Early testing build. Back up your projects before sideloading. Report issues with device, OS and reproduction steps.
+
+## 0.2.0-nightly.8 (unpublished, superseded due to blank iPad startup) — Tablet builds and corner rounding
 
 - Download the Android ARM64 APK for tablets or x86_64 APK for compatible emulators. Updates are manual. Keep the existing installation and signing identity.
 - The iPad IPA is unsigned and requires personal Apple provisioning before installation. See docs/ipados.md. Physical acceptance is pending.

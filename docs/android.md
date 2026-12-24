@@ -1,5 +1,7 @@
 # Android tablet build
 
+Nightly.8 Android release candidates from mobile run 51443789996 passed local signature and checksum verification. The x86_64 package installed over the previous emulator build and launched offline with saved text, rectangle and SVG intact. Earlier checks on the same source tree exercised keyboard input, orientation changes, WOFF2 and SVG import, Preview, standalone TSX and identical zipped component bytes. UI Automator injected two-pointer gestures on the emulator and the zoom display changed from 100% to 226%. No physical Android acceptance.
+
 Use Node 22, npm ci, stable Rust, JDK 21, Android command-line tools in ANDROID_HOME/cmdline-tools/latest and a clean checkout. Put JAVA_HOME/bin, cmdline-tools/latest/bin and platform-tools on PATH. PowerShell 7 commands after accepting the [SDK terms](https://developer.android.com/studio/terms) for these packages
 
 ```powershell

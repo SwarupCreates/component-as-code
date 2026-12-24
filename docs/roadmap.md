@@ -1,8 +1,11 @@
 # Approved delivery roadmap
 
+Nightly.9 supersedes Nightly.8 for coordinated sideload testing. Full Android and iPad acceptance remains open.
+
+
 ## Priority override · APP-02A/B, APP-03A and REL-05
 
-Pause feature work including GEO follow-ups. A signed Android APK and unsigned device IPA are packaged at 8a4e60a. Nightly.7 verified. Coordinate Nightly.8 and prioritize Apple provisioning and physical testing. Progressive blur, advanced Text Motion and GEO follow-ups remain deferred. See [mobile architecture](mobile-architecture.md). Resume ordinary development only on explicit request.
+Pause feature work including GEO follow-ups. Nightly.7 verified. Nightly.8 tagged at 9eae2c9 with signed Android ARM64 and x86_64 candidates and an unsigned iPad IPA. Personal provisioning and physical iPad launch passed on temporary f993259 only. Simulator mount passed and the user reported normal operation in the offline smoke check. Hold publication pending a corrected candidate and functional checks. Progressive blur, advanced Text Motion and GEO follow-ups remain deferred. See [mobile architecture](mobile-architecture.md). Resume ordinary development only on explicit request.
 
 ## REL-04 · Coordinated distribution
 

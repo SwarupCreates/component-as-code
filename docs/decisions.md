@@ -1,8 +1,12 @@
 # CAC decision log
 
+## iPad bootstrap trial
+
+Read the fixed entry from Bundle independently of the URL path mapper. Canonicalize both sides for secondary assets. Keep the same private origin, navigation restrictions, CSP hashes and signing team across updates. Physical launch passed on f993259. Port this change through a future validated revision.
+
 ## Mobile distribution
 
-Use Tauri Android and a minimal WebKit iPad host with the shared production frontend. Windows lacks a paired iPad, Apple SDK and usable xtool setup. Use Xcode on a standard hosted Mac for unsigned packaging. Retain Android release classes for Jackson reflection. Keep mobile updates manual and isolated from Windows OTA.
+Use Tauri Android and a minimal WebKit iPad host with the shared production frontend. Ubuntu on WSL2 can pair with the iPad using usbipd-win, usbmuxd and libimobiledevice. Prefer the Windows Apple USB service through a temporary user-only WSL socket after a reproducible usbipd transfer limit. Use xtool only for authorized personal provisioning and keep the account-specific prefix stable across renewals. Use Xcode on a standard hosted Mac for unsigned packaging. Retain Android release classes for Jackson reflection. Keep mobile updates manual and isolated from Windows OTA.
 
 ## GEO-01 - Temporary fillets
 
