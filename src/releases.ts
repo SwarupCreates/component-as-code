@@ -6,6 +6,11 @@ import prerelease from 'semver/functions/prerelease';
 export const repo = 'SwarupCreates/component-as-code';
 export const channel = (version: string) => String(prerelease(version)?.[0] ?? 'stable');
 export type Release = { version: string; date: string; notes: string; files: string[] };
+export function mobileAsset(version:string,platform:string,abi:string) {
+  const suffix=platform==='ipados'?'ipad-unsigned.ipa':
+    platform==='android' && ['arm64','x86_64'].includes(abi)?abi+'.apk':'';
+  return suffix?'CAC-'+version+'-'+suffix:'';
+}
 const tracks = ['alpha','beta','rc','stable'];
 
 // Only retry transport failures and temporary server errors. Respect GitHub
@@ -41,8 +46,10 @@ export async function history(request = fetch): Promise<Release[]> {
     const version = typeof row?.tag_name==='string' ? row.tag_name.slice(1) : '';
     if (!version || valid(version)!==version || row.tag_name!=='v'+version ||
         typeof row.published_at!=='string' || !Number.isFinite(Date.parse(row.published_at)) || !Array.isArray(row.assets)) continue;
+    if (typeof row.prerelease==='boolean' && row.prerelease!==!!prerelease(version)) continue;
     items.push({version, date:row.published_at.slice(0,10), notes:String(row.body || '').slice(0,16000),
-      files:row.assets.map((f:{name:string})=>f?.name)});
+      files:row.assets.filter((f:{state?:string;size?:number})=>f && (!f.state || f.state==='uploaded') &&
+        (f.size===undefined || f.size>0)).map((f:{name:string})=>f.name)});
   }
   if (rows.length && !items.length) throw Error('Invalid release metadata.');
   return items.sort((a,b)=>rcompare(a.version,b.version));
@@ -67,14 +74,14 @@ export type Snapshot = {
   nightly:boolean; phase:Phase; version:string; releases:Release[]; error?:string; progress?:number; received?:number; total?:number; verified?:Release;
 };
 export function controller(version: string, native: Native | undefined, prepare:()=>string|undefined,
-  list=history) {
+  list=history, mobileFile?: (version:string)=>string) {
   const key='cac.updateChannel';
   let nightly=false;
-  try { nightly=!!native && localStorage.getItem(key)==='nightly'; } catch { /* Stable offline default */ }
+  try { nightly=!!(native || mobileFile) && localStorage.getItem(key)==='nightly'; } catch { /* Stable offline default */ }
   let state:Snapshot={phase:'idle',version,releases:[],nightly};
   const locked=()=>['checking','downloading','installing','ready'].includes(state.phase);
   function selectNightly(enabled:boolean) {
-    if (!native || locked() || enabled===state.nightly) return;
+    if ((!native && !mobileFile) || locked() || enabled===state.nightly) return;
     try { localStorage.setItem(key,enabled?'nightly':'stable'); }
     catch { return set(state.phase,{error:'Could not save update channel.'}); }
     set('idle',{nightly:enabled,verified:undefined,releases:[]});
@@ -96,9 +103,12 @@ export function controller(version: string, native: Native | undefined, prepare:
         version=await native.version();
         set('checking',{version,verified:state.verified && gt(state.verified.version,version) ? state.verified : undefined});
       }
-      const releases=await list();
+      const rows=await list();
+      const releases=mobileFile ? rows.filter(r=>r.files.includes(mobileFile(r.version)) &&
+        r.files.includes('MOBILE-SHA256SUMS.txt') && r.files.includes('mobile-revision.json')) : rows;
       const {latest,newer}=choose(releases,version,state.nightly);
       if (!latest) return set('unavailable',{releases,verified:undefined,error:'No compatible release published.'});
+      if (mobileFile && newer) return set('available',{releases});
       if (!native || !newer) return set('current',{releases,verified:undefined});
       const expected=['latest.json','latest.json.sig','CAC-'+latest.version+'-windows-x64-setup.exe'];
       if (!expected.every(file=>latest.files.includes(file)))

@@ -10,6 +10,25 @@ try {
    page.setDefaultTimeout(10000);
    page.on('pageerror',error=>console.error(error.message));
    await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/,r=>r.abort());
+   const suffix=process.env.CAC_TEST_ASSET;
+   if(suffix){
+     const v='0.2.0-nightly.111',name='CAC-'+v+'-'+suffix;
+     await page.route('https://api.github.com/**',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},json:[
+       {tag_name:'v'+v,prerelease:true,published_at:'2026-12-25T00:00:00Z',assets:[name,'mobile-revision.json','MOBILE-SHA256SUMS.txt'].map(name=>({name}))}
+     ]}));
+     await page.goto('http://127.0.0.1:4418/');
+     await page.locator('.personalize-fab').click();
+     await page.getByRole('tab',{name:'Settings'}).click();
+     await page.getByText('No compatible release published.').waitFor();
+     assert.equal(await page.locator('.desktop-promotion,.update-dot').count(),0);
+     await page.getByRole('button',{name:'Nightly',exact:true}).click();
+     await page.locator('.release-settings a[href$="'+name+'"]').waitFor();
+     await page.reload();
+     await page.locator('.update-banner a[href$="'+name+'"]').waitFor();
+     assert.equal(await page.evaluate(()=>localStorage.getItem('cac.updateChannel')),'nightly');
+     await page.evaluate(()=>localStorage.removeItem('cac.updateChannel'));
+     await page.goto('about:blank');
+   }
    await page.goto('http://127.0.0.1:4418/#playground');
    const board=page.locator('.artboard');
    await board.waitFor();

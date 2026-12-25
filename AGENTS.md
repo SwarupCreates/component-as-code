@@ -1,8 +1,12 @@
 # Working on Component as Code
 
+## REL-06 release boundary
+
+Use the coordinated process in docs/distribution.md. Both push workflows must pass at the same SHA. Run node scripts/stage-release.mjs first, then use --dispatch once for an authorized release. No manual attachment, tag reuse or replacement. Require protected Android signing, protected Windows publication, independent public asset verification and then Pages. No credentials on push builds. Keep personal Apple provisioning local. Keep mobile update discovery separate from Windows installation and verify both ABIs, tablet startup, channel filtering and persistent data.
+
 ## Mobile packaging
 
-Keep one offline editor, isolate Windows commands and use [tablet checks](docs/mobile-architecture.md). Verify Android release startup on an emulator because shrinking can break reflective Jackson initialization. Keep signing local and separate. Never publish personal Apple profiles or promote unsigned mobile artifacts. Preserve pending Windows approvals.
+Keep one offline editor, isolate Windows commands and use [tablet checks](docs/mobile-architecture.md). Verify Android release startup on an emulator because shrinking can break reflective Jackson initialization. Keep Apple signing local. Android signing is local for testing or restricted to the approved release environment. Never publish personal Apple profiles or promote unsigned mobile artifacts. Preserve pending Windows approvals.
 
 ## Artwork strokes
 

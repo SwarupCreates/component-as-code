@@ -8,7 +8,7 @@ const server = await createServer({
 });
 
 try {
-  const { channel, choose, controller, history } = await server.ssrLoadModule('/src/releases.ts');
+  const { mobileAsset, channel, choose, controller, history } = await server.ssrLoadModule('/src/releases.ts');
   const rows = [
     { tag_name: 'v0.1.0-alpha.3', published_at: '2026-12-10T00:00:00Z', assets: [{ name: 'alpha.exe' }] },
     { tag_name: 'v0.1.0-beta.1', published_at: '2026-12-11T00:00:00Z', assets: [{ name: 'beta.exe' }] },
@@ -181,6 +181,22 @@ try {
   const prefs=new Map([['theme','dark']]);
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
     getItem:key=>prefs.get(key),setItem:(key,value)=>prefs.set(key,value)}});
+  for (const [platform,abi,suffix] of [['android','arm64','arm64.apk'],['android','x86_64','x86_64.apk'],['ipados','','ipad-unsigned.ipa']]) {
+    const asset=v=>mobileAsset(v,platform,abi);
+    const v='0.2.0-nightly.11';
+    assert.equal(asset(v),'CAC-'+v+'-'+suffix);
+    const releases=['0.2.0-nightly.12',v,'0.1.0'].map(version=>({version,files:[version===v?asset(version):'wrong.apk','mobile-revision.json','MOBILE-SHA256SUMS.txt']}));
+    const service=controller('0.2.0-nightly.10',undefined,()=>{},async()=>releases,asset);
+    await service.check();
+    assert.equal(service.snapshot().phase,'unavailable');
+    await service.selectNightly(true);
+    assert.equal(service.snapshot().phase,'available');
+    assert.equal(service.snapshot().verified,undefined);
+    await service.apply();
+    await service.selectNightly(false);
+    assert.equal(service.snapshot().phase,'unavailable');
+    prefs.delete('cac.updateChannel');
+  }
   const opted=[];
   const make=()=>controller('0.1.0',{
     version:async()=>'0.1.0',verify:async(v,enabled)=>opted.push([v,enabled])

@@ -3,6 +3,21 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import semver from 'semver';
+import {code, mobileCode} from './mobile-version.mjs';
+
+function mobileFiles(dir, release) {
+  const meta=json(dir+'/mobile-revision.json');
+  assert.ok(meta.sha===sha && meta.version===version && meta.build===code && meta.dirty===false && Number.isSafeInteger(meta.run));
+  const sums=readFileSync(dir+'/MOBILE-SHA256SUMS.txt','utf8').trim().split(/\r?\n/);
+  assert.equal(sums.length,4);
+  const names=['arm64.apk','x86_64.apk','ipad-unsigned.ipa'].map(s=>'CAC-'+version+'-'+s);
+  for(const name of [...names,'mobile-revision.json','MOBILE-SHA256SUMS.txt']){
+    const hash=digest(dir+'/'+name);
+    if(name!=='MOBILE-SHA256SUMS.txt')assert.ok(sums.includes(hash+'  '+name),name);
+    if(release)assert.equal(release.assets.find(a=>a.name===name)?.digest,'sha256:'+hash,name);
+  }
+}
+
 
 const json = path => JSON.parse(readFileSync(path,'utf8'));
 const {version} = json('package.json');
@@ -24,6 +39,7 @@ function gate(releases, expected) {
 }
 
 function verifyFiles(dir, release, expectedSha) {
+  mobileFiles(dir,release);
   assert.equal(release.tag_name,tag);
   assert.equal(release.draft,false);
   assert.equal(release.prerelease,nightly);
@@ -42,6 +58,10 @@ function verifyFiles(dir, release, expectedSha) {
 
 const command=process.argv[2];
 if(command==='test'){
+  assert.ok(mobileCode('0.2.0-nightly.9')<mobileCode('0.2.0-nightly.10'));
+  assert.ok(mobileCode('0.2.0-nightly.998')<mobileCode('0.2.0'));
+  assert.ok(mobileCode('0.2.0')<mobileCode('0.2.1-nightly.1'));
+  assert.throws(()=>mobileCode('0.2.0-nightly.999'));
   const row={tag_name:'v0.2.0-nightly.4',prerelease:true,draft:false};
   const stable={tag_name:'v0.2.0',prerelease:false,draft:false};
   const newer={...row,tag_name:'v0.2.0-nightly.10'};
@@ -55,12 +75,19 @@ if(command==='test'){
   assert.match(sha,/^[0-9a-f]{40}$/);
   if(command==='files'){
     verifyFiles(process.argv[3]??'delivery',gh('api','repos/{owner}/{repo}/releases/tags/'+tag),sha);
-  }else if(command==='gate'){
+  }else if(command==='gate'||command==='prepublish'){
     const releases=[];
     for(let page=1;;page++){
       const rows=gh('api','repos/{owner}/{repo}/releases?per_page=100&page='+page,'--jq','map({tag_name,draft,prerelease})');
       releases.push(...rows);
       if(rows.length<100)break;
+    }
+    assert.equal(gh('api','repos/{owner}/{repo}/commits/'+tag).sha,sha);
+    if(command==='prepublish'){
+      mobileFiles('delivery');
+      assert.equal(gh('api','repos/{owner}/{repo}/commits/'+process.env.GITHUB_REF_NAME).sha,sha);
+      assert.ok(!releases.some(r=>r.tag_name===tag),'Release or draft already exists');
+      releases.push({tag_name:tag,prerelease:nightly,draft:false});
     }
     gate(releases,version);
   }else if(command==='live'||command==='build'){

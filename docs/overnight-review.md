@@ -1,5 +1,9 @@
 # CAC overnight manual acceptance
 
+## Nightly.10 release gate
+
+Confirm both push checks match the tag, inspect mobile signatures, version codes, clean source, emulator upgrade and simulator mount. Require protected review for mobile and Windows. Verify all public files before Pages and confirm Stable stays Latest. Physical iPad renewal, Android ARM64, Pencil, fonts and native round trips are outstanding. Follow docs/distribution.md and docs/mobile-architecture.md.
+
 ## Nightly.8 - GEO-01 local verification
 
 [Focused fixture](../scripts/check-corners.mjs) with the server on port 4317. Run ui, surfaces, compare, perf, spring or all. Chromium and WebKit passed:

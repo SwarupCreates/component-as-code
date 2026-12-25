@@ -1,5 +1,9 @@
 # CAC decision log
 
+## REL-06 and APP-MOBILE-01
+
+Use the exact successful push for unsigned mobile inputs, protected signing and one coordinated publication before Pages. Keep signing identities independent and never distribute an Apple profile. Reuse update history and opt-in on mobile with ABI-specific downloads, external installation consent and no Windows commands. Keep legacy projects, font storage and shell origins intact.
+
 ## iPad bootstrap trial
 
 Read the fixed entry from Bundle independently of the URL path mapper. Canonicalize both sides for secondary assets. Keep the same private origin, navigation restrictions, CSP hashes and signing team across updates. Physical launch passed on f993259. Port this change through a future validated revision.

@@ -1,5 +1,14 @@
 # iPadOS personal build
 
+## APP-IPAD-02 · Nightly.9 renewal
+
+1. Download [the compiled, unsigned IPA](https://github.com/SwarupCreates/component-as-code/releases/download/v0.2.0-nightly.9/CAC-0.2.0-nightly.9-ipad-unsigned.ipa). Its SHA-256 is 4f715b498cbf894e1aa8265a1d01b286b4c3e7caf20564ff6b8706c3278e5b62. It cannot launch until personally signed and installed.
+2. Back up exports. On a supported computer set up [xtool](https://xtool.sh/), connect and trust your unlocked iPad, sign in privately with xtool auth login, select your personal team and run `xtool install --usb CAC-0.2.0-nightly.9-ipad-unsigned.ipa`. This signs locally and installs. Enable Developer Mode, restart and confirm. Trust only your developer entry in Settings → General → VPN & Device Management.
+3. The original Windows setup uses Apple Mobile Device Service, Windows Python 3.13 at C:/Python313, WSL Ubuntu, Python 3, libimobiledevice tools and xtool 1.26 at ~/.local/bin/xtool. Use the [paired-PC helper](../scripts/ipad-renewal) with both files together. In PowerShell 7 run `./Renew-CAC.ps1 -CheckOnly` then `./Renew-CAC.ps1`. It retrieves the public IPA when absent, pins its hash, checks pairing and saved login, then requires INSTALL. Never attach USB to WSL with this bridge.
+4. Renew before expiry (usually seven days on a free team). If expired, sign and install over the existing app. Keep the same account, team, XTL prefix and bundle identity. For a newer version use its verified IPA with the same team. Do not run the pinned helper over a newer build. A different identifier can create separate empty storage. Verify existing projects and imported fonts before further edits.
+
+Nightly.9 metadata, arm64 executable and unsigned structure verified. Personal installation and launch were demonstrated on f993259 only. The device was unavailable at renewal preflight. Expired-profile recovery, Nightly.9 physical upgrade and data retention remain unconfirmed. The following older trial kit is historical only.
+
 ## Installing the public iPad testing build
 
 Use the unsigned iPad IPA from the [Nightly release](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.9) when available. Check its SHA-256 against MOBILE-SHA256SUMS.txt. Requires iPadOS 16 or newer. This build does not target iPhone. Sign it locally with your own Apple account and a personal provisioning tool such as xtool. Enable Developer Mode and trust only your own developer identity. Keep the same signing identity for renewals and export important projects first. Free provisioning generally requires renewal every seven days. Never send credentials or codes to the project.

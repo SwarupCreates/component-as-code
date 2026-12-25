@@ -1,5 +1,13 @@
 # CAC Handoff
 
+## APP-MOBILE-01 + REL-06 · v0.2.0-nightly.10 candidate
+
+Authoritative repository SwarupCreates/component-as-code, feature/firstcommit-v1.0. Public Stable v0.1.0 and Nightly.9 (1c4b01b, 13 assets) remain unchanged. Nightly.10 adds mobile Settings discovery, channel opt-in, notifications, ABI-matched APK and personal-signing IPA links. Mobile links require browser download and OS consent. The editor never performs unattended installation. Public Nightly.9 requires a manual first upgrade.
+
+Local verification passed TypeScript, production and Pages builds, actionlint, release ordering and mobile version tests, updater tests, Chromium and WebKit settings, web channel isolation and download selection. Both tablet web builds passed discovery fixtures, channel persistence, touch selection, pinch, orientation and reload. Rechecked both published Nightly.9 APK identities, v2/v3 signatures, ABIs and alignment plus iPad metadata and hashes. No rebuild or reinstall of that release. New paired-PC helper scripts/ipad-renewal pins Nightly.9. No connected iPad at preflight. Only f993259 has physical startup evidence. Full physical acceptance and actual expiry renewal remain pending.
+
+Next milestone is REL-06 protected release verification and APP-MOBILE-01 device acceptance. Require green Windows and mobile push runs, inspect the same-SHA simulator and signed emulator build, then use scripts/stage-release.mjs --dispatch once. Stop at protected sign-mobile. Android secrets require owner configuration per docs/distribution.md before approval. Protected signing, public verification and Pages for this candidate are pending. Never move tags, replace assets, merge main or start ordinary features automatically.
+
 ## feature/firstcommit-v1.0 · v0.2.0-nightly.9 · Publication verified
 
 The first joint Windows, Android, and iPad sideload prerelease ([`v0.2.0-nightly.9`](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.9)) is published from validated SHA `1c4b01bcd65bdeb403bbf404907210e4ee496f10` on `feature/firstcommit-v1.0` (`v0.1.0` remains `Latest`). Nightly.8 ([run `51619600840`](https://github.com/SwarupCreates/component-as-code/actions/runs/51619600840)) is confirmed `cancelled` and unpublished with tag `v0.2.0-nightly.8` left intact.

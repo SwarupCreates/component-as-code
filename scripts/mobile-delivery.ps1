@@ -43,6 +43,7 @@ $assets+="$out/mobile-revision.json"
 $assets|ForEach-Object {"$((Get-FileHash $_).Hash.ToLower())  $(Split-Path -Leaf $_)"}|Set-Content "$out/MOBILE-SHA256SUMS.txt" -Encoding ascii
 $assets+="$out/MOBILE-SHA256SUMS.txt"
 if($PublishedRun){
+    if($version -ne '0.2.0-nightly.9'){throw 'REL-06 publishes mobile assets through windows.yml only.'}
     Assert-CacRun $PublishedRun windows workflow_dispatch
     $tag="v$version"
     $release=gh api "repos/$repo/releases/tags/$tag"|ConvertFrom-Json

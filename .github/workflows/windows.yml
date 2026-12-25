@@ -20,6 +20,9 @@ env:
 
 jobs:
   validate:
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     outputs:
       build_id: ${{ steps.web.outputs.build_id }}
@@ -37,6 +40,15 @@ jobs:
       - id: version
         run: node scripts/distribution.mjs
       - run: node scripts/coordinated-release.mjs test
+      - name: Require green Windows and mobile push validation before release packaging
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in mobile windows; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow.yml/runs?event=push&head_sha=$GITHUB_SHA" |
+              jq -e --arg ref "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs[] | select(.head_branch==$ref and .head_repository.full_name==$repo)][0].conclusion=="success"'
+          done
       - run: npm run build
       - run: npm run build:pages
       - id: web
@@ -92,9 +104,48 @@ jobs:
           path: delivery/
           if-no-files-found: error
           retention-days: 14
-  publish:
+  sign-mobile:
     if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/firstcommit-v1.0')
     needs: [validate, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    environment: ${{ github.ref == 'refs/heads/main' && 'windows-release' || 'windows-nightly' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch only verified mobile push packages at the release SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mobile.yml/runs?event=push&head_sha=$GITHUB_SHA&status=success" |
+            jq -er --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" '
+            [.workflow_runs[] | select(.head_repository.full_name==$repo and .head_branch==$branch and .head_sha==$sha and .event=="push" and .conclusion=="success")][0].id')
+          echo "MOBILE_RUN=$id" >> "$GITHUB_ENV"
+          for name in ipad-unsigned android-arm64-unsigned android-x86_64-unsigned; do
+            gh run download "$id" -n "$name" -D "incoming/$name"
+          done
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          fi
+      - name: Verify mobile packages and sign both Android architectures
+        env:
+          CAC_ANDROID_P12: ${{ secrets.CAC_ANDROID_P12 }}
+          CAC_ANDROID_PASS: ${{ secrets.CAC_ANDROID_PASS }}
+        run: python3 scripts/sign-mobile.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-mobile
+          path: signed-mobile/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/firstcommit-v1.0')
+    needs: [validate, package, sign-mobile]
     runs-on: windows-2022
     environment: ${{ github.ref == 'refs/heads/main' && 'windows-release' || 'windows-nightly' }}
     permissions:
@@ -118,6 +169,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: node scripts/distribution.mjs sign
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-mobile
+          path: delivery/
+      - name: Reject stale revisions and incomplete mobile packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/coordinated-release.mjs prepublish
       - name: Publish verified tag
         env:
           GH_TOKEN: ${{ github.token }}

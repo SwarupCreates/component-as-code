@@ -1,5 +1,11 @@
 # Android tablet build
 
+## APP-ANDROID-02
+
+Choose arm64.apk on a compatible ARM64 device or x86_64.apk on an x86_64 emulator from [GitHub Releases](https://github.com/SwarupCreates/component-as-code/releases). Check MOBILE-SHA256SUMS.txt and use apksigner verify --verbose --print-certs. The release certificate SHA-256 must equal 1b26c835c6749904332747c05af0525618bdd90aff8142b6b03798b6d88be421. Open the APK and confirm Update. Cancel on a signature mismatch. Never uninstall to resolve it.
+
+Nightly.10 adds Settings discovery. Release builds set CAC_ANDROID_ABI from the build matrix. For local Android builds export arm64 or x86_64 in that variable before building the matching single ABI. Unknown ABI offers no package. Use Stable or explicitly opt into Nightly. A tap opens the fixed GitHub download in the system browser. No silent install or permission requests from CAC. Android checks update signing continuity. CAC does not read the externally downloaded bytes. Native download verification and installer handoff remain deferred. Nightly.9 users must install the first upgrade manually.
+
 Nightly.9 published Android release APKs from [mobile run 51627212717](https://github.com/SwarupCreates/component-as-code/actions/runs/51627212717) (`1c4b01b`) passed local v2/v3 signing (`1b26c835...`), `zipalign`, and `MOBILE-SHA256SUMS.txt` verification, and are attached to the `v0.2.0-nightly.9` prerelease. The signed `x86_64` APK (`versionCode=200009`) installed over Nightly.8 (`200008`) on the `CAC_Test35` Android 15 emulator and launched offline with saved Playground text, rectangle, and SVG intact. Nightly.8 Android release candidates from mobile run 51443789996 remain unpublished. Earlier checks on the same Nightly.8 source tree exercised keyboard input, orientation changes, WOFF2 and SVG import, Preview, standalone TSX and identical zipped component bytes. UI Automator injected two-pointer gestures on the emulator and the zoom display changed from 100% to 226%. No physical Android acceptance.
 
 Use Node 22, npm ci, stable Rust, JDK 21, Android command-line tools in ANDROID_HOME/cmdline-tools/latest and a clean checkout. Put JAVA_HOME/bin, cmdline-tools/latest/bin and platform-tools on PATH. PowerShell 7 commands after accepting the [SDK terms](https://developer.android.com/studio/terms) for these packages

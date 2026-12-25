@@ -2,6 +2,21 @@
 
 # Component as Code
 
+## Test CAC on your device
+
+[Download the experimental Nightly.9 release](https://github.com/SwarupCreates/component-as-code/releases/tag/v0.2.0-nightly.9) or [try the web editor](https://swarupcreates.github.io/component-as-code/). These are GitHub downloads. CAC is not listed on Google Play or the App Store. Back up important work before testing.
+
+| Device | Choose under Assets | Next step |
+| --- | --- | --- |
+| Windows x64 | Windows x64 setup EXE | Run the installer. Choose the other EXE for a portable copy. |
+| Android tablet | ARM64 APK | Open the download, allow that source if prompted and confirm installation. |
+| Android emulator | x86_64 APK | Drag onto a running x86_64 emulator or use adb install -r with the APK path. |
+| iPadOS 16+ | Unsigned iPad IPA | [Sign it personally](https://github.com/SwarupCreates/component-as-code/blob/feature/firstcommit-v1.0/docs/ipados.md) before installing. No iPhone build. |
+
+For updates keep the same app installed. Use Settings on Windows, install a newer matching Android APK over the old one, or sign a newer IPA with the same Apple team and identifier. Nightly.9 mobile updates are manual. Never send anyone your password or signing key.
+
+[Report a bug](https://github.com/SwarupCreates/component-as-code/issues/new) with CAC version, device, OS, orientation, steps, expected and actual result. Attach a small nonprivate example if possible.
+
 Design a component, connect its states and export the interaction as React code.
 
 [**Launch Web App**](https://swarupcreates.github.io/component-as-code/) Â· [**Download for Windows**](#download-for-windows) Â· [Release history](CHANGELOG.md)

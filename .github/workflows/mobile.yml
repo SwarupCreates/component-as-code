@@ -1,7 +1,7 @@
 name: Mobile packaging
 on:
   push:
-    branches: [codex/mobile-build, feature/firstcommit-v1.0]
+    branches: [main, codex/mobile-build, feature/firstcommit-v1.0]
 permissions:
   contents: read
 jobs:
@@ -71,6 +71,7 @@ jobs:
           rustup target add ${{ matrix.target }}-linux-android
           npm ci
           test -z "$(git status --porcelain)"
+          export CAC_ANDROID_ABI="${{ matrix.label }}"
           npm run prepare:android
           npm run tauri -- android build --ci --apk --target ${{ matrix.target }}
           git diff --exit-code HEAD

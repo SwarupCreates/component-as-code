@@ -1,8 +1,6 @@
 import {readFileSync,writeFileSync,cpSync,existsSync} from 'node:fs';
 const root='src-tauri/gen/android/';
-const [major,minor,patch,n]=JSON.parse(readFileSync('package.json')).version.match(/^(\d+)\.(\d+)\.(\d+)(?:-nightly\.(\d+))?$/).slice(1).map(Number);
-if(major>20||minor>999||patch>99||n>=999) throw Error('Android version range exhausted');
-const code=major*100000000+minor*100000+patch*1000+(Number.isNaN(n)?999:n);
+import {code} from './mobile-version.mjs';
 function update(file,fn){
  const path=root+file;
  writeFileSync(path,fn(readFileSync(path,'utf8')));

@@ -1,5 +1,11 @@
 # Component as Code
 
+## 0.2.0-nightly.10 — Tablet update discovery
+
+- Opt into Nightly in mobile Settings to discover compatible builds. Stable remains the default.
+- Android opens the matching APK download. Confirm installation in Android. iPadOS provides an unsigned IPA that requires personal signing.
+- This experimental build targets Windows x64, Android ARM64 and x86_64, and iPadOS 16+. Back up work before testing. Full physical acceptance is pending.
+
 ## 0.2.0-nightly.9 — Tablet builds and corner rounding
 
 - Download the Android ARM64 APK for tablets or x86_64 APK for compatible emulators. Updates are manual. Keep the existing installation and signing identity.

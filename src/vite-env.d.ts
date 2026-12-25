@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+declare const __CAC_ABI__: string;
 declare const __CAC_VERSION__: string;
 declare const __CAC_PLATFORM__: 'web' | 'windows' | 'android' | 'ipados';
 declare const __CAC_NATIVE__: boolean;

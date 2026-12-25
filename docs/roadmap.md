@@ -1,5 +1,9 @@
 # Approved delivery roadmap
 
+## Current priority · REL-06 acceptance
+
+Complete protected cross-platform verification and physical tablet acceptance before ordinary development. Preserve GEO-01 corner geometry, advanced topology morphing, progressive blur, advanced Text Motion, per-letter and per-word interactions, cursor-proximity variable typography, interactive depth-of-field, Angular export, macOS distribution, cloud persistence and collaboration. Resume only with explicit approval.
+
 Nightly.9 supersedes Nightly.8 for coordinated sideload testing. Full Android and iPad acceptance remains open.
 
 
