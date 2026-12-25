@@ -1,5 +1,14 @@
 # CAC overnight manual acceptance
 
+## REL-06 · Nightly.10 publication blocked
+
+Protected [run 51826297515](https://github.com/SwarupCreates/component-as-code/actions/runs/51826297515) on tag v0.2.0-nightly.10 at 464f911dfebcb3062f88f98005b49a68be363573 passed validation and Windows packaging. The approved sign-mobile job stopped before Android signing. GNU sha256sum recorded ./app-universal-release-unsigned.apk but the verifier required a bare filename. Both protected secret names are present. No key rotation or secret changes are needed for this failure. Publication, Windows OTA signing, public verification and Pages deployment did not run. Never move this tag or publish its staged assets manually.
+
+The correction accepts only the expected filename or exactly one ./ prefix, with one record and the same mandatory SHA-256. Negative tests rejected wrong names, paths, extra records and altered bytes. Local verification of the original [mobile build](https://github.com/SwarupCreates/component-as-code/actions/runs/51824876898) confirmed clean metadata, both APK architectures and version code 200010, pinned Android signer, v2/v3 signatures and alignment, plus the unsigned iPad arm64 bundle. Both staged Windows checksums matched. No remote signing success is implied.
+
+Live discovery found Nightly.9 on Windows, Android ARM64, Android x86_64 and iPadOS. Stable returned v0.1.0 on Windows and no compatible tablet release. Public Pages still serves Nightly.9 from 1c4b01b and Stable v0.1.0 from 7c75a31. A new validated tag and fresh protected review are required. Historical candidate instructions below do not authorize a Nightly.10 retry.
+
+
 ## Nightly.10 release gate
 
 Confirm both push checks match the tag, inspect mobile signatures, version codes, clean source, emulator upgrade and simulator mount. Require protected review for mobile and Windows. Verify all public files before Pages and confirm Stable stays Latest. Physical iPad renewal, Android ARM64, Pencil, fonts and native round trips are outstanding. Follow docs/distribution.md and docs/mobile-architecture.md.

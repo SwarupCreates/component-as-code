@@ -1,5 +1,14 @@
 # CAC distribution
 
+## REL-06 · Nightly.10 publication blocked
+
+Protected [run 51826297515](https://github.com/SwarupCreates/component-as-code/actions/runs/51826297515) on tag v0.2.0-nightly.10 at 464f911dfebcb3062f88f98005b49a68be363573 passed validation and Windows packaging. The approved sign-mobile job stopped before Android signing. GNU sha256sum recorded ./app-universal-release-unsigned.apk but the verifier required a bare filename. Both protected secret names are present. No key rotation or secret changes are needed for this failure. Publication, Windows OTA signing, public verification and Pages deployment did not run. Never move this tag or publish its staged assets manually.
+
+The correction accepts only the expected filename or exactly one ./ prefix, with one record and the same mandatory SHA-256. Negative tests rejected wrong names, paths, extra records and altered bytes. Local verification of the original [mobile build](https://github.com/SwarupCreates/component-as-code/actions/runs/51824876898) confirmed clean metadata, both APK architectures and version code 200010, pinned Android signer, v2/v3 signatures and alignment, plus the unsigned iPad arm64 bundle. Both staged Windows checksums matched. No remote signing success is implied.
+
+Live discovery found Nightly.9 on Windows, Android ARM64, Android x86_64 and iPadOS. Stable returned v0.1.0 on Windows and no compatible tablet release. Public Pages still serves Nightly.9 from 1c4b01b and Stable v0.1.0 from 7c75a31. A new validated tag and fresh protected review are required. Historical candidate instructions below do not authorize a Nightly.10 retry.
+
+
 ## REL-06 · coordinated releases from Nightly.10
 
 Supersedes separate attachment instructions below. Keep the existing approved signing identities. On the original signing PC use PowerShell 7 and authenticated gh with transcription off. Confirm windows-nightly requires a reviewer and allows only feature/firstcommit-v1.0. Run `./scripts/configure-mobile-signing.ps1 -Environment windows-nightly -WhatIf` then, as owner, remove -WhatIf and confirm. The helper reads the existing release.p12 and DPAPI password under ~/.cac-android and pipes base64 CAC_ANDROID_P12 and CAC_ANDROID_PASS directly to environment secrets. Never print values, commit keys, use repository-wide secrets or overwrite a partial setup. Check secret names in Settings → Environments. Stable needs independent owner setup on windows-release for main and review of the opposite channel pin before a stable cut.

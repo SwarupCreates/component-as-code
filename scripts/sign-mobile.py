@@ -34,6 +34,14 @@ def digest(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
+def verify_input(src):
+    # GNU sha256sum ./*.apk includes ./ while shasum *.ipa emits a bare name.
+    fields = (src.parent / "SHA256SUMS").read_text().split()
+    require(len(fields) == 2 and fields[1] in (src.name, "./" + src.name),
+            "Unexpected checksum filename or record count")
+    require(fields[0] == digest(src), "Bad mobile digest")
+
+
 def verify_ipa(file, build):
     with zipfile.ZipFile(file) as z:
         entries = z.namelist()
@@ -56,7 +64,7 @@ def apk_info(file, abi, build):
 
 def sign(apk, out, key, aligned):
     run(tools/"zipalign", "-P", "16", "-f", "4", apk, aligned)
-    signer = tools/"apksigner"
+    signer = tools/("apksigner.bat" if os.name == "nt" else "apksigner")
     run(signer, "sign", "--ks", key, "--ks-pass", "env:CAC_ANDROID_PASS",
         "--out", out, aligned, secret=True)
     verify_signature(out)
@@ -84,7 +92,7 @@ def main():
                     dict(revision=sha, dirty=False, signed=False), "Wrong mobile revision")
             name = f"CAC-{version}-"+(label+".apk" if abi else "ipad-unsigned.ipa")
             src = folder / ("app-universal-release-unsigned.apk" if abi else name)
-            require((folder/"SHA256SUMS").read_text().split() == [digest(src), src.name], "Bad mobile digest")
+            verify_input(src)
             dest = output/name
             if abi:
                 apk_info(src, abi, build)

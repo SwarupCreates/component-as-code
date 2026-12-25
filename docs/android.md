@@ -1,5 +1,9 @@
 # Android tablet build
 
+## Nightly.10 prepublication evidence
+
+The signed local x86_64 candidate upgraded Android 15 emulator build 200009 to 200010 offline and retained text, imported SVG and rectangle. Local ARM64 and x86_64 signing used the original certificate and both passed v2/v3 checks. Physical ARM64 upgrade remains pending. The protected release stopped before signing. Use Nightly.9 for public downloads.
+
 ## APP-ANDROID-02
 
 Choose arm64.apk on a compatible ARM64 device or x86_64.apk on an x86_64 emulator from [GitHub Releases](https://github.com/SwarupCreates/component-as-code/releases). Check MOBILE-SHA256SUMS.txt and use apksigner verify --verbose --print-certs. The release certificate SHA-256 must equal 1b26c835c6749904332747c05af0525618bdd90aff8142b6b03798b6d88be421. Open the APK and confirm Update. Cancel on a signature mismatch. Never uninstall to resolve it.

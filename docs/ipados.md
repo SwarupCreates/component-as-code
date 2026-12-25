@@ -1,5 +1,9 @@
 # iPadOS personal build
 
+## Nightly.10 candidate only
+
+The unpublished device IPA from run 51824876898 has SHA-256 e7ee83524f446f17bdf5c0b650c6e525a29e26198677cdbe05f5ee53d17c6234. Build 200010 passed simulator startup. The local CAC-Nightly10-unpublished-renewal.zip contains the unsigned IPA and pinned paired-PC helper. No personal provisioning, device installation or renewal was performed. Use Nightly.9 below for public access.
+
 ## APP-IPAD-02 · Nightly.9 renewal
 
 1. Download [the compiled, unsigned IPA](https://github.com/SwarupCreates/component-as-code/releases/download/v0.2.0-nightly.9/CAC-0.2.0-nightly.9-ipad-unsigned.ipa). Its SHA-256 is 4f715b498cbf894e1aa8265a1d01b286b4c3e7caf20564ff6b8706c3278e5b62. It cannot launch until personally signed and installed.

@@ -40,6 +40,7 @@ jobs:
       - id: version
         run: node scripts/distribution.mjs
       - run: node scripts/coordinated-release.mjs test
+      - run: python3 scripts/check-mobile-digests.py
       - name: Require green Windows and mobile push validation before release packaging
         if: inputs.release_tag != ''
         env:
