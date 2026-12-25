@@ -1,5 +1,11 @@
 # Component as Code project context
 
+## v0.2.0-nightly.11 · REL-06 replacement candidate
+
+Owner authorized staging on feature/firstcommit-v1.0 only. The editor is unchanged from Nightly.10. The release uses checksum correction e9e03cc, mobile code 200011 and the same signing identities. Local digest fixtures, actionlint, version and ordering checks passed. Prior push validation passed the new negative tests. The corrected verifier also accepted all three original clean inputs and locally signed both APKs with pinned verification.
+
+Require both push workflows green on the new SHA, signed emulator upgrade and unsigned iPad checks before tagging. Stage with scripts/stage-release.mjs --dispatch, then stop at fresh sign-mobile approval in windows-nightly. Verify protected signing, all downloads, OTA signatures and Pages after separate approval. Public Stable 0.1.0 and Nightly.9 remain unchanged. Never retry or replace the Nightly.10 tag. Full physical acceptance remains open.
+
 ## REL-06 · Nightly.10 publication blocked
 
 Protected [run 51826297515](https://github.com/SwarupCreates/component-as-code/actions/runs/51826297515) on tag v0.2.0-nightly.10 at 464f911dfebcb3062f88f98005b49a68be363573 passed validation and Windows packaging. The approved sign-mobile job stopped before Android signing. GNU sha256sum recorded ./app-universal-release-unsigned.apk but the verifier required a bare filename. Both protected secret names are present. No key rotation or secret changes are needed for this failure. Publication, Windows OTA signing, public verification and Pages deployment did not run. Never move this tag or publish its staged assets manually.

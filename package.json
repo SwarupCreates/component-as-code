@@ -1,7 +1,7 @@
 {
   "name": "component-as-code",
   "private": true,
-  "version": "0.2.0-nightly.10",
+  "version": "0.2.0-nightly.11",
   "type": "module",
   "scripts": {
     "tauri": "tauri",

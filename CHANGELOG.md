@@ -1,6 +1,12 @@
 # Component as Code
 
-## 0.2.0-nightly.10 — Tablet update discovery
+## 0.2.0-nightly.11 — Tablet update discovery and coordinated packaging
+
+- Mobile Settings offers Stable and opt-in Nightly discovery. Android opens the matching APK download for user-confirmed installation. iPadOS requires personal signing of its unsigned IPA.
+- Corrected validation of Android checksum filenames. This supersedes the unpublished Nightly.10 candidate without changing the editor.
+- Nightly.9 mobile users need one manual upgrade. Keep the same app identity and back up important projects. Physical acceptance remains pending.
+
+## 0.2.0-nightly.10 — Tablet update discovery (unpublished)
 
 - Opt into Nightly in mobile Settings to discover compatible builds. Stable remains the default.
 - Android opens the matching APK download. Confirm installation in Android. iPadOS provides an unsigned IPA that requires personal signing.
